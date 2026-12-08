@@ -139,7 +139,7 @@ func (s *Server) routes() {
 		}
 		return svc.AddEdge(r.Context(), p, in)
 	})
-	h("DELETE /api/v1/edges", 204, func(p sdd.Principal, r *http.Request) (any, error) {
+	h("DELETE /api/v1/edges", 0, func(p sdd.Principal, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		e := sdd.Edge{Relation: sdd.Relation(q.Get("relation"))}
 		var err1, err2 error
@@ -196,9 +196,11 @@ func intParam(r *http.Request, name string) (int, error) {
 	return n, nil
 }
 
-// fail maps err to a status and a JSON error body. Statuses other than 400
-// from our own validation carry a fixed message: store errors wrap ids and SQL
-// text that must not reach clients, so the detail is only logged.
+// fail maps err to a status and a JSON error body. Only 400s carry the error
+// text (sdd and request-validation messages are authored by the engine); other
+// statuses carry a fixed message: store errors wrap ids and SQL text that must
+// not reach clients, so the detail is only logged. The 409 bodies stay
+// distinct, the remote client tells them apart.
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	var br badRequest
 	var tooBig *http.MaxBytesError
@@ -216,7 +218,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, sdd.ErrConflict):
 		code, msg = http.StatusConflict, "conflict"
 	case errors.Is(err, sdd.ErrInvalid):
-		code, msg = http.StatusBadRequest, "invalid input"
+		code, msg = http.StatusBadRequest, err.Error()
 	case errors.Is(err, sdd.ErrNotImplemented):
 		code, msg = http.StatusNotImplemented, "not implemented"
 	case errors.As(err, &tooBig):
@@ -229,7 +231,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	switch code {
 	case http.StatusUnauthorized:
 		if s.o.Resource != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.MetadataURL()+`"`)
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.metadataURL()+`"`)
 		}
 		// Routine (every expired token) and the error text may carry token
 		// or claim values: Debug, and only the fixed reason category.

@@ -27,14 +27,14 @@ func Local(p sdd.Principal) Authenticator {
 // MaxBody bounds one request body.
 const MaxBody = 2 << 20
 
-// Grace is how long Serve waits for in-flight requests on shutdown.
-const Grace = 10 * time.Second
+// grace is how long Serve waits for in-flight requests on shutdown.
+const grace = 10 * time.Second
 
 // MCPPath is where the MCP streamable HTTP endpoint is mounted.
 const MCPPath = "/mcp"
 
-// MetadataPath is where the protected resource metadata is served.
-const MetadataPath = "/.well-known/oauth-protected-resource"
+// metadataPath is where the protected resource metadata is served.
+const metadataPath = "/.well-known/oauth-protected-resource"
 
 // Options configure New.
 type Options struct {
@@ -70,9 +70,9 @@ func NewProtectedResource(publicURL, issuer string) *ProtectedResource {
 		AuthorizationServers: []string{issuer}, BearerMethodsSupported: []string{"header"}}
 }
 
-// MetadataURL is the absolute URL of the metadata document, as named in the
+// metadataURL is the absolute URL of the metadata document, as named in the
 // WWW-Authenticate header of a 401.
-func (p *ProtectedResource) MetadataURL() string { return p.Resource + MetadataPath }
+func (p *ProtectedResource) metadataURL() string { return p.Resource + metadataPath }
 
 // Server is the HTTP server of one any-sdd instance.
 type Server struct {
@@ -90,7 +90,7 @@ func New(o Options) *Server {
 	s.mux.HandleFunc("GET /healthz", s.healthz)
 	s.mux.HandleFunc("GET /readyz", s.readyz)
 	if o.Resource != nil {
-		s.mux.HandleFunc("GET "+MetadataPath, func(w http.ResponseWriter, _ *http.Request) {
+		s.mux.HandleFunc("GET "+metadataPath, func(w http.ResponseWriter, _ *http.Request) {
 			writeJSON(w, http.StatusOK, o.Resource)
 		})
 	}
@@ -153,7 +153,7 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 }
 
 // Serve serves on ln until ctx is done, then fails readiness and shuts down
-// gracefully: in-flight requests get Grace to finish. It returns nil after a
+// gracefully: in-flight requests get grace to finish. It returns nil after a
 // clean shutdown.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	srv := &http.Server{Handler: s.mux, ReadHeaderTimeout: 10 * time.Second}
@@ -165,7 +165,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	case <-ctx.Done():
 	}
 	s.draining.Store(true)
-	sctx, cancel := context.WithTimeout(context.Background(), Grace)
+	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
 	err := srv.Shutdown(sctx)
 	if serr := <-done; !errors.Is(serr, http.ErrServerClosed) && err == nil {

@@ -150,7 +150,7 @@ func TestRoutesCallService(t *testing.T) {
 	}
 }
 
-func TestListsEncodeAsEmptyArray(t *testing.T) {
+func TestEmptyListBodyIsJSONEmptyArray(t *testing.T) {
 	ts := newServer(t, &fake{}, nil)
 	if _, body, _ := do(t, "GET", ts.URL+"/api/v1/tasks", ""); strings.TrimSpace(body) != "[]" {
 		t.Errorf("body = %q, want []", body)
@@ -195,6 +195,14 @@ func TestErrorStatusMapping(t *testing.T) {
 	}
 }
 
+func TestInvalidInputBodyCarriesMessage(t *testing.T) {
+	f := &fake{err: fmt.Errorf("%w: title is required", sdd.ErrInvalid)}
+	code, body, _ := do(t, "GET", newServer(t, f, nil).URL+"/api/v1/whoami", "")
+	if code != 400 || !strings.Contains(body, "title is required") {
+		t.Errorf("= %d %s, want 400 naming the message", code, body)
+	}
+}
+
 func TestUnauthenticatedGets401WithResourceMetadata(t *testing.T) {
 	deny := func(*http.Request) (sdd.Principal, error) { return sdd.Principal{}, sdd.ErrUnauthenticated }
 	ts := newServer(t, &fake{}, func(o *api.Options) {
@@ -209,7 +217,7 @@ func TestUnauthenticatedGets401WithResourceMetadata(t *testing.T) {
 			t.Errorf("%s = %d %q, want 401 %q", path, code, h.Get("WWW-Authenticate"), want)
 		}
 	}
-	code, body, _ := do(t, "GET", ts.URL+api.MetadataPath, "")
+	code, body, _ := do(t, "GET", ts.URL+"/.well-known/oauth-protected-resource", "")
 	if code != 200 || !strings.Contains(body, `"authorization_servers":["https://idp.example"]`) {
 		t.Errorf("metadata = %d %s", code, body)
 	}
