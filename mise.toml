@@ -20,6 +20,10 @@ description = "Run the concurrency-sensitive packages under the race detector (n
 env = { CGO_ENABLED = "1" }
 run = "go test -race -count=1 ./internal/cli/..."
 
+[tasks."test:postgres"]
+description = "Run the Postgres-backed tests (needs ANY_SDD_TEST_POSTGRES_URL); extend as packages gain Postgres tests"
+run = "go test -count=1 -v ./internal/migrations/..."
+
 [tasks."test:critical"]
 description = "Run the tests tagged critical"
 run = "go test -run Critical ./..."
