@@ -37,7 +37,8 @@ const (
 const driveVolumeLen = 2
 
 // SQLiteDSN builds the file: DSN for the database at path with the given raw
-// query parameters (for example "_pragma=busy_timeout(5000)"). The path is
+// query parameters (for example "_pragma=busy_timeout(5000)"). Exported so the
+// store escapes paths identically to the migrator. The path is
 // escaped so a name holding ?, # or % still opens that file.
 func SQLiteDSN(path string, params ...string) string {
 	return "file:" + (&url.URL{Path: uriPath(filepath.ToSlash(path), filepath.VolumeName(path))}).EscapedPath() +
