@@ -30,7 +30,7 @@ func isolate(t *testing.T) string {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(root, "xdg"))
 	t.Setenv("ANY_SDD_CONFIG", "")
 	t.Setenv("ANY_SDD_DIR", "")
-	t.Setenv("HOME", root)
+	setHome(t, root)
 	return root
 }
 
@@ -80,7 +80,7 @@ func TestLayersMergeInOrder(t *testing.T) {
 				put(t, p, body)
 				t.Cleanup(func() { _ = os.Remove(p) })
 			}
-			t.Setenv("HOME", home)
+			setHome(t, home)
 			if tt.dir {
 				t.Setenv("ANY_SDD_DIR", extra)
 			}
@@ -135,7 +135,7 @@ func TestLayersDiscoveryOutsideHomeReadsOnlyStartDir(t *testing.T) {
 	root := isolate(t)
 	put(t, filepath.Join(root, "work", ".any-sdd", "config.yaml"), "log: {level: warn}\n")
 	put(t, filepath.Join(root, ".any-sdd", "config.yaml"), "log: {level: error}\n")
-	t.Setenv("HOME", filepath.Join(root, "elsewhere"))
+	setHome(t, filepath.Join(root, "elsewhere"))
 	cfg := loadOK(t, config.Options{Dir: filepath.Join(root, "work")})
 	if cfg.Log.Level != "warn" {
 		t.Errorf("only the start dir is read outside home: level = %q", cfg.Log.Level)
@@ -163,4 +163,12 @@ func TestLayersDecodeErrorNamesMergedFiles(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "bad.yaml") || !strings.Contains(err.Error(), "bogus") {
 		t.Errorf("error should name the merged files and the key: %v", err)
 	}
+}
+
+// setHome sets the home directory for every platform: os.UserHomeDir reads
+// HOME on Unix and USERPROFILE on Windows.
+func setHome(t *testing.T, dir string) {
+	t.Helper()
+	t.Setenv("HOME", dir)
+	t.Setenv("USERPROFILE", dir)
 }
