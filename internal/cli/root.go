@@ -2,9 +2,13 @@
 package cli
 
 import (
+	"context"
 	"errors"
 
 	"github.com/spf13/cobra"
+
+	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
 // Process exit codes.
@@ -46,7 +50,9 @@ func ExitCode(err error) int {
 type RootOption func(*rootDeps)
 
 // rootDeps carries the collaborators of the command tree; later steps add fields.
-type rootDeps struct{}
+type rootDeps struct {
+	remote func(cfg *config.Config) (sdd.Service, sdd.Principal, error)
+}
 
 // NewRootCmd builds the any-sdd root command.
 func NewRootCmd(opts ...RootOption) *cobra.Command {
@@ -60,8 +66,12 @@ func NewRootCmd(opts ...RootOption) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
+	root.PersistentPreRun = func(cmd *cobra.Command, _ []string) {
+		cmd.SetContext(context.WithValue(cmd.Context(), depsKey{}, deps))
+	}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &UsageError{Err: err} })
 	addRootFlags(root)
-	root.AddCommand(newVersionCmd(), newConfigCmd(), newMigrateCmd())
+	root.AddCommand(newVersionCmd(), newConfigCmd(), newMigrateCmd(),
+		newWhoamiCmd(), newSpecCmd(), newDocCmd(), newApproveCmd(), newApprovalsCmd())
 	return root
 }
