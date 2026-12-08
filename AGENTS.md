@@ -16,7 +16,8 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/store` (planned): persistence (SQLite and Postgres)
 - `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
 - `internal/client`, `internal/auth`, `internal/login` (planned): remote proxy, OIDC, CLI login
-- `internal/mcpserver`, `internal/skills`, `internal/web`, `internal/ragpush` (planned)
+- `internal/mcpserver`, `internal/skills`: MCP server and skill installer
+- `internal/web`, `internal/ragpush` (planned)
 - `internal/version`: build info injected via ldflags
 
 Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`.
