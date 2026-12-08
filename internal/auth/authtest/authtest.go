@@ -35,12 +35,14 @@ type Issuer struct {
 	kid string
 	n   int
 
-	grants    map[string]grant
-	refreshes map[string]bool // valid refresh tokens
+	login        map[string]any // extra claims of the ID tokens the code grant issues
+	grants       map[string]grant
+	refreshes    map[string]bool // valid refresh tokens
+	badChallenge bool
 }
 
 // grant is an authorization code the authorize endpoint issued.
-type grant struct{ challenge, redirect string }
+type grant struct{ challenge, nonce, clientID, redirect string }
 
 // New starts an issuer that serves until the test ends.
 func New(t testing.TB) *Issuer {
@@ -114,23 +116,35 @@ func (i *Issuer) Sign(payload string) string {
 	return oidctest.SignIDToken(i.key, i.kid, oidc.RS256, payload)
 }
 
+// SetLogin sets extra claims (sub, groups, ...) for the ID tokens the token
+// endpoint issues from then on; they override aud and nonce too.
+func (i *Issuer) SetLogin(claims map[string]any) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.login = claims
+}
+
+// BadChallenge reports whether a code was redeemed with a PKCE verifier that
+// did not match its challenge.
+func (i *Issuer) BadChallenge() bool {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return i.badChallenge
+}
+
 // authorize is the authorization endpoint: it approves at once and redirects
 // back with a one-time code (PKCE S256 only).
 func (i *Issuer) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	if q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" {
+	back, err := url.Parse(q.Get("redirect_uri"))
+	if err != nil || q.Get("response_type") != "code" || q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("state") == "" {
 		http.Error(w, "bad authorization request", http.StatusBadRequest)
 		return
 	}
 	code := rand.Text()
 	i.mu.Lock()
-	i.grants[code] = grant{q.Get("code_challenge"), q.Get("redirect_uri")}
+	i.grants[code] = grant{q.Get("code_challenge"), q.Get("nonce"), q.Get("client_id"), q.Get("redirect_uri")}
 	i.mu.Unlock()
-	back, err := url.Parse(q.Get("redirect_uri"))
-	if err != nil {
-		http.Error(w, "bad redirect_uri", http.StatusBadRequest)
-		return
-	}
 	v := back.Query()
 	v.Set("code", code)
 	v.Set("state", q.Get("state"))
@@ -170,8 +184,8 @@ func (i *Issuer) nextLocked(prefix string) string {
 }
 
 // token is the token endpoint for the code, device and refresh grants. A code
-// is redeemed once, checking the PKCE verifier; the code grant also returns an
-// ID token whose aud is the client. Every grant returns an access token that
+// is redeemed once, checking the PKCE verifier and redirect_uri; the code grant
+// also returns an ID token whose aud is the client (SetLogin adds claims). Every grant returns an access token that
 // expires in an hour and a refresh token.
 func (i *Issuer) token(t testing.TB, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
@@ -185,17 +199,23 @@ func (i *Issuer) token(t testing.TB, w http.ResponseWriter, r *http.Request) {
 	}
 	i.mu.Lock()
 	body := map[string]any{"token_type": "Bearer", "expires_in": 3600}
+	var idClaims map[string]any
 	switch r.PostForm.Get("grant_type") {
 	case "authorization_code":
 		g, ok := i.grants[r.PostForm.Get("code")]
 		delete(i.grants, r.PostForm.Get("code"))
 		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
 		if !ok || base64.RawURLEncoding.EncodeToString(sum[:]) != g.challenge || r.PostForm.Get("redirect_uri") != g.redirect {
+			i.badChallenge = i.badChallenge || ok
 			i.mu.Unlock()
 			fail("invalid_grant")
 			return
 		}
 		body["refresh_token"] = i.nextLocked("refresh-")
+		idClaims = map[string]any{"aud": g.clientID, "nonce": g.nonce}
+		for k, v := range i.login {
+			idClaims[k] = v
+		}
 	case "urn:ietf:params:oauth:grant-type:device_code":
 		if r.PostForm.Get("device_code") != "dev-1" {
 			i.mu.Unlock()
@@ -219,6 +239,9 @@ func (i *Issuer) token(t testing.TB, w http.ResponseWriter, r *http.Request) {
 	i.refreshes[body["refresh_token"].(string)] = true
 	body["access_token"] = i.nextLocked("access-")
 	i.mu.Unlock()
+	if idClaims != nil {
+		body["id_token"] = i.Token(t, idClaims)
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
 }

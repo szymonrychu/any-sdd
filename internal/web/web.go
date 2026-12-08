@@ -42,7 +42,10 @@ type Options struct {
 	// Resource, when set (token authentication), is named in the
 	// WWW-Authenticate header of every 401, as the API does.
 	Resource *api.ProtectedResource
-	Log      *slog.Logger
+	// OIDC, when set, is browser login (oidc.go): the session cookie
+	// authenticates a page (a bearer header still goes to Auth).
+	OIDC *OIDC
+	Log  *slog.Logger
 }
 
 type handler struct {
@@ -82,6 +85,7 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	for _, a := range areas {
 		a(page)
 	}
+	registerOIDC(mux, h)
 	return secure(mux)
 }
 
@@ -156,6 +160,9 @@ func csrfToken(w http.ResponseWriter, r *http.Request) string {
 
 // fail renders a fixed message per class; the detail is only logged.
 func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	if h.o.OIDC != nil && h.o.OIDC.redirect(w, r, err) {
+		return
+	}
 	var code int
 	var msg string
 	switch {
@@ -190,6 +197,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name string, data map[string]any) {
 	if _, ok := data["Subject"]; !ok {
 		data["Subject"] = ""
+	}
+	if h.o.OIDC != nil {
+		data["Login"] = h.o.OIDC.header(r)
 	}
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = csrfToken(w, r)
