@@ -6,10 +6,16 @@
 <p><a href="/tasks/{{.Task.ID}}/edit">Edit</a> <a href="/history?task={{.Task.ID}}">History</a></p>
 <h2>Status</h2>
 <div>{{range .Next}}<form method="post" action="/tasks/{{$.Task.ID}}/status" style="display:inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="status" value="{{.}}"><button type="submit">{{.}}</button></form> {{else}}<span class="muted">no moves from {{.Task.Status}}</span>{{end}}</div>
-<h2>Edges out</h2>
-<ul>{{range .Out}}<li>{{.Edge.Relation}} {{template "node" .}} <form method="post" action="/edges/delete" style="display:inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="from" value="{{.Edge.From}}"><input type="hidden" name="relation" value="{{.Edge.Relation}}"><input type="hidden" name="to" value="{{.Edge.To}}"><button type="submit">Remove</button></form></li>{{else}}<li class="muted">none</li>{{end}}</ul>
-<h2>Edges in</h2>
-<ul>{{range .In}}<li>{{template "node" .}} {{.Edge.Relation}} this <form method="post" action="/edges/delete" style="display:inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="{{$.Back}}"><input type="hidden" name="from" value="{{.Edge.From}}"><input type="hidden" name="relation" value="{{.Edge.Relation}}"><input type="hidden" name="to" value="{{.Edge.To}}"><button type="submit">Remove</button></form></li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Blocked by</h2>
+<ul>{{range .BlockedBy}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Depends on (satisfied)</h2>
+<ul>{{range .DependsOn_}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Required by</h2>
+<ul>{{range .RequiredBy}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Part of</h2>
+<ul>{{range .PartOfEdges}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Children</h2>
+<ul>{{range .Children}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
 <h2>Add edge</h2>
 <form method="post" action="/edges">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{.Back}}"><input type="hidden" name="from" value="T-{{.Task.ID}}">
@@ -19,3 +25,4 @@
 </form>
 {{template "foot" .}}
 {{define "node"}}<a href="{{.Href}}">{{.Other.Ref}}</a> {{.Other.Title}} <span class="muted">{{.Other.Status}}</span>{{end}}
+{{define "edgeform"}}<form method="post" action="/edges/delete" style="display:inline"><input type="hidden" name="csrf" value="{{.Root.CSRF}}"><input type="hidden" name="back" value="{{.Root.Back}}"><input type="hidden" name="from" value="{{.Link.Edge.From}}"><input type="hidden" name="relation" value="{{.Link.Edge.Relation}}"><input type="hidden" name="to" value="{{.Link.Edge.To}}"><button type="submit">Remove</button></form>{{end}}

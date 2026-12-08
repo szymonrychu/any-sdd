@@ -72,6 +72,7 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	}
 	h := &handler{o: o, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
 		"specURL": specURL,
+		"edgeCtx": func(root map[string]any, l any) map[string]any { return map[string]any{"Root": root, "Link": l} },
 		"docURL":  docURL,
 	}).ParseFS(templateFS, "templates/*.html"))}
 	static, err := fs.Sub(staticFS, "static")

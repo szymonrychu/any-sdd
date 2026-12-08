@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -36,13 +37,18 @@ func taskID(s string) (sdd.TaskID, error) {
 	return sdd.TaskID(n), nil
 }
 
-// back returns a same-site path from the form's "back" field, else def.
+// back returns a same-site path from the form's "back" field, else def: a
+// plain absolute path with no scheme, host, backslash or control character.
 func back(r *http.Request, def string) string {
 	b := r.PostFormValue("back")
-	if strings.HasPrefix(b, "/") && !strings.HasPrefix(b, "//") && !strings.Contains(b, "\\") {
-		return b
+	if !strings.HasPrefix(b, "/") || strings.HasPrefix(b, "//") || strings.ContainsFunc(b, func(c rune) bool { return c < 0x20 || c == 0x7f || c == '\\' }) {
+		return def
 	}
-	return def
+	u, err := url.Parse(b)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.Opaque != "" || strings.HasPrefix(u.Path, "//") {
+		return def
+	}
+	return b
 }
 
 func (h *handler) taskList(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
@@ -129,13 +135,27 @@ func (h *handler) taskPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 		}
 		return link{e, titles[o], href}
 	}
-	var out, in []link
+	status := map[sdd.Ref]string{}
+	for _, n := range g.Nodes {
+		status[n.Ref] = n.Status
+	}
+	unmet := map[sdd.Ref]bool{}
+	for _, r := range sdd.BlockedBy(g.Edges, status)[t.Ref()] {
+		unmet[r] = true
+	}
+	var blockedBy, dependsOn, requiredBy, partOf, children []link
 	for _, e := range g.Edges {
-		if e.From == t.Ref() {
-			out = append(out, mk(e, e.To))
-		}
-		if e.To == t.Ref() {
-			in = append(in, mk(e, e.From))
+		switch {
+		case e.From == t.Ref() && e.Relation == sdd.RelDependsOn && unmet[e.To]:
+			blockedBy = append(blockedBy, mk(e, e.To))
+		case e.From == t.Ref() && e.Relation == sdd.RelDependsOn:
+			dependsOn = append(dependsOn, mk(e, e.To))
+		case e.To == t.Ref() && e.Relation == sdd.RelDependsOn:
+			requiredBy = append(requiredBy, mk(e, e.From))
+		case e.From == t.Ref() && e.Relation == sdd.RelPartOf:
+			partOf = append(partOf, mk(e, e.To))
+		case e.To == t.Ref() && e.Relation == sdd.RelPartOf:
+			children = append(children, mk(e, e.From))
 		}
 	}
 	var next []sdd.TaskStatus
@@ -146,7 +166,7 @@ func (h *handler) taskPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	}
 	h.render(w, r, http.StatusOK, "task.html", map[string]any{
 		"Title": "T-" + strconv.FormatInt(int64(t.ID), 10), "Subject": p.Subject, "Task": t,
-		"Out": out, "In": in, "Next": next, "Back": taskURL(t.ID),
+		"BlockedBy": blockedBy, "DependsOn_": dependsOn, "RequiredBy": requiredBy, "PartOfEdges": partOf, "Children": children, "Next": next, "Back": taskURL(t.ID),
 		"PartOf": sdd.RelPartOf, "DependsOn": sdd.RelDependsOn,
 	})
 	return nil
@@ -207,14 +227,14 @@ func formEdge(r *http.Request) (sdd.Edge, error) {
 }
 
 func (h *handler) edgeAdd(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	return h.edgeChange(p, w, r, func(e sdd.Edge) error { _, err := h.o.Service.AddEdge(r.Context(), p, e); return err })
+	return h.edgeChange(w, r, func(e sdd.Edge) error { _, err := h.o.Service.AddEdge(r.Context(), p, e); return err })
 }
 
 func (h *handler) edgeRemove(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	return h.edgeChange(p, w, r, func(e sdd.Edge) error { return h.o.Service.RemoveEdge(r.Context(), p, e) })
+	return h.edgeChange(w, r, func(e sdd.Edge) error { return h.o.Service.RemoveEdge(r.Context(), p, e) })
 }
 
-func (h *handler) edgeChange(_ sdd.Principal, w http.ResponseWriter, r *http.Request, do func(sdd.Edge) error) error {
+func (h *handler) edgeChange(w http.ResponseWriter, r *http.Request, do func(sdd.Edge) error) error {
 	e, err := formEdge(r)
 	if err != nil {
 		return err
