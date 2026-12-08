@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -45,7 +46,7 @@ func newApprovalsCmd() *cobra.Command {
 					return result{}, err
 				}
 				return rows(as, func(a sdd.Approval) []any {
-					return []any{a.Verdict, a.By, a.At.Format("2006-01-02T15:04:05Z07:00"), a.Note}
+					return []any{a.Verdict, a.By, a.At.Format(time.RFC3339), a.Note}
 				}), nil
 			})
 		},

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -15,10 +17,8 @@ import (
 // kindArg parses a document kind argument.
 func kindArg(s string) (sdd.DocKind, error) {
 	k := sdd.DocKind(s)
-	for _, known := range sdd.DocKinds {
-		if k == known {
-			return k, nil
-		}
+	if slices.Contains(sdd.DocKinds, k) {
+		return k, nil
 	}
 	return "", usagef("%q: want one of %v", s, sdd.DocKinds)
 }
@@ -118,7 +118,7 @@ func newDocCmd() *cobra.Command {
 					return result{}, err
 				}
 				return rows(ms, func(m sdd.DocMeta) []any {
-					return []any{fmt.Sprintf("v%d", m.Version), m.CreatedBy, m.CreatedAt.Format("2006-01-02T15:04:05Z07:00"), m.Note}
+					return []any{fmt.Sprintf("v%d", m.Version), m.CreatedBy, m.CreatedAt.Format(time.RFC3339), m.Note}
 				}), nil
 			})
 		},

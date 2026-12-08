@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -100,14 +101,11 @@ func rows[T any](v []T, cell func(T) []any) result {
 }
 
 func tabbed(cells []any) string {
-	s := ""
+	parts := make([]string, len(cells))
 	for i, c := range cells {
-		if i > 0 {
-			s += "\t"
-		}
-		s += fmt.Sprint(c)
+		parts[i] = fmt.Sprint(c)
 	}
-	return s
+	return strings.Join(parts, "\t")
 }
 
 func newWhoamiCmd() *cobra.Command {
