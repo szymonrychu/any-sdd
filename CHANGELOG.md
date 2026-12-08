@@ -7,3 +7,4 @@
 - Repository bootstrap (S-296): Go module, `any-sdd version`, exit codes (78 config, 1 runtime, 2 usage), mise tasks and CI (lint, test, build, licenses, gitleaks).
 - Domain types and service seam (`internal/sdd`, S-296): types, references, Service interface and access roles.
 - Typed configuration loading (S-296): `internal/config` types and defaults, layered discovery (user file, `.any-sdd/` directories from `$HOME` down, `ANY_SDD_DIR`, `--config`), `ANY_SDD_A__B` env overrides, `${VAR:-default}` expansion and strict decode.
+- Configuration validation (S-296): `Validate` (run by `Load`), `ValidateServe`, structurally redacted `Redacted` and `DatabaseFor`.
