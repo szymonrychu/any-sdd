@@ -3,6 +3,7 @@
 <form method="get" action="/history">
 <input type="text" name="spec" placeholder="spec" value="{{.Filter.Spec}}">
 <input type="text" name="task" placeholder="task id" value="{{if .Filter.Task}}{{.Filter.Task}}{{end}}">
+<input type="text" name="after" placeholder="after seq" value="{{if .Filter.After}}{{.Filter.After}}{{end}}">
 <button type="submit">Filter</button>
 </form>
 <table>

@@ -28,11 +28,10 @@ func (h *handler) graphPage(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 }
 
 type graphNode struct {
-	ID      string `json:"id"`
-	Label   string `json:"label"`
-	Class   string `json:"class"` // the status; "blocked" is added when blocked
-	Blocked bool   `json:"blocked"`
-	URL     string `json:"url,omitempty"`
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Class string `json:"class"` // the status; "blocked" is added when blocked
+	URL   string `json:"url,omitempty"`
 }
 
 type graphEdge struct {
@@ -54,7 +53,7 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 		Edges []graphEdge `json:"edges"`
 	}{Nodes: []graphNode{}, Edges: []graphEdge{}}
 	for _, n := range g.Nodes {
-		gn := graphNode{ID: n.Ref.String(), Label: n.Ref.String() + " " + n.Title, Class: n.Status, Blocked: n.Blocked}
+		gn := graphNode{ID: n.Ref.String(), Label: n.Ref.String() + " " + n.Title, Class: n.Status}
 		if n.Blocked {
 			gn.Class += " blocked"
 		}
@@ -75,14 +74,19 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 func (h *handler) historyPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	f := sdd.HistoryFilter{Spec: q.Get("spec"), Limit: 50}
-	for field, dst := range map[string]*int64{"task": (*int64)(&f.Task), "after": &f.After} {
-		if v := q.Get(field); v != "" {
-			n, err := strconv.ParseInt(v, 10, 64)
-			if err != nil || n < 0 {
-				return sdd.ErrInvalid
-			}
-			*dst = n
+	if v := q.Get("task"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			return sdd.ErrInvalid
 		}
+		f.Task = sdd.TaskID(n)
+	}
+	if v := q.Get("after"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 0 {
+			return sdd.ErrInvalid
+		}
+		f.After = n
 	}
 	evs, err := h.o.Service.History(r.Context(), p, f)
 	if err != nil {

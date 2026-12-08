@@ -47,7 +47,6 @@ func TestGraphDataJSONShape(t *testing.T) {
 	var g struct {
 		Nodes []struct {
 			ID, Label, Class, URL string
-			Blocked               bool
 		}
 		Edges []struct{ Source, Target, Label string }
 	}
@@ -57,7 +56,7 @@ func TestGraphDataJSONShape(t *testing.T) {
 	if len(g.Nodes) != 2 || g.Nodes[0].ID != "T-1" || g.Nodes[0].Class != "done" || g.Nodes[0].URL != "/tasks/1" {
 		t.Errorf("nodes %+v", g.Nodes)
 	}
-	if n := g.Nodes[1]; n.Class != "todo blocked" || !n.Blocked {
+	if n := g.Nodes[1]; n.Class != "todo blocked" {
 		t.Errorf("blocked node %+v", n)
 	}
 	if len(g.Edges) != 1 || g.Edges[0].Source != "T-2" || g.Edges[0].Target != "T-1" || g.Edges[0].Label != "depends_on" {
