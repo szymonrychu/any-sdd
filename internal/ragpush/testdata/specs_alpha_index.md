@@ -1,0 +1,29 @@
+# Alpha
+
+- Spec: alpha (S-1)
+- Status: in_progress
+- Labels: core, go
+- Progress: 1 of 3 tasks done (33%)
+- Latest approval: approve by bob on 2026-12-08: good
+
+## Documents
+
+- plan version 2
+- research version 1
+- impl_plan version 1
+- retro version 1
+
+## Graph
+
+```mermaid
+flowchart TD
+  S1["S-1 Alpha [in_progress]"]
+  T1["T-1 Build it [in_progress]"]
+  T2["T-2 Sub step [todo]"]
+  T3["T-3 Need a decision [todo]"]
+  T2 -->|part_of| T1
+  T2 -->|depends_on| T3
+  T1 -->|part_of| S1
+```
+
+--- meta: alpha index in_progress

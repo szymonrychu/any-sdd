@@ -1,0 +1,230 @@
+package ragpush_test
+
+import (
+	"context"
+	"io"
+	"maps"
+	"mime"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/engine"
+	"github.com/szymonrychu/any-sdd/internal/ragpush"
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+const (
+	tenant = sdd.TenantID("acme")
+	token  = "test-rag-token"
+)
+
+// upload is one request the fake any-rag received.
+type upload struct {
+	path, auth, tenant string
+	files              map[string]string // path -> body
+	meta               map[string][]string
+}
+
+// fakeRAG records uploads and answers 500 while fail > 0.
+type fakeRAG struct {
+	*httptest.Server
+	mu      sync.Mutex
+	got     []upload
+	fail    int
+	attempt int
+}
+
+func newFakeRAG(t *testing.T) *fakeRAG {
+	f := &fakeRAG{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.attempt++
+		if f.fail > 0 {
+			f.fail--
+			http.Error(w, "boom", http.StatusInternalServerError)
+			return
+		}
+		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		u := upload{path: r.URL.Path, auth: r.Header.Get("Authorization"), tenant: r.Header.Get("X-Any-Rag-Tenant"),
+			files: map[string]string{}, meta: map[string][]string{}}
+		mr := multipart.NewReader(r.Body, params["boundary"])
+		last := ""
+		for {
+			part, err := mr.NextPart()
+			if err != nil {
+				break
+			}
+			b, _ := io.ReadAll(part)
+			if part.FormName() == "file" {
+				_, disp, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
+				last = disp["filename"]
+				u.files[last] = string(b)
+			} else {
+				u.meta[last] = append(u.meta[last], part.FormName()+"="+string(b))
+			}
+		}
+		f.got = append(f.got, u)
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"job_ids":[]}`))
+	}))
+	t.Cleanup(f.Close)
+	return f
+}
+
+func (f *fakeRAG) uploads() []upload {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.got)
+}
+
+// memSource feeds the engine history without the settle window and keeps the
+// cursor in memory.
+type memSource struct {
+	svc    sdd.Service
+	p      sdd.Principal
+	cursor int64
+}
+
+func (m *memSource) RAGCursor(context.Context, sdd.TenantID) (int64, error) { return m.cursor, nil }
+
+func (m *memSource) SetRAGCursor(_ context.Context, _ sdd.TenantID, seq int64) error {
+	m.cursor = seq
+	return nil
+}
+
+func (m *memSource) PendingEvents(ctx context.Context, _ sdd.TenantID, after int64, limit int) ([]sdd.Event, error) {
+	return m.svc.History(ctx, m.p, sdd.HistoryFilter{After: after, Limit: limit})
+}
+
+type fixture struct {
+	t    *testing.T
+	rag  *fakeRAG
+	svc  sdd.Service
+	src  *memSource
+	p    sdd.Principal
+	push *ragpush.Pusher
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	cfg := config.Default()
+	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "sdd.db")}
+	e, err := engine.New(t.Context(), &cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = e.Close() })
+	p := sdd.Principal{Subject: "any-sdd-worker", TenantID: tenant, AllGroups: true}
+	f := &fixture{t: t, rag: newFakeRAG(t), svc: e, p: p, src: &memSource{svc: e, p: p}}
+	f.push = &ragpush.Pusher{Svc: e, Src: f.src, URL: f.rag.URL, Token: token, Collection: "sdd"}
+	return f
+}
+
+func (f *fixture) spec(name string) {
+	f.t.Helper()
+	if _, err := f.svc.CreateSpec(f.t.Context(), f.p, sdd.SpecInput{Name: name, Title: "Title of " + name}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) plan(name string) {
+	f.t.Helper()
+	if _, err := f.svc.PutDoc(f.t.Context(), f.p, name, sdd.DocInput{Kind: sdd.DocPlan, Body: "the plan of " + name}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) task(spec, title string) {
+	f.t.Helper()
+	if _, err := f.svc.CreateTask(f.t.Context(), f.p, sdd.TaskInput{Spec: spec, Title: title}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *fixture) pushOnce() (ragpush.Report, error) {
+	f.t.Helper()
+	return f.push.Push(f.t.Context(), f.p)
+}
+
+func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	f.plan("alpha")
+	f.task("alpha", "first")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	ups := f.rag.uploads()
+	if len(ups) != 1 {
+		t.Fatalf("%d uploads, want 1", len(ups))
+	}
+	u := ups[0]
+	if u.path != "/api/v1/collections/sdd/documents" || u.auth != "Bearer "+token || u.tenant != string(tenant) {
+		t.Errorf("path %q auth %q tenant %q", u.path, u.auth, u.tenant)
+	}
+	for _, p := range []string{"specs/alpha/index.md", "specs/alpha/plan.md", "specs/alpha/tasks.md"} {
+		if u.files[p] == "" {
+			t.Errorf("file %s missing from %v", p, slices.Collect(maps.Keys(u.files)))
+		}
+	}
+	if !strings.Contains(u.files["specs/alpha/plan.md"], "the plan of alpha") {
+		t.Errorf("plan body not uploaded: %q", u.files["specs/alpha/plan.md"])
+	}
+	want := []string{"meta=sdd_spec=alpha", "meta=sdd_kind=plan", "meta=sdd_status=draft"}
+	if got := u.meta["specs/alpha/plan.md"]; !slices.Equal(got, want) {
+		t.Errorf("plan meta %v, want %v", got, want)
+	}
+}
+
+func TestCursorMovesOnlyAfterSuccess(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	f.rag.fail = 1
+	if _, err := f.pushOnce(); err == nil {
+		t.Fatal("pass succeeded against a failing any-rag")
+	}
+	if f.src.cursor != 0 {
+		t.Fatalf("cursor %d moved after a failed upload", f.src.cursor)
+	}
+	rep, err := f.pushOnce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.src.cursor == 0 || rep.Cursor != f.src.cursor || len(f.rag.uploads()) != 1 {
+		t.Fatalf("after retry: cursor %d report %+v uploads %d", f.src.cursor, rep, len(f.rag.uploads()))
+	}
+}
+
+func TestOnlyTouchedSpecsPushed(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	f.spec("beta")
+	if rep, err := f.pushOnce(); err != nil || rep.Specs != 2 {
+		t.Fatalf("first pass %+v %v", rep, err)
+	}
+	f.task("beta", "more")
+	rep, err := f.pushOnce()
+	if err != nil || rep.Specs != 1 {
+		t.Fatalf("second pass %+v %v", rep, err)
+	}
+	ups := f.rag.uploads()
+	if len(ups) != 3 {
+		t.Fatalf("%d uploads, want 3 (alpha, beta, beta)", len(ups))
+	}
+	for p := range ups[2].files {
+		if !strings.HasPrefix(p, "specs/beta/") {
+			t.Errorf("second pass uploaded %s", p)
+		}
+	}
+	if rep, err := f.pushOnce(); err != nil || rep.Specs != 0 || len(f.rag.uploads()) != 3 {
+		t.Fatalf("idle pass %+v %v uploads %d", rep, err, len(f.rag.uploads()))
+	}
+}

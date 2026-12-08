@@ -1,0 +1,69 @@
+package ragpush_test
+
+import (
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/ragpush"
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+func TestRenderFileSet(t *testing.T) {
+	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
+	spec := sdd.Spec{ID: 1, Name: "alpha", Title: "Alpha", Status: sdd.SpecInProgress, Labels: []string{"core", "go"}}
+	t1 := sdd.Task{ID: 1, Spec: "alpha", Title: "Build it", Body: "Do the thing.", Kind: sdd.KindTask, Status: sdd.TaskInProgress, Assignee: "ann"}
+	t2 := sdd.Task{ID: 2, Spec: "alpha", Title: "Sub step", Kind: sdd.KindTask, Status: sdd.TaskTodo, Blocked: true}
+	t3 := sdd.Task{ID: 3, Spec: "alpha", Title: "Need a decision", Kind: sdd.KindBlocker, Status: sdd.TaskTodo}
+	edges := []sdd.Edge{
+		{From: t2.Ref(), Relation: sdd.RelPartOf, To: t1.Ref()},
+		{From: t2.Ref(), Relation: sdd.RelDependsOn, To: t3.Ref()},
+		{From: t1.Ref(), Relation: sdd.RelPartOf, To: spec.Ref()},
+	}
+	g := sdd.Graph{Spec: "alpha", Edges: edges, Nodes: []sdd.Node{
+		{Ref: spec.Ref(), Title: "Alpha", Status: "in_progress"},
+		{Ref: t1.Ref(), Title: t1.Title, Status: "in_progress"},
+		{Ref: t2.Ref(), Title: t2.Title, Status: "todo"},
+		{Ref: t3.Ref(), Title: t3.Title, Status: "todo"},
+	}}
+	meta := func(k sdd.DocKind, v int) sdd.DocMeta { return sdd.DocMeta{Spec: "alpha", Kind: k, Version: v} }
+	docs := []sdd.Document{
+		{DocMeta: meta(sdd.DocPlan, 2), Body: "Plan body.\n"},
+		{DocMeta: meta(sdd.DocResearch, 1), Topic: "storage", Body: "Research body.\n"},
+		{DocMeta: meta(sdd.DocImplPlan, 1), Body: "Impl body.\n", ImplPlan: &sdd.ImplPlan{
+			Goal: "Ship it", Architecture: "One binary", TechStack: "Go", Constraints: []string{"no cgo"}, ReviewFocus: []string{"access"}}},
+		{DocMeta: meta(sdd.DocRetro, 1), Body: "Retro body.\n"},
+	}
+	v := sdd.SpecView{Spec: spec, Progress: sdd.Progress{Done: 1, Total: 3, Percent: 33},
+		Approval: &sdd.Approval{Verdict: sdd.VerdictApprove, By: "bob", At: at, Note: "good"}}
+	for _, d := range docs {
+		v.Docs = append(v.Docs, d.DocMeta)
+	}
+	g.Mermaid = sdd.Mermaid(g)
+
+	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3}, g)
+	var paths []string
+	for _, f := range files {
+		paths = append(paths, f.Path)
+		name := filepath.Join("testdata", strings.ReplaceAll(f.Path, "/", "_"))
+		got := f.Body + "\n--- meta: " + f.Meta["sdd_spec"] + " " + f.Meta["sdd_kind"] + " " + f.Meta["sdd_status"] + "\n"
+		if *update {
+			if err := os.WriteFile(name, []byte(got), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want, err := os.ReadFile(name)
+		if err != nil || string(want) != got {
+			t.Errorf("%s differs from %s (run with -update to rewrite)\ngot:\n%s", f.Path, name, got)
+		}
+	}
+	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/tasks.md"
+	if strings.Join(paths, " ") != wantPaths {
+		t.Errorf("paths %v", paths)
+	}
+}

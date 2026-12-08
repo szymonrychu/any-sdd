@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/engine"
 	"github.com/szymonrychu/any-sdd/internal/mcpserver"
+	"github.com/szymonrychu/any-sdd/internal/ragpush"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/skills"
 )
@@ -44,10 +47,8 @@ func newServeCmd(deps *rootDeps) *cobra.Command {
 			if err := cfg.ValidateServe(); err != nil {
 				return &ConfigError{Err: err}
 			}
-			for _, r := range []config.Role{config.RoleUI, config.RoleWorker} {
-				if cfg.Server.Has(r) {
-					return &ConfigError{Err: errors.New("server.roles: role " + string(r) + " is not available in this build")}
-				}
+			if cfg.Server.Has(config.RoleUI) {
+				return &ConfigError{Err: errors.New("server.roles: role ui is not available in this build")}
 			}
 			if cmd.Flags().Changed("listen") {
 				cfg.Server.Listen = listen
@@ -98,6 +99,18 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			}
 			return sdd.Principal{}, &sdd.Unauthenticated{Reason: "no principal"}
 		}, log, mcpserver.Options{Instructions: skills.Text()})
+	}
+	if cfg.Server.Has(config.RoleWorker) {
+		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: &http.Client{Timeout: 30 * time.Second},
+			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log}
+		var principals []sdd.Principal
+		for _, t := range e.Tenants() {
+			principals = append(principals, sdd.Principal{Subject: "any-sdd-worker", TenantID: t, AllGroups: true})
+		}
+		wctx, stopWorker := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- p.Run(wctx, principals, cfg.RAG.Interval) }()
+		defer func() { stopWorker(); err = errors.Join(err, <-done) }()
 	}
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {
