@@ -1,0 +1,14 @@
+{{template "head" .}}
+<h1><a href="{{specURL .Spec}}">{{.Spec}}</a> graph</h1>
+<div id="graph" data-src="{{specURL .Spec}}/graph/data"></div>
+<script src="/static/cytoscape.min.js"></script>
+<script src="/static/graph.js"></script>
+<h2>Nodes</h2>
+<table>
+<tr><th>Node</th><th>Title</th><th>Status</th><th>Blocked</th><th>Done</th></tr>
+{{range .Graph.Nodes}}<tr><td>{{.Ref}}</td><td>{{.Title}}</td><td>{{.Status}}</td><td>{{if .Blocked}}blocked{{end}}</td><td>{{.Done}}/{{.Total}}</td></tr>
+{{else}}<tr><td colspan="5" class="muted">no nodes</td></tr>{{end}}
+</table>
+<h2>Mermaid</h2>
+<pre>{{.Graph.Mermaid}}</pre>
+{{template "foot" .}}
