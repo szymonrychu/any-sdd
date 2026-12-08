@@ -1,0 +1,302 @@
+// Package mcpserver exposes sdd.Service as MCP tools on the official go-sdk,
+// over stdio and stateless streamable HTTP. Every call runs through the
+// Service with the caller's principal; this package never decides authorization.
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+	"github.com/szymonrychu/any-sdd/internal/version"
+)
+
+// DefaultMaxBody bounds one HTTP request body when Options.MaxBody is zero.
+const DefaultMaxBody = 8 << 20
+
+// Options tune the server.
+type Options struct {
+	// Instructions is sent to every client in the initialize result; empty sends none.
+	Instructions string
+	// MaxBody bounds one HTTP request body (DefaultMaxBody when zero).
+	MaxBody int64
+}
+
+// PrincipalFunc returns the principal of a tool call: fixed for stdio, the
+// authenticated request's for HTTP.
+type PrincipalFunc func(ctx context.Context) (sdd.Principal, error)
+
+// Fixed always returns p.
+func Fixed(p sdd.Principal) PrincipalFunc {
+	return func(context.Context) (sdd.Principal, error) { return p, nil }
+}
+
+// Tool inputs; embedded sdd types flatten into the tool's JSON object.
+type (
+	specIn struct {
+		Spec string `json:"spec" jsonschema:"spec name or S-<id>"`
+	}
+	// specCreateIn mirrors sdd.SpecInput with labels optional in the schema.
+	specCreateIn struct {
+		Name   string   `json:"name"`
+		Title  string   `json:"title"`
+		Labels []string `json:"labels,omitempty"`
+	}
+
+	specPatchIn struct {
+		specIn
+		sdd.SpecPatch
+	}
+	specListIn struct {
+		Status sdd.SpecStatus `json:"status,omitempty"`
+		Label  string         `json:"label,omitempty"`
+	}
+	docPutIn struct {
+		specIn
+		Kind     sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
+		Body     string      `json:"body"`
+		Note     string      `json:"note,omitempty"`
+		Topic    string      `json:"topic,omitempty" jsonschema:"research only"`
+		ImplPlan *implPlanIn `json:"impl_plan,omitempty" jsonschema:"impl_plan only, required there"`
+	}
+	implPlanIn struct {
+		Goal         string   `json:"goal"`
+		Architecture string   `json:"architecture"`
+		TechStack    string   `json:"tech_stack"`
+		Constraints  []string `json:"constraints,omitempty"`
+		ReviewFocus  []string `json:"review_focus,omitempty"`
+	}
+	docGetIn struct {
+		specIn
+		Kind    sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
+		Version int         `json:"version,omitempty" jsonschema:"0 or absent for the latest"`
+	}
+	approveIn struct {
+		specIn
+		Verdict sdd.Verdict `json:"verdict" jsonschema:"approve or reject"`
+		Note    string      `json:"note,omitempty"`
+	}
+	taskListIn struct {
+		Spec     string         `json:"spec,omitempty"`
+		Status   sdd.TaskStatus `json:"status,omitempty"`
+		Assignee string         `json:"assignee,omitempty"`
+		Blocked  *bool          `json:"blocked,omitempty"`
+	}
+	taskCreateIn struct {
+		specIn
+		Title    string       `json:"title"`
+		Body     string       `json:"body,omitempty"`
+		Kind     sdd.TaskKind `json:"kind,omitempty" jsonschema:"task (default) or blocker"`
+		Assignee string       `json:"assignee,omitempty"`
+		PartOf   string       `json:"part_of,omitempty" jsonschema:"parent task, T-<id>"`
+	}
+	taskIn struct {
+		Task string `json:"task" jsonschema:"T-<id>"`
+	}
+	taskPatchIn struct {
+		taskIn
+		sdd.TaskPatch
+	}
+	edgeIn struct {
+		From     string       `json:"from" jsonschema:"S-<id> or T-<id>"`
+		Relation sdd.Relation `json:"relation" jsonschema:"part_of (task to task) or depends_on"`
+		To       string       `json:"to" jsonschema:"S-<id> or T-<id>"`
+	}
+	historyIn struct {
+		Spec  string `json:"spec,omitempty"`
+		Task  string `json:"task,omitempty" jsonschema:"T-<id>"`
+		After int64  `json:"after,omitempty" jsonschema:"only events with a higher seq"`
+		Limit int    `json:"limit,omitempty" jsonschema:"1 to 1000 (default 100)"`
+	}
+	// listOut wraps a list: structured tool output must be an object.
+	listOut[T any] struct {
+		Items []T `json:"items"`
+	}
+	none struct{}
+)
+
+type tools struct {
+	svc       sdd.Service
+	principal PrincipalFunc
+	log       *slog.Logger
+}
+
+// New builds the MCP server with the tools over svc. principal resolves the
+// caller of each call; log gets only error categories, never tool arguments.
+func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Options) *mcp.Server {
+	if log == nil {
+		log = slog.Default()
+	}
+	s := mcp.NewServer(&mcp.Implementation{Name: "any-sdd", Version: version.Version}, &mcp.ServerOptions{Logger: log, Instructions: opts.Instructions})
+	t := tools{svc: svc, principal: principal, log: log}
+	rw := func(name, desc string) *mcp.Tool { return &mcp.Tool{Name: name, Description: desc} }
+	ro := func(name, desc string) *mcp.Tool {
+		return &mcp.Tool{Name: name, Description: desc, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}
+	}
+	add(s, t, rw("spec_create", "Create a spec (status draft)."), func(ctx context.Context, p sdd.Principal, in specCreateIn) (sdd.Spec, error) {
+		return svc.CreateSpec(ctx, p, sdd.SpecInput(in))
+	})
+	add(s, t, ro("spec_list", "List specs, optionally by status or label."), func(ctx context.Context, p sdd.Principal, in specListIn) (listOut[sdd.Spec], error) {
+		v, err := svc.ListSpecs(ctx, p, sdd.SpecFilter(in))
+		return list(v), err
+	})
+	add(s, t, ro("spec_get", "Get a spec with its latest documents, progress, blockers and approval."), func(ctx context.Context, p sdd.Principal, in specIn) (sdd.SpecView, error) {
+		return svc.GetSpec(ctx, p, in.Spec)
+	})
+	add(s, t, rw("spec_update", "Change a spec's title, labels or status (guarded transitions)."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
+		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
+	})
+	add(s, t, rw("doc_put", "Store a new version of a spec document: plan, research (topic), impl_plan (impl_plan header required) or retro."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
+		di := sdd.DocInput{Kind: in.Kind, Topic: in.Topic, Body: in.Body, Note: in.Note}
+		if ip := in.ImplPlan; ip != nil {
+			di.ImplPlan = &sdd.ImplPlan{Goal: ip.Goal, Architecture: ip.Architecture, TechStack: ip.TechStack, Constraints: ip.Constraints, ReviewFocus: ip.ReviewFocus}
+		}
+		return svc.PutDoc(ctx, p, in.Spec, di)
+	})
+	add(s, t, ro("doc_get", "Get one document version (the latest when version is 0)."), func(ctx context.Context, p sdd.Principal, in docGetIn) (sdd.Document, error) {
+		return svc.GetDoc(ctx, p, in.Spec, in.Kind, in.Version)
+	})
+	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
+		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
+	})
+	add(s, t, rw("task_create", "Create a task or blocker in a spec."), func(ctx context.Context, p sdd.Principal, in taskCreateIn) (sdd.Task, error) {
+		ti := sdd.TaskInput{Spec: in.Spec, Title: in.Title, Body: in.Body, Kind: in.Kind, Assignee: in.Assignee}
+		if in.PartOf != "" {
+			id, err := taskID(in.PartOf)
+			if err != nil {
+				return sdd.Task{}, err
+			}
+			ti.PartOf = id
+		}
+		return svc.CreateTask(ctx, p, ti)
+	})
+	add(s, t, ro("task_get", "Get a task with its derived blocked flag."), func(ctx context.Context, p sdd.Principal, in taskIn) (sdd.Task, error) {
+		id, err := taskID(in.Task)
+		if err != nil {
+			return sdd.Task{}, err
+		}
+		return svc.GetTask(ctx, p, id)
+	})
+	add(s, t, rw("task_update", "Change a task's title, body, assignee or status (guarded transitions)."), func(ctx context.Context, p sdd.Principal, in taskPatchIn) (sdd.Task, error) {
+		id, err := taskID(in.Task)
+		if err != nil {
+			return sdd.Task{}, err
+		}
+		return svc.UpdateTask(ctx, p, id, in.TaskPatch)
+	})
+	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
+		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter(in))
+		return list(v), err
+	})
+	add(s, t, rw("edge_add", "Add a part_of or depends_on edge; cycles are refused."), func(ctx context.Context, p sdd.Principal, in edgeIn) (sdd.Edge, error) {
+		e, err := edge(in)
+		if err != nil {
+			return e, err
+		}
+		return svc.AddEdge(ctx, p, e)
+	})
+	add(s, t, rw("edge_remove", "Remove an edge."), func(ctx context.Context, p sdd.Principal, in edgeIn) (none, error) {
+		e, err := edge(in)
+		if err != nil {
+			return none{}, err
+		}
+		return none{}, svc.RemoveEdge(ctx, p, e)
+	})
+	add(s, t, ro("graph", "Show a spec's nodes, edges, progress rollup and a Mermaid diagram."), func(ctx context.Context, p sdd.Principal, in specIn) (sdd.Graph, error) {
+		return svc.Graph(ctx, p, in.Spec)
+	})
+	add(s, t, ro("history", "List events of a spec or task in ascending seq."), func(ctx context.Context, p sdd.Principal, in historyIn) (listOut[sdd.Event], error) {
+		f := sdd.HistoryFilter{Spec: in.Spec, After: in.After, Limit: in.Limit}
+		if in.Task != "" {
+			id, err := taskID(in.Task)
+			if err != nil {
+				return listOut[sdd.Event]{}, err
+			}
+			f.Task = id
+		}
+		v, err := svc.History(ctx, p, f)
+		return list(v), err
+	})
+	return s
+}
+
+// add registers f as a tool; it resolves the principal and turns a service
+// error into a tool error with a fixed public message (store errors wrap ids
+// and SQL text that must not reach the client).
+func add[In, Out any](s *mcp.Server, t tools, tool *mcp.Tool, f func(context.Context, sdd.Principal, In) (Out, error)) {
+	mcp.AddTool(s, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
+		var out Out
+		p, err := t.principal(ctx)
+		if err == nil {
+			out, err = f(ctx, p, in)
+		}
+		if err != nil {
+			return nil, out, t.public(tool.Name, err)
+		}
+		return nil, out, nil
+	})
+}
+
+func (t tools) public(tool string, err error) error {
+	for _, m := range []struct {
+		target error
+		msg    string
+		detail bool // the sentinel's own wrapped detail is safe: it comes from the domain rules
+	}{
+		{sdd.ErrUnauthenticated, "unauthenticated", false},
+		{sdd.ErrForbidden, "forbidden", false},
+		{sdd.ErrNotFound, "not found", false},
+		{sdd.ErrExists, "already exists", false},
+		{sdd.ErrInvalid, "invalid input", true},
+		{sdd.ErrConflict, "conflict", true},
+		{sdd.ErrNotImplemented, "not implemented", false},
+	} {
+		if errors.Is(err, m.target) {
+			t.log.Info("tool call rejected", "tool", tool, "reason", m.msg)
+			if m.detail {
+				return err
+			}
+			return errors.New(m.msg)
+		}
+	}
+	t.log.Error("tool call failed", "tool", tool, "error", err)
+	return errors.New("internal error")
+}
+
+// list wraps v, a nil slice becoming an empty array.
+func list[T any](v []T) listOut[T] { return listOut[T]{append([]T{}, v...)} }
+
+func taskID(s string) (sdd.TaskID, error) {
+	r, err := sdd.ParseRef(s)
+	if err == nil && r.Type != sdd.NodeTask {
+		err = fmt.Errorf("%w: want a task reference T-<id>", sdd.ErrInvalid)
+	}
+	return sdd.TaskID(r.ID), err
+}
+
+func edge(in edgeIn) (sdd.Edge, error) {
+	from, err := sdd.ParseRef(in.From)
+	if err != nil {
+		return sdd.Edge{}, err
+	}
+	to, err := sdd.ParseRef(in.To)
+	return sdd.Edge{From: from, Relation: in.Relation, To: to}, err
+}
+
+// Handler serves the tools over stateless streamable HTTP: no session state,
+// so any replica answers any request. The caller authenticates the request
+// before it reaches the handler.
+func Handler(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Options) http.Handler {
+	s := New(svc, principal, log, opts)
+	maxBody := opts.MaxBody
+	if maxBody <= 0 {
+		maxBody = DefaultMaxBody
+	}
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s },
+		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: log, MaxRequestBodyBytes: maxBody})
+}
