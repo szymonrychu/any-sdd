@@ -52,11 +52,13 @@ type RootOption func(*rootDeps)
 // rootDeps carries the collaborators of the command tree; later steps add fields.
 type rootDeps struct {
 	remote func(cfg *config.Config) (sdd.Service, sdd.Principal, error)
+	// openBrowser launches the browser of 'login'.
+	openBrowser func(url string) error
 }
 
 // NewRootCmd builds the any-sdd root command.
 func NewRootCmd(opts ...RootOption) *cobra.Command {
-	deps := &rootDeps{}
+	deps := &rootDeps{openBrowser: openBrowser}
 	for _, o := range opts {
 		o(deps)
 	}
@@ -73,6 +75,6 @@ func NewRootCmd(opts ...RootOption) *cobra.Command {
 	addRootFlags(root)
 	root.AddCommand(newVersionCmd(), newConfigCmd(), newMigrateCmd(),
 		newWhoamiCmd(), newSpecCmd(), newDocCmd(), newApproveCmd(), newApprovalsCmd(),
-		newTaskCmd(), newEdgeCmd(), newGraphCmd(), newHistoryCmd())
+		newTaskCmd(), newEdgeCmd(), newGraphCmd(), newHistoryCmd(), newLoginCmd(deps), newLogoutCmd())
 	return root
 }

@@ -23,6 +23,8 @@ Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd edge](any-sdd_edge.md)	 - Add or remove edges between specs and tasks
 * [any-sdd graph](any-sdd_graph.md)	 - Show the task graph of a spec
 * [any-sdd history](any-sdd_history.md)	 - List history events in ascending order
+* [any-sdd login](any-sdd_login.md)	 - Sign in to the remote instance and cache the token
+* [any-sdd logout](any-sdd_logout.md)	 - Forget the cached token of the remote instance
 * [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
 * [any-sdd spec](any-sdd_spec.md)	 - Create, list, show and update specs
 * [any-sdd task](any-sdd_task.md)	 - Create, list, show and update tasks
