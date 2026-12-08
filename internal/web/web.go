@@ -61,7 +61,7 @@ type pageFunc func(*handler, sdd.Principal, http.ResponseWriter, *http.Request) 
 type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
-func New(o Options) http.Handler { return build(o, registerSpecs) }
+func New(o Options) http.Handler { return build(o, registerSpecs, registerSpecEdit) }
 
 // build mounts the given areas; tests add their own.
 func build(o Options, areas ...func(pageRegistrar)) http.Handler {
