@@ -2,7 +2,11 @@
 package storetest
 
 import (
+	"context"
+	"database/sql"
 	"errors"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -257,14 +261,16 @@ func concurrentDocInsertConflicts(t *testing.T, s *store.Store) {
 	in := sdd.DocInput{Kind: sdd.DocPlan, Body: "x"}
 	inserted, done := make(chan struct{}), make(chan error, 1)
 	go func() {
+		var once sync.Once
+		release := func() { once.Do(func() { close(inserted) }) }
+		defer release()
 		done <- s.Tx(ctx, func(tx *store.Tx) error {
 			if _, err := tx.InsertDoc(ctx, tenantA, sp.ID, in, "a"); err != nil {
-				close(inserted)
 				return err
 			}
-			close(inserted)
-			time.Sleep(300 * time.Millisecond) // the other insert reads the same max meanwhile
-			return nil
+			release()
+			// commit only once the other insert is blocked on this one's lock
+			return waitForLockWaiter(ctx)
 		})
 	}()
 	<-inserted
@@ -278,6 +284,27 @@ func concurrentDocInsertConflicts(t *testing.T, s *store.Store) {
 	if !errors.Is(err, sdd.ErrConflict) {
 		t.Fatalf("second concurrent insert: %v, want ErrConflict", err)
 	}
+}
+
+// waitForLockWaiter polls, on a separate connection, until some backend waits on a lock.
+func waitForLockWaiter(ctx context.Context) error {
+	db, err := sql.Open("pgx", os.Getenv("ANY_SDD_TEST_POSTGRES_URL"))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()").Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return nil
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return errors.New("no backend waited on a lock within 10s")
 }
 
 func approvalsNewestFirst(t *testing.T, s *store.Store) {
