@@ -1,0 +1,247 @@
+package engine_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/engine"
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+func taskStatus(s sdd.TaskStatus) sdd.TaskPatch { return sdd.TaskPatch{Status: &s} }
+
+// newTask creates a task in spec, creating the spec when missing.
+func newTask(t *testing.T, e *engine.Engine, spec, title string, partOf sdd.TaskID) sdd.Task {
+	t.Helper()
+	if _, err := e.GetSpec(t.Context(), writer, spec); err != nil {
+		must(e.CreateSpec(t.Context(), writer, sdd.SpecInput{Name: spec, Title: "T"}))
+	}
+	return must(e.CreateTask(t.Context(), writer, sdd.TaskInput{Spec: spec, Title: title, PartOf: partOf}))
+}
+
+// moveTask walks a task through the given statuses.
+func moveTask(t *testing.T, e *engine.Engine, id sdd.TaskID, to ...sdd.TaskStatus) {
+	t.Helper()
+	for _, s := range to {
+		must(e.UpdateTask(t.Context(), writer, id, taskStatus(s)))
+	}
+}
+
+func dependsOn(from, to sdd.Ref) sdd.Edge {
+	return sdd.Edge{From: from, Relation: sdd.RelDependsOn, To: to}
+}
+
+func TestTaskStatusFlowAndConflict(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	task := newTask(t, e, "s", "t", 0)
+	if task.Status != sdd.TaskTodo || task.Kind != sdd.KindTask {
+		t.Fatalf("new task = %+v", task)
+	}
+	_, err := e.UpdateTask(ctx, writer, task.ID, taskStatus(sdd.TaskDone))
+	wantErr(t, err, sdd.ErrConflict)
+	moveTask(t, e, task.ID, sdd.TaskInProgress)
+	_, err = e.UpdateTask(ctx, writer, task.ID, taskStatus(sdd.TaskInProgress))
+	wantErr(t, err, sdd.ErrConflict)
+	moveTask(t, e, task.ID, sdd.TaskReview, sdd.TaskDone)
+	title := "renamed"
+	got := must(e.UpdateTask(ctx, writer, task.ID, sdd.TaskPatch{Title: &title}))
+	if got.Status != sdd.TaskDone || got.Title != title {
+		t.Fatalf("task = %+v", got)
+	}
+	_, err = e.UpdateTask(ctx, who(tenantA, "r"), task.ID, sdd.TaskPatch{Title: &title})
+	wantErr(t, err, sdd.ErrForbidden)
+	if spec := must(e.GetSpec(ctx, writer, "s")).Spec; spec.Status != sdd.SpecDraft {
+		t.Fatalf("draft spec moved to %s", spec.Status)
+	}
+}
+
+func TestFirstTaskStartMovesApprovedSpecInProgress(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	inReview(t, e, "s")
+	must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	a, b := newTask(t, e, "s", "a", 0), newTask(t, e, "s", "b", 0)
+	moveTask(t, e, a.ID, sdd.TaskInProgress)
+	moveTask(t, e, b.ID, sdd.TaskInProgress)
+	if s := must(e.GetSpec(ctx, writer, "s")).Spec; s.Status != sdd.SpecInProgress {
+		t.Fatalf("spec status = %s", s.Status)
+	}
+	evs := must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "s"}))
+	var moves []string
+	for _, ev := range evs {
+		if ev.Kind == sdd.EvSpecStatus && ev.Detail["from"] == string(sdd.SpecApproved) {
+			moves = append(moves, ev.Actor+" "+ev.Detail["to"])
+		}
+	}
+	if !slices.Equal(moves, []string{writer.Subject + " in_progress"}) {
+		t.Fatalf("approved moves = %q", moves)
+	}
+}
+
+func TestPartOfMustStayInSpec(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a, b := newTask(t, e, "s1", "a", 0), newTask(t, e, "s2", "b", 0)
+	_, err := e.CreateTask(ctx, writer, sdd.TaskInput{Spec: "s2", Title: "c", PartOf: a.ID})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.CreateTask(ctx, writer, sdd.TaskInput{Spec: "s1", Title: "c", PartOf: 99})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.AddEdge(ctx, writer, sdd.Edge{From: b.Ref(), Relation: sdd.RelPartOf, To: a.Ref()})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.AddEdge(ctx, writer, dependsOn(b.Ref(), sdd.Ref{Type: sdd.NodeTask, ID: 99}))
+	wantErr(t, err, sdd.ErrNotFound)
+	child := newTask(t, e, "s1", "child", a.ID)
+	g := must(e.Graph(ctx, writer, "s1"))
+	want := sdd.Edge{From: child.Ref(), Relation: sdd.RelPartOf, To: a.Ref()}
+	if !slices.Contains(g.Edges, want) {
+		t.Fatalf("graph edges = %+v", g.Edges)
+	}
+}
+
+func TestDependsOnCycleRefused(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a, b, c := newTask(t, e, "s", "a", 0), newTask(t, e, "s", "b", 0), newTask(t, e, "s", "c", 0)
+	must(e.AddEdge(ctx, writer, dependsOn(a.Ref(), b.Ref())))
+	must(e.AddEdge(ctx, writer, dependsOn(b.Ref(), c.Ref())))
+	_, err := e.AddEdge(ctx, writer, dependsOn(c.Ref(), a.Ref()))
+	wantErr(t, err, sdd.ErrConflict)
+}
+
+func TestDuplicateEdgeExists(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a, b := newTask(t, e, "s", "a", 0), newTask(t, e, "s", "b", 0)
+	edge := dependsOn(a.Ref(), b.Ref())
+	must(e.AddEdge(ctx, writer, edge))
+	_, err := e.AddEdge(ctx, writer, edge)
+	wantErr(t, err, sdd.ErrExists)
+	must(edge, e.RemoveEdge(ctx, writer, edge))
+	wantErr(t, e.RemoveEdge(ctx, writer, edge), sdd.ErrNotFound)
+}
+
+func TestBlockedDerivedAndClearedWhenDependencyDone(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a := newTask(t, e, "s", "a", 0)
+	blocker := must(e.CreateTask(ctx, writer, sdd.TaskInput{Spec: "s", Title: "blocker", Kind: sdd.KindBlocker}))
+	o := must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "o", Title: "other"}))
+	s := must(e.GetSpec(ctx, writer, "s")).Spec
+	must(e.AddEdge(ctx, writer, dependsOn(a.Ref(), blocker.Ref())))
+	must(e.AddEdge(ctx, writer, dependsOn(s.Ref(), o.Ref())))
+
+	yes := true
+	if got := must(e.GetTask(ctx, writer, a.ID)); !got.Blocked {
+		t.Fatal("task not blocked by an open blocker")
+	}
+	if ts := must(e.ListTasks(ctx, writer, sdd.TaskFilter{Spec: "s", Blocked: &yes})); len(ts) != 1 || ts[0].ID != a.ID {
+		t.Fatalf("blocked tasks = %+v", ts)
+	}
+	if v := must(e.GetSpec(ctx, writer, "s")); !slices.Equal(v.BlockedBy, []sdd.Ref{o.Ref()}) || !slices.Equal(v.Progress.Blocked, []sdd.Ref{a.Ref()}) {
+		t.Fatalf("spec blocked by %v, progress blocked %v", v.BlockedBy, v.Progress.Blocked)
+	}
+
+	moveTask(t, e, blocker.ID, sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone)
+	must(e.UpdateSpec(ctx, writer, "o", status(sdd.SpecArchived)))
+	if got := must(e.GetTask(ctx, writer, a.ID)); got.Blocked {
+		t.Fatal("task still blocked by a done blocker")
+	}
+	if ts := must(e.ListTasks(ctx, writer, sdd.TaskFilter{Blocked: &yes})); len(ts) != 0 {
+		t.Fatalf("blocked tasks = %+v", ts)
+	}
+	if v := must(e.GetSpec(ctx, writer, "s")); len(v.BlockedBy) != 0 {
+		t.Fatalf("spec still blocked by %v", v.BlockedBy)
+	}
+}
+
+func TestGraphIncludesExternalDependency(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	parent := newTask(t, e, "s", "parent", 0)
+	done := newTask(t, e, "s", "done", parent.ID)
+	open := newTask(t, e, "s", "open", parent.ID)
+	ext := newTask(t, e, "o", "external", 0)
+	moveTask(t, e, done.ID, sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone)
+	must(e.AddEdge(ctx, writer, dependsOn(open.Ref(), ext.Ref())))
+
+	g := must(e.Graph(ctx, writer, "s"))
+	nodes := map[sdd.Ref]sdd.Node{}
+	for _, n := range g.Nodes {
+		nodes[n.Ref] = n
+	}
+	s := must(e.GetSpec(ctx, writer, "s"))
+	checks := []struct {
+		ref         sdd.Ref
+		done, total int
+		blocked     bool
+	}{{s.Spec.Ref(), 1, 2, false}, {parent.Ref(), 1, 2, false}, {open.Ref(), 0, 1, true}, {done.Ref(), 1, 1, false}}
+	for _, c := range checks {
+		if n := nodes[c.ref]; n.Done != c.done || n.Total != c.total || n.Blocked != c.blocked {
+			t.Errorf("node %s = %+v", c.ref, n)
+		}
+	}
+	if x := nodes[ext.Ref()]; x.Title != "external" || x.Status != string(sdd.TaskTodo) || len(g.Nodes) != 5 {
+		t.Fatalf("external node %+v among %d nodes", x, len(g.Nodes))
+	}
+	if !slices.Contains(g.Edges, dependsOn(open.Ref(), ext.Ref())) || !strings.Contains(g.Mermaid, "external") {
+		t.Fatalf("edges %+v mermaid %s", g.Edges, g.Mermaid)
+	}
+	if p := s.Progress; p.Done != 1 || p.Total != 2 || p.Percent != 50 {
+		t.Fatalf("progress = %+v", p)
+	}
+}
+
+func TestHistoryFiltersBySpecAndTask(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a := newTask(t, e, "s", "a", 0)
+	b := newTask(t, e, "s", "b", 0)
+	newTask(t, e, "o", "c", 0)
+	moveTask(t, e, a.ID, sdd.TaskInProgress)
+
+	kinds := func(f sdd.HistoryFilter) []string {
+		var out []string
+		for _, ev := range must(e.History(ctx, who(tenantA, "r"), f)) {
+			out = append(out, ev.Spec+" "+string(ev.Kind))
+		}
+		return out
+	}
+	if got := kinds(sdd.HistoryFilter{Spec: "s"}); !slices.Equal(got, []string{"s spec_created", "s task_created", "s task_created", "s task_status"}) {
+		t.Fatalf("spec history = %q", got)
+	}
+	if got := kinds(sdd.HistoryFilter{Task: a.ID}); !slices.Equal(got, []string{"s task_created", "s task_status"}) {
+		t.Fatalf("task history = %q", got)
+	}
+	if got := kinds(sdd.HistoryFilter{Task: b.ID, Limit: 1}); len(got) != 1 {
+		t.Fatalf("limited history = %q", got)
+	}
+	_, err := e.History(ctx, who(tenantA, "x"), sdd.HistoryFilter{})
+	wantErr(t, err, sdd.ErrForbidden)
+}
+
+func TestPendingEventsHonoursSettleWindow(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "a", 0)
+	if evs := must(e.PendingEvents(ctx, tenantA, 0, 10)); len(evs) != 0 {
+		t.Fatalf("fresh events not held back: %+v", evs)
+	}
+	engine.SetNow(e, func() time.Time { return time.Now().Add(11 * time.Second) })
+	evs := must(e.PendingEvents(ctx, tenantA, 0, 10))
+	if len(evs) != 2 || evs[0].Kind != sdd.EvSpecCreated {
+		t.Fatalf("settled events = %+v", evs)
+	}
+	if evs := must(e.PendingEvents(ctx, tenantA, evs[0].Seq, 10)); len(evs) != 1 {
+		t.Fatalf("events after first = %+v", evs)
+	}
+	if seq := must(e.RAGCursor(ctx, tenantA)); seq != 0 {
+		t.Fatalf("unset cursor = %d", seq)
+	}
+	must(evs, e.SetRAGCursor(ctx, tenantA, evs[1].Seq))
+	if seq := must(e.RAGCursor(ctx, tenantA)); seq != evs[1].Seq {
+		t.Fatalf("cursor = %d", seq)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -17,6 +18,7 @@ type Engine struct {
 	cfg    *config.Config
 	st     *store.Store
 	tenant sdd.TenantID // the local tenant, "" when opened for every tenant
+	now    func() time.Time
 }
 
 var _ sdd.Service = (*Engine)(nil)
@@ -27,7 +29,7 @@ func New(ctx context.Context, cfg *config.Config, tenant string) (*Engine, error
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{cfg: cfg, st: st, tenant: sdd.TenantID(tenant)}, nil
+	return &Engine{cfg: cfg, st: st, tenant: sdd.TenantID(tenant), now: time.Now}, nil
 }
 
 // Close closes the store.
@@ -116,7 +118,12 @@ func spec(ctx context.Context, tx *store.Tx, t sdd.TenantID, ref string) (sdd.Sp
 
 // event appends an event on spec s with p as the actor.
 func event(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, kind sdd.EventKind, detail map[string]string) error {
-	_, err := tx.AppendEvent(ctx, p.TenantID, s.ID, sdd.Event{Entity: s.Ref(), Kind: kind, Actor: p.Subject, Detail: detail})
+	return record(ctx, tx, p, s.ID, s.Ref(), kind, detail)
+}
+
+// record appends an event on entity in spec id with p as the actor.
+func record(ctx context.Context, tx *store.Tx, p sdd.Principal, id sdd.SpecID, entity sdd.Ref, kind sdd.EventKind, detail map[string]string) error {
+	_, err := tx.AppendEvent(ctx, p.TenantID, id, sdd.Event{Entity: entity, Kind: kind, Actor: p.Subject, Detail: detail})
 	return err
 }
 

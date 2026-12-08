@@ -36,8 +36,8 @@ func (e *Engine) ListSpecs(ctx context.Context, p sdd.Principal, f sdd.SpecFilte
 	return out, err
 }
 
-// GetSpec returns the spec with its latest documents and approval. Progress
-// and BlockedBy stay empty until tasks and edges exist.
+// GetSpec returns the spec with its latest documents, approval, leaf progress
+// and the unsatisfied depends_on targets of the spec.
 func (e *Engine) GetSpec(ctx context.Context, p sdd.Principal, ref string) (v sdd.SpecView, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
 		if v.Spec, err = spec(ctx, tx, p.TenantID, ref); err != nil {
@@ -46,6 +46,12 @@ func (e *Engine) GetSpec(ctx context.Context, p sdd.Principal, ref string) (v sd
 		if v.Docs, err = tx.LatestDocs(ctx, p.TenantID, v.Spec.ID); err != nil {
 			return err
 		}
+		tr, err := loadTree(ctx, tx, p.TenantID, v.Spec)
+		if err != nil {
+			return err
+		}
+		v.Progress, _ = sdd.Rollup(tr.tasks, tr.edges, tr.blocked)
+		v.BlockedBy = tr.blocked[v.Spec.Ref()]
 		as, err := tx.ListApprovals(ctx, p.TenantID, v.Spec.ID)
 		if len(as) > 0 {
 			v.Approval = &as[0]
