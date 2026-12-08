@@ -7,3 +7,6 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-08: Version defaults come from runtime/debug.ReadBuildInfo when ldflags are absent, so `go install` builds report something useful.
 - 2026-12-08: `cli.ExitCode` maps `*ConfigError` (78) and `*UsageError` (2) through errors.As; any-rag's config.ErrInvalid sentinel is not copied until the config package lands.
 - 2026-12-08: There is no "spec" document kind: the plan document is the spec document, so DocKinds are plan, research, impl_plan, retro.
+- 2026-12-08: config drops any-rag's embedders, models, collections, meta, skills, queue, sync, metrics, access rules and globs, claims.tenant and tenancy.require_claim (KISS, S-296): any-sdd has no search, queue or sync, and tenants come only from `tenancy.tenants`. Roles are four flat groups lists (readers, writers, approvers, admins) instead of path rules.
+- 2026-12-08: the default `database.url` is empty in `Default()` and derived from `data_dir` after the merge when the user set none and the driver is sqlite; an explicit url never moves.
+- 2026-12-08: every decode failure wraps `config.ErrInvalid` so the CLI can map it to exit 78; `cli.ExitCode` still needs that mapping wired when the first command loads config.
