@@ -48,6 +48,15 @@ description = "Fail when a dependency has a license outside the allowlist"
 # segmentio/asm is MIT-0 (license file not detected by go-licenses).
 run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
 
+[tasks."docs:quickstart"]
+description = "Run the sh ci blocks of the quickstarts and run pages against a freshly built binary, and check relative links"
+run = """
+bin=$(mktemp -d)/any-sdd
+go build -o "$bin" ./cmd/any-sdd
+scripts/docs-quickstart.sh "$bin" docs/quickstart/*.md docs/running/local-cli.md docs/running/mcp-stdio.md docs/running/mcp-http.md docs/running/remote-client.md
+scripts/check-links.sh
+"""
+
 [tasks."release:snapshot"]
 description = "Dry-run release: binaries, zips, checksums, SBOMs and images, nothing published (needs Docker for images)"
 run = "goreleaser release --snapshot --clean --skip=publish"
