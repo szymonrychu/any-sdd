@@ -13,10 +13,13 @@ import (
 // refArg parses an S-n or T-n argument; want restricts the node type when not empty.
 func refArg(s string, want sdd.NodeType) (sdd.Ref, error) {
 	r, err := sdd.ParseRef(s)
-	if err != nil || (want != "" && r.Type != want) {
-		return sdd.Ref{}, usagef("%q: want a reference like S-1 or T-1 (task only: %t)", s, want == sdd.NodeTask)
+	if err == nil && (want == "" || r.Type == want) {
+		return r, nil
 	}
-	return r, nil
+	if want == sdd.NodeTask {
+		return sdd.Ref{}, usagef("%q: want a task reference like T-1", s)
+	}
+	return sdd.Ref{}, usagef("%q: want a reference like S-1 or T-1", s)
 }
 
 func taskArg(s string) (sdd.TaskID, error) {
