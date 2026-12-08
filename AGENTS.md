@@ -9,7 +9,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 
 - `cmd/any-sdd`: main; maps errors to exit codes (78 config, 1 runtime, 2 usage)
 - `internal/cli`: cobra commands; data commands call `sdd.Service`
-- `internal/config` (planned): typed config, loaders, validation
+- `internal/config`: typed config, loaders, validation
 - `internal/sdd`: the `Service` interface (the one seam every frontend uses) and domain types
 - `internal/engine` (planned): local `Service` implementation
 - `internal/store`, `internal/migrations` (planned): persistence (SQLite and Postgres) and goose migrations

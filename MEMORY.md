@@ -13,3 +13,6 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-08: `Validate` (run by `Load`) does not check `server.roles`; only `ValidateServe` does, so client commands never fail on a role they do not use.
 - 2026-12-08: `DatabaseFor` is a pure path builder (`<data_dir>/tenants/<tenant>.db`) and is the only place a per-tenant sqlite file is derived; the store (step 07) creates the directory when it opens the file. The CLI reads `ANY_SDD_TENANT` itself.
 - 2026-12-08: every validation failure wraps `config.ErrInvalid` as well.
+- 2026-12-08: part_of links only a task to a task (a spec is never a child); depends_on may link any node to any node. Satisfied means task done or dropped, spec done or archived.
+- 2026-12-08: Blocked is derived on read from depends_on edges and target statuses (BlockedBy), never stored; a stored flag drifted from reality in agents-taskboard migration 0010.
+- 2026-12-08: Rollup leaves are tasks with no part_of child; dropped leaves are excluded from Total so a dropped task does not hold a spec below 100 percent.
