@@ -87,7 +87,7 @@ func TestSpecListRendersRows(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	wantAll(t, body, `<a href="/specs/alpha">alpha</a>`, "in_progress", "25%", "Alpha &lt;b&gt;spec&lt;/b&gt;")
+	wantAll(t, body, `<a href="/specs/alpha">alpha</a>`, `href="/specs/new"`, "in_progress", "25%", "Alpha &lt;b&gt;spec&lt;/b&gt;")
 	if f.filter.Status != sdd.SpecDraft || f.filter.Label != "core" {
 		t.Errorf("filter %+v", f.filter)
 	}
@@ -96,7 +96,7 @@ func TestSpecListRendersRows(t *testing.T) {
 func TestSpecPageShowsDocsProgressBlockers(t *testing.T) {
 	base := start(t, &fakeService{}, local())
 	_, body := get(t, base+"/specs/alpha")
-	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/docs/plan?version=3"`, "S-9", "approve by bob", "core", "todo: 3", "done: 1")
+	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/docs/plan?version=3"`, `href="/specs/alpha/edit"`, `href="/specs/alpha/approvals"`, "S-9", "approve by bob", "core", "todo: 3", "done: 1")
 	if resp, _ := get(t, base+"/specs/nope"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown spec = %d, want 404", resp.StatusCode)
 	}

@@ -51,7 +51,7 @@ func splitLabels(s string) []string {
 	return strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' })
 }
 
-func (h *handler) editData(p sdd.Principal, s sdd.Spec, title string, labels string) map[string]any {
+func editData(p sdd.Principal, s sdd.Spec, title string, labels string) map[string]any {
 	d := map[string]any{"Title": "Edit " + s.Name, "Subject": p.Subject, "Edit": true, "Spec": s, "FormTitle": title, "FormLabels": labels}
 	var targets []sdd.SpecStatus
 	for _, t := range specStatuses {
@@ -85,7 +85,7 @@ func (h *handler) specEditForm(p sdd.Principal, w http.ResponseWriter, r *http.R
 	if err != nil {
 		return err
 	}
-	h.render(w, r, http.StatusOK, "specform.html", h.editData(p, v.Spec, v.Spec.Title, strings.Join(v.Spec.Labels, ", ")))
+	h.render(w, r, http.StatusOK, "specform.html", editData(p, v.Spec, v.Spec.Title, strings.Join(v.Spec.Labels, ", ")))
 	return nil
 }
 
@@ -98,7 +98,7 @@ func (h *handler) specMutate(p sdd.Principal, w http.ResponseWriter, r *http.Req
 		if gerr != nil {
 			return gerr
 		}
-		return h.formFail(w, r, err, "specform.html", h.editData(p, v.Spec, r.PostFormValue("title"), r.PostFormValue("labels")))
+		return h.formFail(w, r, err, "specform.html", editData(p, v.Spec, r.PostFormValue("title"), r.PostFormValue("labels")))
 	}
 	http.Redirect(w, r, specURL(name), http.StatusSeeOther)
 	return nil

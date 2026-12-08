@@ -1,5 +1,6 @@
 {{template "head" .}}
 <h1>Specs</h1>
+<p><a href="/specs/new">New spec</a></p>
 <form method="get" action="/specs" hx-get="/specs" hx-target="#specs" hx-push-url="true">
 <label>Status <select name="status"><option value="">any</option>{{$cur := .Status}}{{range .Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label>
 <label>Label <input type="text" name="label" value="{{.Label}}"></label>
