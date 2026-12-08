@@ -9,7 +9,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 
 - `cmd/any-sdd`: main; maps errors to exit codes (78 config, 1 runtime, 2 usage)
 - `internal/cli`: cobra commands; data commands call `sdd.Service`
-  - Temporary: `serve` rejects server.roles ui and worker with a ConfigError until steps 19 (worker) and 20 (ui) land.
+  - Temporary: `serve` rejects server.roles ui with a ConfigError until step 20 (ui) lands (worker is accepted).
 - `internal/config`: typed config, loaders, validation
 - `internal/sdd`: the `Service` interface (the one seam every frontend uses) and domain types
 - `internal/engine`: local `Service` implementation
