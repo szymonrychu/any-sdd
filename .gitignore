@@ -1,0 +1,8 @@
+/dist/
+/any-sdd
+/any-sdd.exe
+*.test
+*.migrate-lock
+*.db
+*.db-wal
+*.db-shm
