@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,7 +18,7 @@ func registerSpecs(page pageRegistrar) {
 func specURL(name string) string { return "/specs/" + url.PathEscape(name) }
 
 func docURL(spec string, kind sdd.DocKind, version int) string {
-	return specURL(spec) + "/docs/" + url.PathEscape(string(kind)) + "/" + strconv.Itoa(version)
+	return specURL(spec) + "/docs/" + url.PathEscape(string(kind)) + "?version=" + strconv.Itoa(version)
 }
 
 var specStatuses = []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived}
@@ -36,6 +37,9 @@ func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	rows := make([]row, 0, len(specs))
 	for _, s := range specs {
 		v, err := h.o.Service.GetSpec(r.Context(), p, s.Name)
+		if errors.Is(err, sdd.ErrNotFound) {
+			continue // deleted since the list was read
+		}
 		if err != nil {
 			return err
 		}

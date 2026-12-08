@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -95,7 +96,7 @@ func TestSpecListRendersRows(t *testing.T) {
 func TestSpecPageShowsDocsProgressBlockers(t *testing.T) {
 	base := start(t, &fakeService{}, local())
 	_, body := get(t, base+"/specs/alpha")
-	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", "S-9", "approve by bob", "core", "todo: 3", "done: 1")
+	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/docs/plan?version=3"`, "S-9", "approve by bob", "core", "todo: 3", "done: 1")
 	if resp, _ := get(t, base+"/specs/nope"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown spec = %d, want 404", resp.StatusCode)
 	}
@@ -128,5 +129,83 @@ func TestUnauthenticatedPageIs401WithoutOIDC(t *testing.T) {
 	}
 	if resp, _ := get(t, base+"/static/app.css"); resp.StatusCode != http.StatusOK {
 		t.Errorf("static = %d, want 200", resp.StatusCode)
+	}
+}
+
+func TestUnauthenticated401CarriesWWWAuthenticate(t *testing.T) {
+	deny := func(*http.Request) (sdd.Principal, error) { return sdd.Principal{}, sdd.ErrUnauthenticated }
+	ui := web.New(web.Options{Service: &fakeService{}, Auth: deny, Resource: api.NewProtectedResource("https://sdd.example/", "https://idp.example")})
+	rec := httptest.NewRecorder()
+	ui.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/specs", nil))
+	want := `Bearer resource_metadata="https://sdd.example/.well-known/oauth-protected-resource"`
+	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != want {
+		t.Errorf("%d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
+	}
+}
+
+func TestSpecListSkipsSpecDeletedMidList(t *testing.T) {
+	f := &listGoneService{}
+	resp, body := get(t, start(t, f, local())+"/specs")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	wantAll(t, body, "alpha")
+	if strings.Contains(body, "gone") {
+		t.Errorf("deleted spec listed:\n%s", body)
+	}
+}
+
+type listGoneService struct{ fakeService }
+
+func (*listGoneService) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sdd.Spec, error) {
+	return []sdd.Spec{{ID: 2, Name: "gone"}, {ID: 1, Name: "alpha", Status: sdd.SpecDraft}}, nil
+}
+
+func TestCSRFGuardOnPost(t *testing.T) {
+	ts := httptest.NewServer(web.NewWithPostPage(web.Options{Service: &fakeService{}, Auth: local()}))
+	t.Cleanup(ts.Close)
+	resp, err := http.Get(ts.URL + "/specs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	var tok string
+	for _, c := range resp.Cookies() {
+		if c.Name == "anysdd_csrf" {
+			tok = c.Value
+		}
+	}
+	if tok == "" {
+		t.Fatal("no csrf cookie issued")
+	}
+	post := func(cookie, field, site string) int {
+		req, _ := http.NewRequest(http.MethodPost, ts.URL+"/_test/post", strings.NewReader(url.Values{"csrf": {field}}.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "anysdd_csrf", Value: cookie})
+		}
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		r, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = r.Body.Close()
+		return r.StatusCode
+	}
+	for name, c := range map[string]struct {
+		cookie, field, site string
+		want                int
+	}{
+		"missing cookie":  {"", tok, "", http.StatusForbidden},
+		"mismatched":      {tok, "other", "", http.StatusForbidden},
+		"cross-site":      {tok, tok, "cross-site", http.StatusForbidden},
+		"valid":           {tok, tok, "same-origin", http.StatusOK},
+		"valid no header": {tok, tok, "", http.StatusOK},
+	} {
+		if got := post(c.cookie, c.field, c.site); got != c.want {
+			t.Errorf("%s: %d, want %d", name, got, c.want)
+		}
 	}
 }

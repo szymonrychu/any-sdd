@@ -32,10 +32,7 @@ var staticFS embed.FS
 // vendored htmx is served from /static and no page carries an inline script or style.
 const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
-const (
-	csrfCookie = "anysdd_csrf"
-	maxFormMem = 1 << 20
-)
+const csrfCookie = "anysdd_csrf"
 
 // Options configure New.
 type Options struct {
@@ -61,7 +58,10 @@ type pageFunc func(*handler, sdd.Principal, http.ResponseWriter, *http.Request) 
 type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
-func New(o Options) http.Handler {
+func New(o Options) http.Handler { return build(o, registerSpecs) }
+
+// build mounts the given areas; tests add their own.
+func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -79,7 +79,9 @@ func New(o Options) http.Handler {
 		http.Redirect(w, r, "/specs", http.StatusSeeOther)
 	})
 	page := func(pattern string, f pageFunc) { mux.HandleFunc(pattern, h.guard(f)) }
-	registerSpecs(page)
+	for _, a := range areas {
+		a(page)
+	}
 	return secure(mux)
 }
 
