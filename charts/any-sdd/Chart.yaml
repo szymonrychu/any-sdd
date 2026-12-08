@@ -8,3 +8,5 @@ home: https://github.com/szymonrychu/any-sdd
 sources:
   - https://github.com/szymonrychu/any-sdd
 license: Apache-2.0
+annotations:
+  org.opencontainers.image.source: https://github.com/szymonrychu/any-sdd
