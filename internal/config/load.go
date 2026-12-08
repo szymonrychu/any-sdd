@@ -34,6 +34,8 @@ type Options struct {
 	Dir string
 	// Warn receives non-fatal discovery warnings; nil drops them.
 	Warn func(string)
+	// OnFile receives each merged config file, lowest precedence first; nil drops them.
+	OnFile func(string)
 	// Flags holds the command-line overrides keyed by flag name, see FlagKeys.
 	Flags map[string]string
 }
@@ -69,6 +71,9 @@ func Load(opts Options) (*Config, []string, error) {
 	files := make([]string, len(layers))
 	for i, l := range layers {
 		files[i] = l.path
+		if opts.OnFile != nil {
+			opts.OnFile(l.path)
+		}
 	}
 	if err := k.Load(confmap.Provider(mergeLayers(layers), "."), nil); err != nil {
 		return nil, nil, err
