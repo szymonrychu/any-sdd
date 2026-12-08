@@ -2,6 +2,8 @@ package web_test
 
 import (
 	"context"
+	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -15,6 +17,7 @@ type docService struct {
 	sdd.Service
 	put     sdd.DocInput
 	putCall int
+	putErr  error
 	asked   int
 }
 
@@ -42,10 +45,11 @@ func (f *docService) ListDocs(context.Context, sdd.Principal, string, sdd.DocKin
 
 func (f *docService) PutDoc(_ context.Context, _ sdd.Principal, _ string, in sdd.DocInput) (sdd.Document, error) {
 	f.put, f.putCall = in, f.putCall+1
-	return sdd.Document{}, nil
+	return sdd.Document{}, f.putErr
 }
 
-func post(t *testing.T, u string, form url.Values, token string) *http.Response {
+// postDoc sends a form with the CSRF cookie set to token (none when empty).
+func postDoc(t *testing.T, u string, form url.Values, token string) *http.Response {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodPost, u, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -71,8 +75,6 @@ func TestDocPageShowsLatestAndVersion(t *testing.T) {
 	wantAll(t, body, "v3", "body v3", "by ann", `/specs/alpha/docs/plan/versions`)
 	_, body = get(t, base+"/specs/alpha/docs/plan?version=2")
 	wantAll(t, body, "body v2")
-	_, body = get(t, base+"/specs/alpha/docs/plan/1")
-	wantAll(t, body, "body v1")
 	_, body = get(t, base+"/specs/alpha/docs/research")
 	wantAll(t, body, "Topic: cache &lt;i&gt;design&lt;/i&gt;")
 	_, body = get(t, base+"/specs/alpha/docs/impl_plan")
@@ -89,7 +91,7 @@ func TestImplPlanFormSplitsLines(t *testing.T) {
 	base := start(t, f, local())
 	_, form := get(t, base+"/specs/alpha/docs/impl_plan/edit")
 	wantAll(t, form, `name="goal" value="ship it"`, "c1\nc2</textarea>", `name="csrf"`)
-	resp := post(t, base+"/specs/alpha/docs/impl_plan", url.Values{
+	resp := postDoc(t, base+"/specs/alpha/docs/impl_plan", url.Values{
 		"csrf": {"tok"}, "goal": {"g"}, "architecture": {"a"}, "tech_stack": {"go"},
 		"constraints": {"one\r\n\r\n two \n"}, "review_focus": {"x\ny"}, "body": {"b"}, "note": {"n"},
 	}, "tok")
@@ -105,7 +107,7 @@ func TestImplPlanFormSplitsLines(t *testing.T) {
 func TestResearchPostCarriesTopic(t *testing.T) {
 	f := &docService{}
 	base := start(t, f, local())
-	post(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	postDoc(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
 	if f.put.Topic != "caches" || f.put.ImplPlan != nil {
 		t.Errorf("put %+v", f.put)
 	}
@@ -116,9 +118,9 @@ func TestDocPostWithoutCSRFRejected(t *testing.T) {
 	base := start(t, f, local())
 	form := url.Values{"csrf": {"tok"}, "body": {"b"}}
 	for name, resp := range map[string]*http.Response{
-		"no cookie":    post(t, base+"/specs/alpha/docs/plan", form, ""),
-		"wrong cookie": post(t, base+"/specs/alpha/docs/plan", form, "other"),
-		"no field":     post(t, base+"/specs/alpha/docs/plan", url.Values{"body": {"b"}}, "tok"),
+		"no cookie":    postDoc(t, base+"/specs/alpha/docs/plan", form, ""),
+		"wrong cookie": postDoc(t, base+"/specs/alpha/docs/plan", form, "other"),
+		"no field":     postDoc(t, base+"/specs/alpha/docs/plan", url.Values{"body": {"b"}}, "tok"),
 	} {
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s = %d, want 403", name, resp.StatusCode)
@@ -136,7 +138,7 @@ func TestUnknownKindIs404(t *testing.T) {
 			t.Errorf("GET %s = %d, want 404", p, resp.StatusCode)
 		}
 	}
-	if resp := post(t, base+"/specs/alpha/docs/nope", url.Values{"csrf": {"t"}}, "t"); resp.StatusCode != http.StatusNotFound {
+	if resp := postDoc(t, base+"/specs/alpha/docs/nope", url.Values{"csrf": {"t"}}, "t"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("POST unknown kind = %d, want 404", resp.StatusCode)
 	}
 }
@@ -146,4 +148,24 @@ func TestBodyIsEscaped(t *testing.T) {
 	if strings.Contains(body, "<script>x") || !strings.Contains(body, "&lt;script&gt;x&lt;/script&gt;") {
 		t.Errorf("body not escaped:\n%s", body)
 	}
+}
+
+func TestInvalidPostRerendersForm(t *testing.T) {
+	f := &docService{putErr: fmt.Errorf("body is required: %w", sdd.ErrInvalid)}
+	base := start(t, f, local())
+	req, _ := http.NewRequest(http.MethodPost, base+"/specs/alpha/docs/research", strings.NewReader(url.Values{
+		"csrf": {"t"}, "topic": {"my <topic>"}, "body": {"draft text"},
+	}.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.AddCookie(&http.Cookie{Name: "anysdd_csrf", Value: "t"})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400", resp.StatusCode)
+	}
+	wantAll(t, string(b), "body is required", `value="my &lt;topic&gt;"`, "draft text</textarea>", `name="csrf"`)
 }

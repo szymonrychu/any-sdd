@@ -13,7 +13,6 @@ import (
 // registerDocs adds the document pages: view, versions, edit form and save.
 func registerDocs(page pageRegistrar) {
 	page("GET /specs/{spec}/docs/{kind}", (*handler).docPage)
-	page("GET /specs/{spec}/docs/{kind}/{version}", (*handler).docPage)
 	page("GET /specs/{spec}/docs/{kind}/versions", (*handler).docVersions)
 	page("GET /specs/{spec}/docs/{kind}/edit", (*handler).docForm)
 	page("POST /specs/{spec}/docs/{kind}", (*handler).docSave)
@@ -44,10 +43,7 @@ func (h *handler) docPage(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
-	v := r.PathValue("version")
-	if v == "" {
-		v = r.URL.Query().Get("version")
-	}
+	v := r.URL.Query().Get("version")
 	n := 0
 	if v != "" {
 		if n, err = strconv.Atoi(v); err != nil || n < 1 {
@@ -93,15 +89,20 @@ func (h *handler) docForm(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	if err != nil && !errors.Is(err, sdd.ErrNotFound) {
 		return err
 	}
+	h.renderForm(w, r, http.StatusOK, p, r.PathValue("spec"), kind, d, "")
+	return nil
+}
+
+// renderForm shows the edit form for d; msg, when set, is a validation error.
+func (h *handler) renderForm(w http.ResponseWriter, r *http.Request, code int, p sdd.Principal, spec string, kind sdd.DocKind, d sdd.Document, msg string) {
 	ip := sdd.ImplPlan{}
 	if d.ImplPlan != nil {
 		ip = *d.ImplPlan
 	}
-	h.render(w, r, http.StatusOK, "docform.html", map[string]any{
-		"Title": "Edit " + spec + " " + string(kind), "Subject": p.Subject, "Spec": spec, "Kind": kind, "Doc": d,
+	h.render(w, r, code, "docform.html", map[string]any{
+		"Title": "Edit " + spec + " " + string(kind), "Subject": p.Subject, "Spec": spec, "Kind": kind, "Doc": d, "Error": msg,
 		"Plan": ip, "Constraints": strings.Join(ip.Constraints, "\n"), "ReviewFocus": strings.Join(ip.ReviewFocus, "\n"),
 	})
-	return nil
 }
 
 func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
@@ -124,6 +125,11 @@ func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	}
 	spec := r.PathValue("spec")
 	if _, err := h.o.Service.PutDoc(r.Context(), p, spec, in); err != nil {
+		if errors.Is(err, sdd.ErrInvalid) {
+			d := sdd.Document{Body: in.Body, Topic: in.Topic, ImplPlan: in.ImplPlan}
+			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, d, err.Error())
+			return nil
+		}
 		return err
 	}
 	http.Redirect(w, r, specURL(spec)+"/docs/"+string(kind), http.StatusSeeOther)
