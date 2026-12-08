@@ -2,6 +2,7 @@ package skills_test
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ func TestInstallWritesSkillFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := dir + "/any-sdd/SKILL.md"; path != want {
+	if want := filepath.Join(dir, "any-sdd", "SKILL.md"); path != want {
 		t.Fatalf("path = %q, want %q", path, want)
 	}
 	b, err := os.ReadFile(path)
