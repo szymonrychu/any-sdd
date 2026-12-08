@@ -101,8 +101,15 @@ func TestServeRefusesOpenBindWithoutAuth(t *testing.T) {
 	}
 }
 
+func TestServeUIRoleServesSpecs(t *testing.T) {
+	base := startServe(t, "server: {roles: [api, ui]}\n")
+	if code, body := get(t, base+"/specs", ""); code != 200 || !strings.Contains(body, "<h1>Specs</h1>") {
+		t.Fatalf("/specs = %d %s", code, body)
+	}
+}
+
 func TestServeRefusesUnavailableRoles(t *testing.T) {
-	s := newSession(t, "server: {roles: [api, ui]}\n")
+	s := newSession(t, "server: {roles: [api, worker]}\n")
 	if _, err := s.run("serve"); cli.ExitCode(err) != cli.ExitConfig {
 		t.Fatalf("exit %d (%v), want 78", cli.ExitCode(err), err)
 	}

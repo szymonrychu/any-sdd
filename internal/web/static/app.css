@@ -1,0 +1,15 @@
+:root { color-scheme: light dark; --fg: #1b1f23; --bg: #fff; --muted: #59636e; --line: #d0d7de; --accent: #0969da; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e6edf3; --bg: #0d1117; --muted: #9198a1; --line: #30363d; --accent: #4493f8; } }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
+header, main { max-width: 60rem; margin: 0 auto; padding: 0.75rem 1rem; }
+header { display: flex; gap: 1rem; flex-wrap: wrap; align-items: baseline; border-bottom: 1px solid var(--line); }
+header .brand { font-weight: 700; }
+header form { display: inline; margin-left: 0.5rem; }
+a { color: var(--accent); }
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--line); }
+input[type=text], select { padding: 0.35rem; font: inherit; }
+button { padding: 0.35rem 0.8rem; font: inherit; }
+progress { width: 10rem; }
+.muted { color: var(--muted); font-size: 0.9em; }
+.err { color: #cf222e; }

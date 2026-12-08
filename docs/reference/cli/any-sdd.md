@@ -28,7 +28,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd mcp](any-sdd_mcp.md)	 - Run the MCP server over stdio (proxies to the remote when remote.url is set)
 * [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
 * [any-sdd rag](any-sdd_rag.md)	 - Push specs and tasks to any-rag
-* [any-sdd serve](any-sdd_serve.md)	 - Run the HTTP service (API and MCP, per server.roles)
+* [any-sdd serve](any-sdd_serve.md)	 - Run the HTTP service (API, MCP and web UI, per server.roles)
 * [any-sdd skills](any-sdd_skills.md)	 - Show or install the any-sdd agent skill
 * [any-sdd spec](any-sdd_spec.md)	 - Create, list, show and update specs
 * [any-sdd task](any-sdd_task.md)	 - Create, list, show and update tasks
