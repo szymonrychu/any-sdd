@@ -1,0 +1,72 @@
+package store
+
+import (
+	"context"
+	"slices"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+const specCols = `id, name, title, status, labels, created_by, created_at, updated_at`
+
+func scanSpec(r scanner) (sdd.Spec, error) {
+	var s sdd.Spec
+	err := r.Scan(&s.ID, &s.Name, &s.Title, &s.Status, strList{&s.Labels}, &s.CreatedBy, ts{&s.CreatedAt}, ts{&s.UpdatedAt})
+	return s, err
+}
+
+// InsertSpec creates a draft spec; a name taken in the tenant is sdd.ErrExists.
+func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, by string) (sdd.Spec, error) {
+	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, created_by)
+		VALUES (?, ?, ?, ?, ?) RETURNING `+specCols, t, in.Name, in.Title, strList{&in.Labels}, by))
+	if isUnique(err) {
+		return sdd.Spec{}, sdd.ErrExists
+	}
+	return s, err
+}
+
+// SpecByName returns the spec named name, else sdd.ErrNotFound.
+func (tx *Tx) SpecByName(ctx context.Context, t sdd.TenantID, name string) (sdd.Spec, error) {
+	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND name = ?`, t, name))
+	return s, notFound(err, sdd.ErrNotFound)
+}
+
+// SpecByID returns the spec with id, else sdd.ErrNotFound.
+func (tx *Tx) SpecByID(ctx context.Context, t sdd.TenantID, id sdd.SpecID) (sdd.Spec, error) {
+	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND id = ?`, t, id))
+	return s, notFound(err, sdd.ErrNotFound)
+}
+
+// ListSpecs returns the tenant's specs matching f, ordered by name.
+func (tx *Tx) ListSpecs(ctx context.Context, t sdd.TenantID, f sdd.SpecFilter) ([]sdd.Spec, error) {
+	specs, err := collect(ctx, tx, scanSpec, `SELECT `+specCols+` FROM specs
+		WHERE tenant_id = ? AND (? = '' OR status = ?) ORDER BY name`, t, f.Status, f.Status)
+	if f.Label == "" || err != nil {
+		return specs, err
+	}
+	return slices.DeleteFunc(specs, func(s sdd.Spec) bool { return !slices.Contains(s.Labels, f.Label) }), nil
+}
+
+// UpdateSpecFields sets the non-nil fields; a missing spec is sdd.ErrNotFound.
+func (tx *Tx) UpdateSpecFields(ctx context.Context, t sdd.TenantID, id sdd.SpecID, title *string, labels *[]string) error {
+	q, args := `UPDATE specs SET updated_at = {now}`, []any{}
+	if title != nil {
+		q, args = q+`, title = ?`, append(args, *title)
+	}
+	if labels != nil {
+		q, args = q+`, labels = ?`, append(args, strList{labels})
+	}
+	n, err := tx.exec(ctx, q+` WHERE tenant_id = ? AND id = ?`, append(args, t, id)...)
+	if err == nil && n == 0 {
+		return sdd.ErrNotFound
+	}
+	return err
+}
+
+// SetSpecStatus moves the spec from one status to another; false when the
+// spec is missing or no longer in from (the guarded update lost).
+func (tx *Tx) SetSpecStatus(ctx context.Context, t sdd.TenantID, id sdd.SpecID, from, to sdd.SpecStatus) (bool, error) {
+	n, err := tx.exec(ctx, `UPDATE specs SET status = ?, updated_at = {now}
+		WHERE tenant_id = ? AND id = ? AND status = ?`, to, t, id, from)
+	return n == 1, err
+}

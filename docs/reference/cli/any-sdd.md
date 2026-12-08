@@ -17,5 +17,6 @@ Spec-driven development service, CLI and MCP server in a single binary
 ### SEE ALSO
 
 * [any-sdd config](any-sdd_config.md)	 - Inspect the effective configuration
+* [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
 * [any-sdd version](any-sdd_version.md)	 - Print build information
 
