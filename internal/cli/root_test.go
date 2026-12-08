@@ -8,7 +8,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/cli"
 )
 
-func TestExitCodeMapsErrorKinds(t *testing.T) {
+func TestCriticalExitCodeMapsErrorKinds(t *testing.T) {
 	cases := []struct {
 		name string
 		err  error
