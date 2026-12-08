@@ -16,3 +16,5 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-08: part_of links only a task to a task (a spec is never a child); depends_on may link any node to any node. Satisfied means task done or dropped, spec done or archived.
 - 2026-12-08: Blocked is derived on read from depends_on edges and target statuses (BlockedBy), never stored; a stored flag drifted from reality in agents-taskboard migration 0010.
 - 2026-12-08: Rollup leaves are tasks with no part_of child; dropped leaves are excluded from Total so a dropped task does not hold a spec below 100 percent.
+- 2026-12-08: Migrations are forward-only (no Down sections), one `00001_init.sql` per dialect; `Run` returns the schema version because any-sdd has no sync and so no instance id.
+- 2026-12-08: Row ids are per-table integer identities, not UUIDv7 as in any-rag: there is no sync, so ids never merge across instances. JSON columns are TEXT in both dialects (KISS); all tables carry `tenant_id` and children use composite `(tenant_id, spec_id)` foreign keys so a cross-tenant reference is refused by the database.

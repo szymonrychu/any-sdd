@@ -35,6 +35,29 @@ jobs:
         if: runner.os == 'Linux'
         run: mise run test:race
 
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: anysdd
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ANY_SDD_TEST_POSTGRES_URL: postgres://postgres@localhost:5432/anysdd?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - name: Migrations and store on Postgres
+        run: go test -count=1 -v ./internal/migrations/... ./internal/store/...
+
   build:
     runs-on: ubuntu-latest
     strategy:
