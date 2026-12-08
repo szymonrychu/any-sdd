@@ -10,3 +10,6 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-08: config drops any-rag's embedders, models, collections, meta, skills, queue, sync, metrics, access rules and globs, claims.tenant and tenancy.require_claim (KISS, S-296): any-sdd has no search, queue or sync, and tenants come only from `tenancy.tenants`. Roles are four flat groups lists (readers, writers, approvers, admins) instead of path rules.
 - 2026-12-08: the default `database.url` is empty in `Default()` and derived from `data_dir` after the merge when the user set none and the driver is sqlite; an explicit url never moves.
 - 2026-12-08: every decode failure wraps `config.ErrInvalid` so the CLI can map it to exit 78; `cli.ExitCode` still needs that mapping wired when the first command loads config.
+- 2026-12-08: `Validate` (run by `Load`) does not check `server.roles`; only `ValidateServe` does, so client commands never fail on a role they do not use.
+- 2026-12-08: `DatabaseFor` is a pure path builder (`<data_dir>/tenants/<tenant>.db`) and is the only place a per-tenant sqlite file is derived; the store (step 07) creates the directory when it opens the file. The CLI reads `ANY_SDD_TENANT` itself.
+- 2026-12-08: every validation failure wraps `config.ErrInvalid` as well.

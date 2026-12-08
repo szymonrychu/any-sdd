@@ -45,8 +45,8 @@ var FlagKeys = map[string]string{
 	"database-url": "database.url",
 }
 
-// Load merges defaults, the merged YAML layers, ENV and flags (later wins), decodes strictly.
-// It also returns the sorted names of ANY_SDD_* ENV variables that were
+// Load merges defaults, the merged YAML layers, ENV and flags (later wins), decodes strictly and
+// validates. It also returns the sorted names of ANY_SDD_* ENV variables that were
 // ignored because they are not config keys (never their values); the caller reports them.
 func Load(opts Options) (*Config, []string, error) {
 	k := koanf.New(".")
@@ -110,6 +110,9 @@ func Load(opts Options) (*Config, []string, error) {
 	}
 	if cfg.Database.Driver == "sqlite" && cfg.Database.URL == "" {
 		cfg.Database.URL = "file:" + filepath.Join(cfg.DataDir, "any-sdd.db")
+	}
+	if err := cfg.Validate(); err != nil {
+		return nil, nil, err
 	}
 	return &cfg, ignored, nil
 }
