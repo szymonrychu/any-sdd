@@ -1,0 +1,384 @@
+// Package sdd is the domain model and the one seam (Service) of any-sdd.
+// It is pure: no I/O and no dependency on configuration.
+package sdd
+
+import (
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+)
+
+type (
+	// TenantID names one tenant.
+	TenantID string
+	// SpecID is the numeric id of a spec.
+	SpecID int64
+	// TaskID is the numeric id of a task.
+	TaskID int64
+)
+
+// TenantHeader carries the tenant on HTTP requests.
+const TenantHeader = "X-Any-Sdd-Tenant"
+
+// WildcardGroup in a principal file grants every group.
+const WildcardGroup = "*"
+
+// Principal is the authenticated caller.
+type Principal struct {
+	Subject   string   `json:"subject"`
+	TenantID  TenantID `json:"tenant_id"`
+	Groups    []string `json:"groups"`
+	Admin     bool     `json:"admin"`
+	AllGroups bool     `json:"-"` // set only by the local principal loader from "*"
+}
+
+// Sentinel errors; wrap with fmt.Errorf("%w: detail", ErrX) and test with errors.Is.
+var (
+	ErrNotFound        = errors.New("not found")
+	ErrExists          = errors.New("already exists")
+	ErrInvalid         = errors.New("invalid input")
+	ErrForbidden       = errors.New("forbidden")
+	ErrConflict        = errors.New("conflict") // transition not allowed now, lost guarded update, cycle, concurrent version
+	ErrUnauthenticated = errors.New("unauthenticated")
+	ErrNotImplemented  = errors.New("not implemented yet")
+)
+
+// Unauthenticated is an ErrUnauthenticated carrying a reason.
+type Unauthenticated struct{ Reason string }
+
+func (u *Unauthenticated) Error() string { return "unauthenticated: " + u.Reason }
+
+// Is reports whether target is ErrUnauthenticated.
+func (u *Unauthenticated) Is(target error) bool { return target == ErrUnauthenticated }
+
+type (
+	// SpecStatus is the lifecycle state of a spec.
+	SpecStatus string
+	// TaskStatus is the lifecycle state of a task.
+	TaskStatus string
+	// TaskKind distinguishes plain tasks from blockers.
+	TaskKind string
+	// DocKind names a document of a spec; the plan is the spec document itself.
+	DocKind string
+	// Verdict is an approval decision.
+	Verdict string
+	// Relation is an edge relation.
+	Relation string
+	// NodeType is the type of a graph node.
+	NodeType string
+)
+
+// Spec statuses.
+const (
+	SpecDraft      SpecStatus = "draft"
+	SpecReview     SpecStatus = "review"
+	SpecApproved   SpecStatus = "approved"
+	SpecInProgress SpecStatus = "in_progress"
+	SpecDone       SpecStatus = "done"
+	SpecArchived   SpecStatus = "archived"
+)
+
+// Task statuses.
+const (
+	TaskTodo       TaskStatus = "todo"
+	TaskInProgress TaskStatus = "in_progress"
+	TaskReview     TaskStatus = "review"
+	TaskDone       TaskStatus = "done"
+	TaskDropped    TaskStatus = "dropped"
+)
+
+// Task kinds.
+const (
+	KindTask    TaskKind = "task"
+	KindBlocker TaskKind = "blocker"
+)
+
+// Document kinds.
+const (
+	DocPlan     DocKind = "plan"
+	DocResearch DocKind = "research"
+	DocImplPlan DocKind = "impl_plan"
+	DocRetro    DocKind = "retro"
+)
+
+// DocKinds lists every document kind.
+var DocKinds = []DocKind{DocPlan, DocResearch, DocImplPlan, DocRetro}
+
+// Verdicts.
+const (
+	VerdictApprove Verdict = "approve"
+	VerdictReject  Verdict = "reject"
+)
+
+// Relations.
+const (
+	RelPartOf    Relation = "part_of"
+	RelDependsOn Relation = "depends_on"
+)
+
+// Node types.
+const (
+	NodeSpec NodeType = "spec"
+	NodeTask NodeType = "task"
+)
+
+// Spec is one specification.
+type Spec struct {
+	ID        SpecID     `json:"id"`
+	Name      string     `json:"name"`
+	Title     string     `json:"title"`
+	Status    SpecStatus `json:"status"`
+	Labels    []string   `json:"labels"`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// Ref returns the reference of the spec.
+func (s Spec) Ref() Ref { return Ref{Type: NodeSpec, ID: int64(s.ID)} }
+
+// SpecInput creates a spec.
+type SpecInput struct {
+	Name   string   `json:"name"`
+	Title  string   `json:"title"`
+	Labels []string `json:"labels"`
+}
+
+// SpecPatch updates a spec; nil fields are unchanged.
+type SpecPatch struct {
+	Title  *string     `json:"title,omitempty"`
+	Labels *[]string   `json:"labels,omitempty"`
+	Status *SpecStatus `json:"status,omitempty"`
+}
+
+// SpecFilter narrows ListSpecs; zero values mean any.
+type SpecFilter struct {
+	Status SpecStatus `json:"status"`
+	Label  string     `json:"label"`
+}
+
+// SpecView is the spec with its documents, progress and approval.
+type SpecView struct {
+	Spec      Spec      `json:"spec"`
+	Docs      []DocMeta `json:"docs"` // latest version per kind present
+	Progress  Progress  `json:"progress"`
+	BlockedBy []Ref     `json:"blocked_by"`         // unsatisfied depends_on targets of the spec
+	Approval  *Approval `json:"approval,omitempty"` // latest
+}
+
+// ImplPlan is the structured header of an impl_plan document.
+type ImplPlan struct {
+	Goal         string   `json:"goal"`
+	Architecture string   `json:"architecture"`
+	TechStack    string   `json:"tech_stack"`
+	Constraints  []string `json:"constraints"`
+	ReviewFocus  []string `json:"review_focus"`
+}
+
+// DocMeta identifies one document version.
+type DocMeta struct {
+	Spec      string    `json:"spec"`
+	Kind      DocKind   `json:"kind"`
+	Version   int       `json:"version"`
+	Note      string    `json:"note"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// Document is one document version with its body.
+type Document struct {
+	DocMeta
+	Topic    string    `json:"topic,omitempty"`     // research only
+	ImplPlan *ImplPlan `json:"impl_plan,omitempty"` // impl_plan only, required there
+	Body     string    `json:"body"`
+}
+
+// DocInput stores a new document version.
+type DocInput struct {
+	Kind     DocKind   `json:"kind"`
+	Topic    string    `json:"topic"`
+	ImplPlan *ImplPlan `json:"impl_plan"`
+	Body     string    `json:"body"`
+	Note     string    `json:"note"`
+}
+
+// Approval is one approval decision on a spec.
+type Approval struct {
+	ID       int64           `json:"id"`
+	Spec     string          `json:"spec"`
+	Verdict  Verdict         `json:"verdict"`
+	Note     string          `json:"note"`
+	By       string          `json:"by"`
+	At       time.Time       `json:"at"`
+	Versions map[DocKind]int `json:"versions"` // latest version of each kind at approval time
+}
+
+// ApprovalInput records a decision.
+type ApprovalInput struct {
+	Verdict Verdict `json:"verdict"`
+	Note    string  `json:"note"`
+}
+
+// Task is one task or blocker of a spec.
+type Task struct {
+	ID        TaskID     `json:"id"`
+	Spec      string     `json:"spec"`
+	Title     string     `json:"title"`
+	Body      string     `json:"body"`
+	Kind      TaskKind   `json:"kind"`
+	Status    TaskStatus `json:"status"`
+	Assignee  string     `json:"assignee"`
+	Blocked   bool       `json:"blocked"` // derived on read
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// Ref returns the reference of the task.
+func (t Task) Ref() Ref { return Ref{Type: NodeTask, ID: int64(t.ID)} }
+
+// TaskInput creates a task. Kind "" means task; PartOf 0 means no parent.
+type TaskInput struct {
+	Spec     string   `json:"spec"`
+	Title    string   `json:"title"`
+	Body     string   `json:"body"`
+	Kind     TaskKind `json:"kind"`
+	Assignee string   `json:"assignee"`
+	PartOf   TaskID   `json:"part_of"`
+}
+
+// TaskPatch updates a task; nil fields are unchanged.
+type TaskPatch struct {
+	Title    *string     `json:"title,omitempty"`
+	Body     *string     `json:"body,omitempty"`
+	Assignee *string     `json:"assignee,omitempty"`
+	Status   *TaskStatus `json:"status,omitempty"`
+}
+
+// TaskFilter narrows ListTasks; zero values mean any.
+type TaskFilter struct {
+	Spec     string     `json:"spec"`
+	Status   TaskStatus `json:"status"`
+	Assignee string     `json:"assignee"`
+	Blocked  *bool      `json:"blocked"`
+}
+
+// Edge links two nodes.
+type Edge struct {
+	From     Ref      `json:"from"`
+	Relation Relation `json:"relation"`
+	To       Ref      `json:"to"`
+}
+
+// Node is a graph node with its rollup.
+type Node struct {
+	Ref     Ref      `json:"ref"`
+	Title   string   `json:"title"`
+	Status  string   `json:"status"`
+	Kind    TaskKind `json:"kind,omitempty"`
+	Blocked bool     `json:"blocked"`
+	Done    int      `json:"done"`
+	Total   int      `json:"total"` // leaves under the node (a leaf counts itself)
+}
+
+// Graph is the node and edge set of one spec.
+type Graph struct {
+	Spec    string `json:"spec"`
+	Nodes   []Node `json:"nodes"`
+	Edges   []Edge `json:"edges"`
+	Mermaid string `json:"mermaid"`
+}
+
+// Progress is a rollup of leaf tasks.
+type Progress struct {
+	Done     int                `json:"done"`
+	Total    int                `json:"total"` // excludes dropped leaves
+	Percent  int                `json:"percent"`
+	ByStatus map[TaskStatus]int `json:"by_status"` // over all tasks counted
+	Blocked  []Ref              `json:"blocked"`
+}
+
+// EventKind names a history event.
+type EventKind string
+
+// Event kinds.
+const (
+	EvSpecCreated EventKind = "spec_created"
+	EvSpecUpdated EventKind = "spec_updated"
+	EvSpecStatus  EventKind = "spec_status"
+	EvDocPut      EventKind = "doc_put"
+	EvApproval    EventKind = "approval"
+	EvTaskCreated EventKind = "task_created"
+	EvTaskUpdated EventKind = "task_updated"
+	EvTaskStatus  EventKind = "task_status"
+	EvEdgeAdded   EventKind = "edge_added"
+	EvEdgeRemoved EventKind = "edge_removed"
+)
+
+// Event is one history entry.
+type Event struct {
+	Seq    int64             `json:"seq"`
+	Spec   string            `json:"spec"`
+	Entity Ref               `json:"entity"`
+	Kind   EventKind         `json:"kind"`
+	Actor  string            `json:"actor"`
+	At     time.Time         `json:"at"`
+	Detail map[string]string `json:"detail"` // from/to for status, kind/version for doc_put, relation/to for edges
+}
+
+// HistoryFilter narrows History. Limit 0 means 100, the maximum is 1000.
+type HistoryFilter struct {
+	Spec  string `json:"spec"`
+	Task  TaskID `json:"task"`
+	After int64  `json:"after"`
+	Limit int    `json:"limit"`
+}
+
+// Ref names a spec (S-<n>) or a task (T-<n>).
+type Ref struct {
+	Type NodeType
+	ID   int64
+}
+
+// String renders "S-12" or "T-34".
+func (r Ref) String() string {
+	p := "T"
+	if r.Type == NodeSpec {
+		p = "S"
+	}
+	return p + "-" + strconv.FormatInt(r.ID, 10)
+}
+
+// ParseRef parses "S-<n>" or "T-<n>" with n > 0.
+func ParseRef(s string) (Ref, error) {
+	if len(s) < 3 || s[1] != '-' || (s[0] != 'S' && s[0] != 'T') {
+		return Ref{}, invalid("bad reference %q", s)
+	}
+	n, err := strconv.ParseInt(s[2:], 10, 64)
+	if err != nil || n <= 0 || s[2] == '+' {
+		return Ref{}, invalid("bad reference %q", s)
+	}
+	t := NodeTask
+	if s[0] == 'S' {
+		t = NodeSpec
+	}
+	return Ref{Type: t, ID: n}, nil
+}
+
+// MarshalText makes the JSON form the string.
+func (r Ref) MarshalText() ([]byte, error) { return []byte(r.String()), nil }
+
+// UnmarshalText parses the string form.
+func (r *Ref) UnmarshalText(b []byte) error {
+	v, err := ParseRef(string(b))
+	if err != nil {
+		return err
+	}
+	*r = v
+	return nil
+}
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}
