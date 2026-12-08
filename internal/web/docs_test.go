@@ -1,0 +1,149 @@
+package web_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+type docService struct {
+	sdd.Service
+	put     sdd.DocInput
+	putCall int
+	asked   int
+}
+
+func (f *docService) GetDoc(_ context.Context, _ sdd.Principal, spec string, kind sdd.DocKind, version int) (sdd.Document, error) {
+	if spec != "alpha" {
+		return sdd.Document{}, sdd.ErrNotFound
+	}
+	f.asked = version
+	if version == 0 {
+		version = 3
+	}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script>"}
+	switch kind {
+	case sdd.DocResearch:
+		d.Topic = "cache <i>design</i>"
+	case sdd.DocImplPlan:
+		d.ImplPlan = &sdd.ImplPlan{Goal: "ship it", Architecture: "arch", TechStack: "go", Constraints: []string{"c1", "c2"}, ReviewFocus: []string{"r1"}}
+	}
+	return d, nil
+}
+
+func (f *docService) ListDocs(context.Context, sdd.Principal, string, sdd.DocKind) ([]sdd.DocMeta, error) {
+	return []sdd.DocMeta{{Version: 2, Kind: sdd.DocPlan, Note: "second", CreatedBy: "bob", CreatedAt: time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)}, {Version: 1, Kind: sdd.DocPlan, Note: "first", CreatedBy: "ann"}}, nil
+}
+
+func (f *docService) PutDoc(_ context.Context, _ sdd.Principal, _ string, in sdd.DocInput) (sdd.Document, error) {
+	f.put, f.putCall = in, f.putCall+1
+	return sdd.Document{}, nil
+}
+
+func post(t *testing.T, u string, form url.Values, token string) *http.Response {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, u, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if token != "" {
+		req.AddCookie(&http.Cookie{Name: "anysdd_csrf", Value: token})
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	return resp
+}
+
+func TestDocPageShowsLatestAndVersion(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	resp, body := get(t, base+"/specs/alpha/docs/plan")
+	if resp.StatusCode != 200 {
+		t.Fatalf("status %d", resp.StatusCode)
+	}
+	wantAll(t, body, "v3", "body v3", "by ann", `/specs/alpha/docs/plan/versions`)
+	_, body = get(t, base+"/specs/alpha/docs/plan?version=2")
+	wantAll(t, body, "body v2")
+	_, body = get(t, base+"/specs/alpha/docs/plan/1")
+	wantAll(t, body, "body v1")
+	_, body = get(t, base+"/specs/alpha/docs/research")
+	wantAll(t, body, "Topic: cache &lt;i&gt;design&lt;/i&gt;")
+	_, body = get(t, base+"/specs/alpha/docs/impl_plan")
+	wantAll(t, body, "<dt>Goal</dt><dd>ship it</dd>", "<li>c2</li>", "<li>r1</li>")
+	_, body = get(t, base+"/specs/alpha/docs/plan/versions")
+	wantAll(t, body, "second", "bob", "first", "2026-12-02 09:00")
+	if resp, _ := get(t, base+"/specs/alpha/docs/plan?version=x"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("bad version = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestImplPlanFormSplitsLines(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	_, form := get(t, base+"/specs/alpha/docs/impl_plan/edit")
+	wantAll(t, form, `name="goal" value="ship it"`, "c1\nc2</textarea>", `name="csrf"`)
+	resp := post(t, base+"/specs/alpha/docs/impl_plan", url.Values{
+		"csrf": {"tok"}, "goal": {"g"}, "architecture": {"a"}, "tech_stack": {"go"},
+		"constraints": {"one\r\n\r\n two \n"}, "review_focus": {"x\ny"}, "body": {"b"}, "note": {"n"},
+	}, "tok")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/impl_plan" {
+		t.Fatalf("post = %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	ip := f.put.ImplPlan
+	if f.put.Kind != sdd.DocImplPlan || ip == nil || ip.Goal != "g" || strings.Join(ip.Constraints, "|") != "one|two" || strings.Join(ip.ReviewFocus, "|") != "x|y" || f.put.Body != "b" || f.put.Note != "n" {
+		t.Errorf("put %+v plan %+v", f.put, ip)
+	}
+}
+
+func TestResearchPostCarriesTopic(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	post(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	if f.put.Topic != "caches" || f.put.ImplPlan != nil {
+		t.Errorf("put %+v", f.put)
+	}
+}
+
+func TestDocPostWithoutCSRFRejected(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	form := url.Values{"csrf": {"tok"}, "body": {"b"}}
+	for name, resp := range map[string]*http.Response{
+		"no cookie":    post(t, base+"/specs/alpha/docs/plan", form, ""),
+		"wrong cookie": post(t, base+"/specs/alpha/docs/plan", form, "other"),
+		"no field":     post(t, base+"/specs/alpha/docs/plan", url.Values{"body": {"b"}}, "tok"),
+	} {
+		if resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s = %d, want 403", name, resp.StatusCode)
+		}
+	}
+	if f.putCall != 0 {
+		t.Errorf("PutDoc called %d times", f.putCall)
+	}
+}
+
+func TestUnknownKindIs404(t *testing.T) {
+	base := start(t, &docService{}, local())
+	for _, p := range []string{"/docs/nope", "/docs/nope/versions", "/docs/nope/edit"} {
+		if resp, _ := get(t, base+"/specs/alpha"+p); resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", p, resp.StatusCode)
+		}
+	}
+	if resp := post(t, base+"/specs/alpha/docs/nope", url.Values{"csrf": {"t"}}, "t"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("POST unknown kind = %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestBodyIsEscaped(t *testing.T) {
+	_, body := get(t, start(t, &docService{}, local())+"/specs/alpha/docs/plan")
+	if strings.Contains(body, "<script>x") || !strings.Contains(body, "&lt;script&gt;x&lt;/script&gt;") {
+		t.Errorf("body not escaped:\n%s", body)
+	}
+}
