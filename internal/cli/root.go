@@ -61,6 +61,7 @@ func NewRootCmd(opts ...RootOption) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return &UsageError{Err: err} })
-	root.AddCommand(newVersionCmd())
+	addRootFlags(root)
+	root.AddCommand(newVersionCmd(), newConfigCmd())
 	return root
 }

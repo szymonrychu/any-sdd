@@ -36,6 +36,10 @@ run = "golangci-lint run ./..."
 description = "Format Go sources"
 run = "golangci-lint fmt ./..."
 
+[tasks."docs:gen"]
+description = "Regenerate docs/reference (config schema, config table, CLI reference)"
+run = "go run ./tools/gendocs"
+
 [tasks.licenses]
 description = "Fail when a dependency has a license outside the allowlist"
 run = "go-licenses check ./cmd/... --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
