@@ -60,6 +60,10 @@ run = "scripts/check-zips.sh dist"
 description = "Run an image, check /readyz and create and list one spec over the API: mise run smoke:image IMAGE"
 run = "scripts/smoke-image.sh"
 
+[tasks."check:chart"]
+description = "Check charts/any-sdd: one chart, helm lint and template for default and Postgres+Ingress values, no Secret objects, guards fail closed"
+run = "scripts/check-chart.sh"
+
 [tasks."check:hygiene"]
 description = "Check project hygiene: URL hosts are example domains, loopback or allowed public sites; no sibling modules; project files and mise tasks; actions pinned by SHA"
 run = "scripts/check-hygiene.sh"
