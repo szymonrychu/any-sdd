@@ -14,7 +14,8 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/engine` (planned): local `Service` implementation
 - `internal/migrations`: goose migrations for SQLite and Postgres
 - `internal/store` (planned): persistence (SQLite and Postgres)
-- `internal/api`, `internal/client`, `internal/auth`, `internal/login` (planned): HTTP API, remote proxy, OIDC, CLI login
+- `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
+- `internal/client`, `internal/auth`, `internal/login` (planned): remote proxy, OIDC, CLI login
 - `internal/mcpserver`, `internal/skills`, `internal/web`, `internal/ragpush` (planned)
 - `internal/version`: build info injected via ldflags
 

@@ -11,3 +11,4 @@
 - Domain rules and graph (`internal/sdd`, S-296): transition tables, input validation and pure graph functions (blocked-by, rollup, cycle check, Mermaid).
 - Forward-only goose migrations for SQLite and Postgres (`internal/migrations`): specs, versioned documents, approvals, tasks, edges, events and the RAG cursor; Postgres CI job.
 - Config commands (S-296): `any-sdd config validate|show|schema`, root flags `--config`, `--tenant`, `-o/--output` and `--log-level`, and generated references (`docs/reference/config.schema.json`, `config.md`, `cli/`) gated in CI by `mise run docs:gen`.
+- HTTP API library (`internal/api`, S-296): `/api/v1` routes over `sdd.Service`, auth wrapper, health, readiness, RFC 9728 metadata, MCP and UI mounts, bind check. Copied and trimmed from any-rag.

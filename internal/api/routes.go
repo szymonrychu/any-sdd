@@ -1,0 +1,277 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+// call runs one service call for the authenticated principal and writes its
+// result (status code) as JSON; a nil result writes 204.
+type call func(p sdd.Principal, r *http.Request) (any, error)
+
+func (s *Server) routes() {
+	h := func(pattern string, code int, c call) {
+		s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			p, err := s.o.Auth(r)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			v, err := c(p, r)
+			if err != nil {
+				s.fail(w, err)
+				return
+			}
+			if v == nil {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+			writeJSON(w, code, v)
+		})
+	}
+	svc := s.o.Service
+	h("GET /api/v1/whoami", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		return svc.Whoami(r.Context(), p)
+	})
+	h("GET /api/v1/specs", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		v, err := svc.ListSpecs(r.Context(), p, sdd.SpecFilter{Status: sdd.SpecStatus(q.Get("status")), Label: q.Get("label")})
+		return nonNil(v), err
+	})
+	h("POST /api/v1/specs", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.SpecInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.CreateSpec(r.Context(), p, in)
+	})
+	h("GET /api/v1/specs/{spec}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		return svc.GetSpec(r.Context(), p, r.PathValue("spec"))
+	})
+	h("PATCH /api/v1/specs/{spec}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.SpecPatch
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.UpdateSpec(r.Context(), p, r.PathValue("spec"), in)
+	})
+	h("GET /api/v1/specs/{spec}/docs/{kind}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := intParam(r, "version")
+		if err != nil {
+			return nil, err
+		}
+		return svc.GetDoc(r.Context(), p, r.PathValue("spec"), sdd.DocKind(r.PathValue("kind")), v)
+	})
+	h("GET /api/v1/specs/{spec}/docs/{kind}/versions", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := svc.ListDocs(r.Context(), p, r.PathValue("spec"), sdd.DocKind(r.PathValue("kind")))
+		return nonNil(v), err
+	})
+	h("POST /api/v1/specs/{spec}/docs/{kind}", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.DocInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		in.Kind = sdd.DocKind(r.PathValue("kind"))
+		return svc.PutDoc(r.Context(), p, r.PathValue("spec"), in)
+	})
+	h("GET /api/v1/specs/{spec}/approvals", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := svc.ListApprovals(r.Context(), p, r.PathValue("spec"))
+		return nonNil(v), err
+	})
+	h("POST /api/v1/specs/{spec}/approvals", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.ApprovalInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.Approve(r.Context(), p, r.PathValue("spec"), in)
+	})
+	h("GET /api/v1/specs/{spec}/graph", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		return svc.Graph(r.Context(), p, r.PathValue("spec"))
+	})
+	h("GET /api/v1/tasks", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		f := sdd.TaskFilter{Spec: q.Get("spec"), Status: sdd.TaskStatus(q.Get("status")), Assignee: q.Get("assignee")}
+		if v := q.Get("blocked"); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, badRequest{"blocked must be true or false"}
+			}
+			f.Blocked = &b
+		}
+		v, err := svc.ListTasks(r.Context(), p, f)
+		return nonNil(v), err
+	})
+	h("POST /api/v1/tasks", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.TaskInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.CreateTask(r.Context(), p, in)
+	})
+	h("GET /api/v1/tasks/{id}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := taskID(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		return svc.GetTask(r.Context(), p, id)
+	})
+	h("PATCH /api/v1/tasks/{id}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := taskID(r.PathValue("id"))
+		if err != nil {
+			return nil, err
+		}
+		var in sdd.TaskPatch
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.UpdateTask(r.Context(), p, id, in)
+	})
+	h("POST /api/v1/edges", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.Edge
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.AddEdge(r.Context(), p, in)
+	})
+	h("DELETE /api/v1/edges", 0, func(p sdd.Principal, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		e := sdd.Edge{Relation: sdd.Relation(q.Get("relation"))}
+		var err1, err2 error
+		e.From, err1 = sdd.ParseRef(q.Get("from"))
+		e.To, err2 = sdd.ParseRef(q.Get("to"))
+		if err := errors.Join(err1, err2); err != nil {
+			return nil, err
+		}
+		return nil, svc.RemoveEdge(r.Context(), p, e)
+	})
+	h("GET /api/v1/history", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		f := sdd.HistoryFilter{Spec: r.URL.Query().Get("spec")}
+		after, err1 := intParam(r, "after")
+		limit, err2 := intParam(r, "limit")
+		var err3 error
+		if v := r.URL.Query().Get("task"); v != "" {
+			f.Task, err3 = taskID(v)
+		}
+		if err := errors.Join(err1, err2, err3); err != nil {
+			return nil, err
+		}
+		f.After, f.Limit = int64(after), limit
+		v, err := svc.History(r.Context(), p, f)
+		return nonNil(v), err
+	})
+}
+
+type badRequest struct{ msg string }
+
+func (e badRequest) Error() string { return e.msg }
+
+// taskID reads "T-34" or "34".
+func taskID(s string) (sdd.TaskID, error) {
+	if n, err := strconv.ParseInt(s, 10, 64); err == nil && n > 0 {
+		return sdd.TaskID(n), nil
+	}
+	ref, err := sdd.ParseRef(s)
+	if err != nil || ref.Type != sdd.NodeTask {
+		return 0, badRequest{fmt.Sprintf("bad task id %q", s)}
+	}
+	return sdd.TaskID(ref.ID), nil
+}
+
+// intParam reads an optional non-negative integer query parameter (0 when absent).
+func intParam(r *http.Request, name string) (int, error) {
+	v := r.URL.Query().Get(name)
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 0 {
+		return 0, badRequest{name + " must be a non-negative integer"}
+	}
+	return n, nil
+}
+
+// fail maps err to a status and a JSON error body. Only 400s carry the error
+// text (sdd and request-validation messages are authored by the engine); other
+// statuses carry a fixed message: store errors wrap ids and SQL text that must
+// not reach clients, so the detail is only logged. The 409 bodies stay
+// distinct, the remote client tells them apart.
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	var br badRequest
+	var tooBig *http.MaxBytesError
+	var code int
+	var msg string
+	switch {
+	case errors.Is(err, sdd.ErrUnauthenticated):
+		code, msg = http.StatusUnauthorized, "unauthenticated"
+	case errors.Is(err, sdd.ErrForbidden):
+		code, msg = http.StatusForbidden, "forbidden"
+	case errors.Is(err, sdd.ErrNotFound):
+		code, msg = http.StatusNotFound, "not found"
+	case errors.Is(err, sdd.ErrExists):
+		code, msg = http.StatusConflict, "already exists"
+	case errors.Is(err, sdd.ErrConflict):
+		code, msg = http.StatusConflict, "conflict"
+	case errors.Is(err, sdd.ErrInvalid):
+		code, msg = http.StatusBadRequest, err.Error()
+	case errors.Is(err, sdd.ErrNotImplemented):
+		code, msg = http.StatusNotImplemented, "not implemented"
+	case errors.As(err, &tooBig):
+		code, msg = http.StatusRequestEntityTooLarge, "request body too large"
+	case errors.As(err, &br):
+		code, msg = http.StatusBadRequest, br.msg
+	default:
+		code, msg = http.StatusInternalServerError, "internal error"
+	}
+	switch code {
+	case http.StatusUnauthorized:
+		if s.o.Resource != nil {
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.metadataURL()+`"`)
+		}
+		// Routine (every expired token) and the error text may carry token
+		// or claim values: Debug, and only the fixed reason category.
+		reason := "unauthenticated"
+		var ue *sdd.Unauthenticated
+		if errors.As(err, &ue) {
+			reason = ue.Reason
+		}
+		s.o.Log.Debug("request unauthenticated", "reason", reason)
+	case http.StatusInternalServerError:
+		s.o.Log.Error("request failed", "error", err)
+	default:
+		s.o.Log.Info("request rejected", "status", code, "error", err)
+	}
+	writeJSON(w, code, map[string]string{"error": msg})
+}
+
+// nonNil turns a nil slice into an empty one so it encodes as [] not null.
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			return err
+		}
+		return badRequest{"invalid JSON body: " + err.Error()}
+	}
+	return nil
+}
