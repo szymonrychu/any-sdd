@@ -51,3 +51,4 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-08: the RAG cursor advances per page of 500 events, after that page's specs are pushed, so a failure never skips events and a retry redoes at most one page.
 - 2026-12-08: tenants are read once at `serve` start, so new tenants are pushed only after a restart; avoids re-listing tenants every tick.
 - 2026-12-08: `TestServeWorkerRolePushes` takes about 10s because it drives the real settle window through `serve`; the ragpush unit tests cover the logic fast.
+- 2026-12-08: the image entrypoint is `/any-sdd` with `serve`; the smoke test drives the API with curl as the local principal because the remote CLI client is not wired yet. `mise run licenses` and `gen-notices.sh` ignore github.com/segmentio/asm (MIT-0, license file not detected), as in any-rag. `check-hygiene.sh` skips `*_test.go` (fixture hosts) and has no README-section or released-CHANGELOG check (no release exists yet).
