@@ -33,8 +33,14 @@ func (e *Engine) AddEdge(ctx context.Context, p sdd.Principal, edge sdd.Edge) (s
 	})
 }
 
-// RemoveEdge deletes an edge; a missing one is sdd.ErrNotFound.
+// RemoveEdge deletes an edge; a malformed one is sdd.ErrInvalid, a missing one sdd.ErrNotFound.
 func (e *Engine) RemoveEdge(ctx context.Context, p sdd.Principal, edge sdd.Edge) error {
+	if err := e.allow(p, sdd.RoleWrite); err != nil {
+		return err
+	}
+	if err := edge.Validate(); err != nil {
+		return err
+	}
 	return e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
 		from, err := nodeSpec(ctx, tx, p.TenantID, edge.From)
 		if err != nil {

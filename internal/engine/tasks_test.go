@@ -245,3 +245,43 @@ func TestPendingEventsHonoursSettleWindow(t *testing.T) {
 		t.Fatalf("cursor = %d", seq)
 	}
 }
+
+func TestEdgeAcrossTenantsNotFound(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	b := who("b", "w")
+	must(e.CreateSpec(ctx, b, sdd.SpecInput{Name: "s", Title: "T"}))
+	other := must(e.CreateTask(ctx, b, sdd.TaskInput{Spec: "s", Title: "theirs"}))
+	mine := newTask(t, e, "s", "mine", 0)
+	for _, rel := range []sdd.Relation{sdd.RelDependsOn, sdd.RelPartOf} {
+		for _, edge := range []sdd.Edge{
+			{From: mine.Ref(), Relation: rel, To: other.Ref()},
+			{From: other.Ref(), Relation: rel, To: mine.Ref()},
+		} {
+			_, err := e.AddEdge(ctx, writer, edge)
+			wantErr(t, err, sdd.ErrNotFound)
+		}
+	}
+}
+
+func TestRemoveEdgeValidatesAndFindsEdge(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a := newTask(t, e, "s", "a", 0)
+	wantErr(t, e.RemoveEdge(ctx, writer, sdd.Edge{From: a.Ref(), Relation: "bogus", To: a.Ref()}), sdd.ErrInvalid)
+	b := newTask(t, e, "s", "b", 0)
+	wantErr(t, e.RemoveEdge(ctx, writer, dependsOn(a.Ref(), b.Ref())), sdd.ErrNotFound)
+}
+
+func TestStaleObservedStatusConflicts(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	observed := newTask(t, e, "s", "a", 0)
+	if err := engine.SetStatusFrom(ctx, e, writer, observed, sdd.TaskInProgress); err != nil {
+		t.Fatal(err)
+	}
+	wantErr(t, engine.SetStatusFrom(ctx, e, writer, observed, sdd.TaskInProgress), sdd.ErrConflict)
+	if got := must(e.GetTask(ctx, writer, observed.ID)); got.Status != sdd.TaskInProgress {
+		t.Fatalf("status = %s", got.Status)
+	}
+}
