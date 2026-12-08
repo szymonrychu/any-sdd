@@ -97,6 +97,18 @@ func TestAccessDeniedPerRole(t *testing.T) {
 	}
 }
 
+func TestAccessCheckBeforeValidation(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	stranger := who(tenantA, "x")
+	_, err := e.CreateSpec(ctx, stranger, sdd.SpecInput{})
+	wantErr(t, err, sdd.ErrForbidden)
+	_, err = e.PutDoc(ctx, stranger, "s", sdd.DocInput{})
+	wantErr(t, err, sdd.ErrForbidden)
+	_, err = e.Approve(ctx, stranger, "s", sdd.ApprovalInput{})
+	wantErr(t, err, sdd.ErrForbidden)
+}
+
 func TestSpecLifecycleDraftReviewApprove(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()

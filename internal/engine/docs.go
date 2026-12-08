@@ -11,7 +11,10 @@ import (
 
 // PutDoc stores the next version of a document; an archived spec is sdd.ErrConflict.
 func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd.DocInput) (d sdd.Document, err error) {
-	if err := in.Validate(); err != nil {
+	if err = e.allow(p, sdd.RoleWrite); err != nil {
+		return d, err
+	}
+	if err = in.Validate(); err != nil {
 		return d, err
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {

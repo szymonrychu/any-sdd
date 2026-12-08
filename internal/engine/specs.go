@@ -12,7 +12,10 @@ import (
 
 // CreateSpec creates a draft spec.
 func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInput) (s sdd.Spec, err error) {
-	if err := in.Validate(); err != nil {
+	if err = e.allow(p, sdd.RoleWrite); err != nil {
+		return s, err
+	}
+	if err = in.Validate(); err != nil {
 		return s, err
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
@@ -107,7 +110,16 @@ func setStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, t
 // Approve decides on a spec in review: approve moves it to approved, reject
 // back to draft. The approval snapshots the latest document versions.
 func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sdd.ApprovalInput) (a sdd.Approval, err error) {
-	to := map[sdd.Verdict]sdd.SpecStatus{sdd.VerdictApprove: sdd.SpecApproved, sdd.VerdictReject: sdd.SpecDraft}[in.Verdict]
+	if err = e.allow(p, sdd.RoleApprove); err != nil {
+		return a, err
+	}
+	var to sdd.SpecStatus
+	switch in.Verdict {
+	case sdd.VerdictApprove:
+		to = sdd.SpecApproved
+	case sdd.VerdictReject:
+		to = sdd.SpecDraft
+	}
 	if to == "" || utf8.RuneCountInString(in.Note) > 500 {
 		return a, fmt.Errorf("%w: verdict must be approve or reject and the note at most 500 characters", sdd.ErrInvalid)
 	}
