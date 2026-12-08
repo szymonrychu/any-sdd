@@ -204,19 +204,40 @@ func TestEveryMethodRoundTrips(t *testing.T) {
 }
 
 func TestSentinelsSurviveTheHop(t *testing.T) {
-	for _, sentinel := range []error{sdd.ErrNotFound, sdd.ErrExists, sdd.ErrConflict, sdd.ErrInvalid,
-		sdd.ErrForbidden, sdd.ErrUnauthenticated, sdd.ErrNotImplemented} {
-		t.Run(sentinel.Error(), func(t *testing.T) {
-			f := &fake{err: fmt.Errorf("%w: detail", sentinel)}
-			c := serve(t, f, nil)
-			_, err := c.GetSpec(context.Background(), sdd.Principal{}, "a")
-			if !errors.Is(err, sentinel) {
-				t.Fatalf("err %v is not %v", err, sentinel)
+	tests := []struct {
+		status int
+		body   string
+		want   error
+	}{
+		{http.StatusUnauthorized, "unauthenticated", sdd.ErrUnauthenticated},
+		{http.StatusForbidden, "forbidden", sdd.ErrForbidden},
+		{http.StatusNotFound, "not found", sdd.ErrNotFound},
+		{http.StatusConflict, "already exists", sdd.ErrExists},
+		{http.StatusConflict, "conflict", sdd.ErrConflict},
+		{http.StatusBadRequest, "bad input", sdd.ErrInvalid},
+		{http.StatusNotImplemented, "not implemented", sdd.ErrNotImplemented},
+	}
+	for _, tc := range tests {
+		t.Run(tc.want.Error(), func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tc.status)
+				_, _ = fmt.Fprintf(w, `{"error":%q}`, tc.body)
+			}))
+			t.Cleanup(ts.Close)
+			c, err := client.New(ts.URL, "")
+			if err != nil {
+				t.Fatal(err)
 			}
-			for _, other := range []error{sdd.ErrExists, sdd.ErrConflict} {
-				if other != sentinel && (sentinel == sdd.ErrExists || sentinel == sdd.ErrConflict) && errors.Is(err, other) {
-					t.Fatalf("err %v also matches %v", err, other)
-				}
+			_, err = c.GetSpec(context.Background(), sdd.Principal{}, "a")
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err %v is not %v", err, tc.want)
+			}
+			if tc.want == sdd.ErrExists && errors.Is(err, sdd.ErrConflict) {
+				t.Fatalf("409 already exists must not be ErrConflict: %v", err)
+			}
+			if tc.want == sdd.ErrConflict && errors.Is(err, sdd.ErrExists) {
+				t.Fatalf("409 conflict must not be ErrExists: %v", err)
 			}
 		})
 	}
