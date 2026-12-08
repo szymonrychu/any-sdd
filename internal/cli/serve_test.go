@@ -16,6 +16,7 @@ import (
 
 	"github.com/szymonrychu/any-sdd/internal/auth/authtest"
 	"github.com/szymonrychu/any-sdd/internal/cli"
+	"github.com/szymonrychu/any-sdd/internal/skills"
 )
 
 // startServe runs the real serve command with the extra config yaml and
@@ -173,7 +174,8 @@ func TestSkillsInstallWritesFile(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(b), "---\nname: any-sdd") {
 		t.Fatalf("skill file %q (%v)", b, err)
 	}
-	if out := s.mustRun("skills", "show"); !strings.Contains(out, strings.TrimSpace(string(b[strings.Index(string(b), "\n---\n")+5:]))) {
-		t.Fatalf("show %q", out)
+	want := strings.TrimSpace(skills.Text())
+	if out := s.mustRun("skills", "show"); !strings.Contains(out, want) {
+		t.Fatalf("show %q, want it to contain %q", out, want)
 	}
 }
