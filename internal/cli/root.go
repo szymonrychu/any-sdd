@@ -4,6 +4,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"net"
 
 	"github.com/spf13/cobra"
 
@@ -54,6 +55,8 @@ type rootDeps struct {
 	remote func(cfg *config.Config) (sdd.Service, sdd.Principal, error)
 	// openBrowser launches the browser of 'login'.
 	openBrowser func(url string) error
+	// onListen reports the bound address of 'serve'.
+	onListen func(net.Addr)
 }
 
 // NewRootCmd builds the any-sdd root command.
@@ -75,6 +78,7 @@ func NewRootCmd(opts ...RootOption) *cobra.Command {
 	addRootFlags(root)
 	root.AddCommand(newVersionCmd(), newConfigCmd(), newMigrateCmd(),
 		newWhoamiCmd(), newSpecCmd(), newDocCmd(), newApproveCmd(), newApprovalsCmd(),
-		newTaskCmd(), newEdgeCmd(), newGraphCmd(), newHistoryCmd(), newLoginCmd(deps), newLogoutCmd())
+		newTaskCmd(), newEdgeCmd(), newGraphCmd(), newHistoryCmd(), newLoginCmd(deps), newLogoutCmd(),
+		newServeCmd(deps), newMCPCmd(), newSkillsCmd())
 	return root
 }
