@@ -91,3 +91,17 @@ func TestTenantEnvWinsOverFlag(t *testing.T) {
 		t.Errorf("tenant = %q, want fromflag", got)
 	}
 }
+
+func TestConfigSchemaMatchesCommitted(t *testing.T) {
+	want, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference", "config.schema.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := run(t, "", "config", "schema")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != string(want) {
+		t.Errorf("config schema output differs from docs/reference/config.schema.json; run mise run docs:gen")
+	}
+}
