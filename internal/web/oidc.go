@@ -7,6 +7,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -275,6 +276,13 @@ func safeNext(next string) string {
 	return next
 }
 
+// maxCookie is the most a sealed session cookie may hold: browsers drop a
+// cookie of about 4096 bytes silently, which would loop the login.
+const maxCookie = 4000
+
+// errCookieTooLarge fails a login whose session (many groups) would not fit.
+var errCookieTooLarge = errors.New("session too large for a cookie")
+
 var errLogin = fmt.Errorf("%w: login failed", sdd.ErrInvalid)
 
 // registerOIDC mounts the /auth routes and puts the session in front of the
@@ -301,6 +309,11 @@ func registerOIDC(mux *http.ServeMux, h *handler) {
 	mux.HandleFunc("GET "+callbackPath, func(w http.ResponseWriter, r *http.Request) {
 		if err := o.callback(w, r); err != nil {
 			h.o.Log.Debug("ui login failed", "reason", err.Error())
+			if errors.Is(err, errCookieTooLarge) {
+				h.render(w, r, http.StatusRequestEntityTooLarge, "error.html", map[string]any{"Title": "Error",
+					"Message": "login failed: your group memberships are too many to fit in a session cookie; ask an administrator to narrow the groups claim"})
+				return
+			}
 			h.fail(w, r, errLogin)
 		}
 	})
@@ -357,7 +370,7 @@ func (o *OIDC) callback(w http.ResponseWriter, r *http.Request) error {
 	if q.Get("error") != "" {
 		return errors.New("issuer refused the login")
 	}
-	if q.Get("state") != p.State || q.Get("code") == "" {
+	if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(p.State)) != 1 || q.Get("code") == "" {
 		return errors.New("state mismatch")
 	}
 	ctx := context.WithValue(r.Context(), oauth2.HTTPClient, o.client)
@@ -378,6 +391,9 @@ func (o *OIDC) callback(w http.ResponseWriter, r *http.Request) error {
 	v, err := o.seal("session", session{Subject: pr.Subject, Tenant: string(pr.TenantID), Groups: pr.Groups, Expiry: id.Expiry.Unix()})
 	if err != nil {
 		return err
+	}
+	if len(v) > maxCookie {
+		return errCookieTooLarge
 	}
 	o.setCookie(w, sessionCookie, v, id.Expiry)
 	o.setCookie(w, tenantCookie, "", time.Time{}) // a new login starts without a stored choice

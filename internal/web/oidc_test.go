@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -281,6 +282,23 @@ func TestStateOrPKCEMismatchRejected(t *testing.T) {
 	}
 	resp, _ := attacker.get(t, e.base+"/specs")
 	wantLoginRedirect(t, "after PKCE mismatch", resp)
+}
+
+func TestSessionCookieTooLargeFailsLoudly(t *testing.T) {
+	groups := make([]string, 400)
+	for i := range groups {
+		groups[i] = fmt.Sprintf("group-number-%04d", i)
+	}
+	e := startLogin(t, loginOpt{groups: groups})
+	resp, body := e.get(t, e.walkToCallback(t))
+	if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(body, "too many to fit in a session cookie") {
+		t.Fatalf("oversized session = %d: %s", resp.StatusCode, body)
+	}
+	for _, c := range resp.Cookies() {
+		if c.Name == "anysdd_session" && c.Value != "" {
+			t.Errorf("oversized session cookie was set")
+		}
+	}
 }
 
 func TestTenantPickerWhenSeveralGrants(t *testing.T) {

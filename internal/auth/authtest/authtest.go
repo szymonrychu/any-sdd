@@ -185,8 +185,9 @@ func (i *Issuer) nextLocked(prefix string) string {
 
 // token is the token endpoint for the code, device and refresh grants. A code
 // is redeemed once, checking the PKCE verifier and redirect_uri; the code grant
-// also returns an ID token whose aud is the client (SetLogin adds claims). Every grant returns an access token that
-// expires in an hour and a refresh token.
+// also returns an ID token whose aud is the client (SetLogin adds claims).
+// Every grant returns an access token that expires in an hour and a refresh
+// token.
 func (i *Issuer) token(t testing.TB, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		http.Error(w, `{"error":"invalid_request"}`, http.StatusBadRequest)
