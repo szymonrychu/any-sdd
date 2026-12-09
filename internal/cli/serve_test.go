@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -179,5 +180,42 @@ func TestSkillsInstallWritesFile(t *testing.T) {
 	want := strings.TrimSpace(skills.Text())
 	if out := s.mustRun("skills", "show"); !strings.Contains(out, want) {
 		t.Fatalf("show %q, want it to contain %q", out, want)
+	}
+}
+
+func TestServeWorkerRolePushes(t *testing.T) {
+	got := make(chan string, 8)
+	rag := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		if strings.Contains(string(b), "specs/pushed/index.md") && r.Header.Get("Authorization") == "Bearer test-rag-token" {
+			got <- r.URL.Path
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	t.Cleanup(rag.Close)
+	base := startServe(t, "server: {roles: [api, worker]}\nrag: {url: '"+rag.URL+"', token: test-rag-token, interval: 1s}\n")
+	resp, err := http.Post(base+"/api/v1/specs", "application/json", strings.NewReader(`{"name":"pushed","title":"Pushed"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create spec: %d", resp.StatusCode)
+	}
+	// The settle window holds fresh events back for 10s.
+	select {
+	case p := <-got:
+		if p != "/api/v1/collections/sdd/documents" {
+			t.Errorf("path %q", p)
+		}
+	case <-time.After(40 * time.Second):
+		t.Fatal("worker never pushed the spec")
+	}
+}
+
+func TestRagPushRefusedRemote(t *testing.T) {
+	s := newSession(t, "remote: {url: 'https://sdd.example.com'}\nrag: {url: 'https://rag.example.com'}\n")
+	if _, err := s.run("rag", "push"); cli.ExitCode(err) != cli.ExitConfig {
+		t.Fatalf("exit %d (%v), want 78", cli.ExitCode(err), err)
 	}
 }
