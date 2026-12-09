@@ -25,7 +25,8 @@ run = "go test -race -count=1 ./internal/cli/... ./internal/auth/... ./internal/
 
 [tasks."test:postgres"]
 description = "Run the Postgres-backed tests (needs ANY_SDD_TEST_POSTGRES_URL); extend as packages gain Postgres tests"
-run = "go test -count=1 -v ./internal/migrations/... ./internal/store/..."
+# -p 1: both packages share one database and drop the public schema per test
+run = "go test -p 1 -count=1 -v ./internal/migrations/... ./internal/store/..."
 
 [tasks."test:critical"]
 description = "Run the tests tagged critical"
