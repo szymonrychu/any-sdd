@@ -12,6 +12,8 @@ import (
 	"github.com/knadh/koanf/providers/confmap"
 	"github.com/knadh/koanf/providers/structs"
 	"github.com/knadh/koanf/v2"
+
+	"github.com/szymonrychu/any-sdd/internal/migrations"
 )
 
 const (
@@ -114,7 +116,7 @@ func Load(opts Options) (*Config, []string, error) {
 		return nil, nil, fmt.Errorf("decode config%s: %w: unknown config key(s): %s", filesNote(files), ErrInvalid, strings.Join(unused, ", "))
 	}
 	if cfg.Database.Driver == "sqlite" && cfg.Database.URL == "" {
-		cfg.Database.URL = sqliteURL(filepath.Join(cfg.DataDir, "any-sdd.db"))
+		cfg.Database.URL = migrations.FileURI(filepath.Join(cfg.DataDir, "any-sdd.db"))
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, err

@@ -64,7 +64,7 @@ func (c Config) Validate() error {
 	p.oneOf("log.level", c.Log.Level, "debug", "info", "warn", "error")
 	p.oneOf("log.format", c.Log.Format, "text", "json")
 	if iss := c.Auth.OIDC.Issuer; iss != "" {
-		if u, err := url.Parse(iss); err != nil || u.Host == "" || u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname())) {
+		if u, err := url.Parse(iss); err != nil || u.Host == "" || u.Scheme != "https" && (u.Scheme != "http" || !Loopback(u.Hostname())) {
 			p.add("auth.oidc.issuer: %q must be an https URL (http only on a loopback host)", iss)
 		}
 	}
@@ -100,7 +100,7 @@ func (c Config) Validate() error {
 	}
 	if c.RAG.URL != "" && !httpURL(c.RAG.URL) {
 		p.add("rag.url: must be an http or https URL")
-	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !loopback(u.Hostname()) {
+	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
 		p.add("rag.token: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
 	if c.RAG.Collection == "" {
@@ -129,8 +129,8 @@ func (c Config) validateRoles(p *problems) {
 	}
 }
 
-// loopback reports whether host is localhost or a loopback IP.
-func loopback(host string) bool {
+// Loopback reports whether host is localhost or a loopback IP.
+func Loopback(host string) bool {
 	if host == "localhost" {
 		return true
 	}

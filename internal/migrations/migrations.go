@@ -36,13 +36,17 @@ const (
 // driveVolumeLen is the length of a Windows drive volume name such as "C:".
 const driveVolumeLen = 2
 
-// SQLiteDSN builds the file: DSN for the database at path with the given raw
-// query parameters (for example "_pragma=busy_timeout(5000)"). Exported so the
-// store escapes paths identically to the migrator. The path is
-// escaped so a name holding ?, # or % still opens that file.
+// FileURI is the file: URI of the SQLite file at path, percent-escaped so a name
+// holding ?, # or % still names that file. Exported so config and the store
+// escape paths identically to the migrator.
+func FileURI(path string) string {
+	return "file:" + (&url.URL{Path: uriPath(filepath.ToSlash(path), filepath.VolumeName(path))}).EscapedPath()
+}
+
+// SQLiteDSN builds the DSN for the database at path with the given raw query
+// parameters (for example "_pragma=busy_timeout(5000)").
 func SQLiteDSN(path string, params ...string) string {
-	return "file:" + (&url.URL{Path: uriPath(filepath.ToSlash(path), filepath.VolumeName(path))}).EscapedPath() +
-		"?" + strings.Join(params, "&")
+	return FileURI(path) + "?" + strings.Join(params, "&")
 }
 
 // openSQLiteFile opens path as its own handle whose every pooled connection has
