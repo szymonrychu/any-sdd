@@ -37,6 +37,6 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `server.public_url` | `ANY_SDD_SERVER__PUBLIC_URL` | string |  | Externally visible base URL, used in OAuth metadata and links. |
 | `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. |
 | `rag.url` | `ANY_SDD_RAG__URL` | string |  | Base URL of the any-rag instance; required by the worker role and rag push. |
-| `rag.token` | `ANY_SDD_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. |
+| `rag.token` | `ANY_SDD_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback. |
 | `rag.collection` | `ANY_SDD_RAG__COLLECTION` | string | `sdd` | any-rag collection the rendered documents are uploaded to. |
 | `rag.interval` | `ANY_SDD_RAG__INTERVAL` | duration | `30s` | Pause between worker pushes, at least 1s. |

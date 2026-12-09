@@ -100,6 +100,8 @@ func (c Config) Validate() error {
 	}
 	if c.RAG.URL != "" && !httpURL(c.RAG.URL) {
 		p.add("rag.url: must be an http or https URL")
+	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !loopback(u.Hostname()) {
+		p.add("rag.token: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
 	if c.RAG.Collection == "" {
 		p.add("rag.collection: required")

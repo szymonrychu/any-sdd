@@ -1,5 +1,5 @@
 # any-sdd with the worker role pushing rendered specs to any-rag.
-# The token comes from ANY_SDD_RAG__TOKEN. The tenant name must equal the
+# A token (ANY_SDD_RAG__TOKEN) needs an https rag.url. The tenant name must equal the
 # any-rag tenant that owns the collection.
 database:
   driver: sqlite

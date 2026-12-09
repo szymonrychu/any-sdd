@@ -1,10 +1,9 @@
-# Both services side by side. RAG_TOKEN is only checked once any-rag has OIDC.
+# Both services side by side. any-rag runs without OIDC here, so any-sdd sends
+# no token; with OIDC, serve any-rag over https and set ANY_SDD_RAG__TOKEN.
 services:
   any-sdd:
     image: ghcr.io/szymonrychu/any-sdd:latest
     command: ["serve", "--config", "/etc/any-sdd.yaml", "--insecure"]
-    environment:
-      ANY_SDD_RAG__TOKEN: ${RAG_TOKEN:?set RAG_TOKEN}
     volumes:
       - ./any-sdd.yaml:/etc/any-sdd.yaml:ro
       - sdd-data:/data

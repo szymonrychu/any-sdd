@@ -121,7 +121,7 @@ type UI struct {
 // RAG configures pushing rendered specs and tasks into an any-rag instance.
 type RAG struct {
 	URL        string        `koanf:"url" yaml:"url"`               // Base URL of the any-rag instance; required by the worker role and rag push.
-	Token      string        `koanf:"token" yaml:"token"`           // Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN.
+	Token      string        `koanf:"token" yaml:"token"`           // Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback.
 	Collection string        `koanf:"collection" yaml:"collection"` // any-rag collection the rendered documents are uploaded to.
 	Interval   time.Duration `koanf:"interval" yaml:"interval"`     // Pause between worker pushes, at least 1s.
 }

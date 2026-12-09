@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -119,7 +120,7 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 	if err := mw.Close(); err != nil {
 		return err
 	}
-	u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + p.Collection + "/documents"
+	u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection) + "/documents"
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
 	if err != nil {
 		return err
