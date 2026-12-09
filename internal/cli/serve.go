@@ -72,7 +72,9 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	}
 	tenant := ""
 	if cfg.Auth.OIDC.Issuer == "" {
-		tenant = localTenant(cmd)
+		if tenant, err = localTenant(cmd); err != nil {
+			return err
+		}
 	}
 	e, err := engine.New(ctx, cfg, tenant)
 	if err != nil {

@@ -23,7 +23,11 @@ func newMigrateCmd() *cobra.Command {
 			if cfg.Remote.URL != "" {
 				return &ConfigError{Err: errors.New("migrate runs against the local database; unset remote.url")}
 			}
-			d := cfg.DatabaseFor(localTenant(cmd))
+			tenant, err := localTenant(cmd)
+			if err != nil {
+				return err
+			}
+			d := cfg.DatabaseFor(tenant)
 			s, err := store.Open(cmd.Context(), d)
 			if err != nil {
 				return err

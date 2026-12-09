@@ -32,7 +32,11 @@ func newRagCmd() *cobra.Command {
 			if cfg.RAG.URL == "" {
 				return &ConfigError{Err: errors.New("rag.url: required by rag push")}
 			}
-			e, err := engine.New(cmd.Context(), cfg, localTenant(cmd))
+			tenant, err := localTenant(cmd)
+			if err != nil {
+				return err
+			}
+			e, err := engine.New(cmd.Context(), cfg, tenant)
 			if err != nil {
 				return err
 			}

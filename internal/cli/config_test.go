@@ -83,11 +83,11 @@ func TestTenantEnvWinsOverFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("ANY_SDD_TENANT", "fromenv")
-	if got := cli.LocalTenant(cmd); got != "fromenv" {
+	if got, _ := cli.LocalTenant(cmd); got != "fromenv" {
 		t.Errorf("tenant = %q, want fromenv", got)
 	}
 	t.Setenv("ANY_SDD_TENANT", "")
-	if got := cli.LocalTenant(cmd); got != "fromflag" {
+	if got, _ := cli.LocalTenant(cmd); got != "fromflag" {
 		t.Errorf("tenant = %q, want fromflag", got)
 	}
 }
@@ -103,5 +103,20 @@ func TestConfigSchemaMatchesCommitted(t *testing.T) {
 	}
 	if out != string(want) {
 		t.Errorf("config schema output differs from docs/reference/config.schema.json; run mise run docs:gen")
+	}
+}
+
+func TestInvalidLocalTenantIsUsageError(t *testing.T) {
+	for name, set := range map[string]func(t *testing.T) []string{
+		"env":  func(t *testing.T) []string { t.Setenv("ANY_SDD_TENANT", "../escape"); return nil },
+		"flag": func(*testing.T) []string { return []string{"--tenant", "a?mode=memory"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSession(t, "")
+			_, err := s.run(append(set(t), "spec", "list")...)
+			if got := cli.ExitCode(err); got != cli.ExitUsage {
+				t.Fatalf("exit %d (err %v), want 2", got, err)
+			}
+		})
 	}
 }

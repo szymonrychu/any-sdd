@@ -31,7 +31,10 @@ func openService(cmd *cobra.Command) (sdd.Service, sdd.Principal, func() error, 
 		return nil, sdd.Principal{}, nil, err
 	}
 	deps, _ := cmd.Context().Value(depsKey{}).(*rootDeps)
-	tenant := localTenant(cmd)
+	tenant, err := localTenant(cmd)
+	if err != nil {
+		return nil, sdd.Principal{}, nil, err
+	}
 	if cfg.Remote.URL == "" {
 		e, err := engine.New(cmd.Context(), cfg, tenant)
 		if err != nil {

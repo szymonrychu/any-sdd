@@ -8,6 +8,7 @@
 - Concurrent edge inserts on Postgres can no longer create a cycle: inserts of one tenant and relation serialise on a transaction advisory lock.
 - History applies its documented limit: 0 means 100 and at most 1000 events are returned (API, MCP and CLI).
 - Task updates and edge add or remove under an archived spec are refused with a conflict, like task creation and document puts.
+- A local tenant from `ANY_SDD_TENANT` or `--tenant` outside the tenant pattern is a usage error (exit 2) instead of becoming a database file path or tenant id.
 
 ## v0.1.0 - 2026-12-09
 

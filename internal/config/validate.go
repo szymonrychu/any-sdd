@@ -19,6 +19,14 @@ const wildcardGroup = "*"
 
 var tenantRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
+// CheckTenant reports whether name is a valid tenant name; it wraps ErrInvalid.
+func CheckTenant(name string) error {
+	if !tenantRe.MatchString(name) {
+		return fmt.Errorf("tenant %q must match %s: %w", name, tenantRe, ErrInvalid)
+	}
+	return nil
+}
+
 // problems collects validation messages.
 type problems []error
 
