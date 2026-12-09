@@ -27,13 +27,56 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 	return s, err
 }
 
-// ListSpecs lists the tenant's specs matching f.
+// ListSpecs lists the tenant's specs matching f, each with its leaf progress.
 func (e *Engine) ListSpecs(ctx context.Context, p sdd.Principal, f sdd.SpecFilter) (out []sdd.Spec, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
-		out, err = tx.ListSpecs(ctx, p.TenantID, f)
-		return err
+		if out, err = tx.ListSpecs(ctx, p.TenantID, f); err != nil || len(out) == 0 {
+			return err
+		}
+		return withProgress(ctx, tx, p.TenantID, out)
 	})
 	return out, err
+}
+
+// withProgress sets Progress on each spec from the tenant's tasks and edges,
+// loaded once instead of one tree per spec.
+func withProgress(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, specs []sdd.Spec) error {
+	tasks, err := tx.ListTasks(ctx, tenant, store.TaskQuery{})
+	if err != nil {
+		return err
+	}
+	partOf, err := tx.EdgesOf(ctx, tenant, sdd.RelPartOf)
+	if err != nil {
+		return err
+	}
+	dependsOn, err := tx.EdgesOf(ctx, tenant, sdd.RelDependsOn)
+	if err != nil {
+		return err
+	}
+	targets := make([]sdd.Ref, len(dependsOn))
+	for i, e := range dependsOn {
+		targets[i] = e.To
+	}
+	status, err := tx.Statuses(ctx, tenant, targets)
+	if err != nil {
+		return err
+	}
+	blocked := sdd.BlockedBy(dependsOn, status)
+	tasksOf, edgesOf, specOf := map[string][]sdd.Task{}, map[string][]sdd.Edge{}, map[int64]string{}
+	for _, t := range tasks {
+		tasksOf[t.Spec] = append(tasksOf[t.Spec], t)
+		specOf[int64(t.ID)] = t.Spec
+	}
+	for _, e := range partOf {
+		if e.From.Type == sdd.NodeTask {
+			edgesOf[specOf[e.From.ID]] = append(edgesOf[specOf[e.From.ID]], e)
+		}
+	}
+	for i, s := range specs {
+		pr, _ := sdd.Rollup(tasksOf[s.Name], edgesOf[s.Name], blocked)
+		specs[i].Progress = &pr
+	}
+	return nil
 }
 
 // GetSpec returns the spec with its latest documents, approval, leaf progress

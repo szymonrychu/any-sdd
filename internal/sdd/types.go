@@ -133,6 +133,7 @@ type Spec struct {
 	CreatedBy string     `json:"created_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	Progress  *Progress  `json:"progress,omitempty"` // leaf progress; set by ListSpecs only
 }
 
 // Ref returns the reference of the spec.
