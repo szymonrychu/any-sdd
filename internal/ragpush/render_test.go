@@ -20,9 +20,11 @@ func TestRenderFileSet(t *testing.T) {
 	t1 := sdd.Task{ID: 1, Spec: "alpha", Title: "Build it", Body: "Do the thing.", Kind: sdd.KindTask, Status: sdd.TaskInProgress, Assignee: "ann"}
 	t2 := sdd.Task{ID: 2, Spec: "alpha", Title: "Sub step", Kind: sdd.KindTask, Status: sdd.TaskTodo, Blocked: true}
 	t3 := sdd.Task{ID: 3, Spec: "alpha", Title: "Need a decision", Kind: sdd.KindBlocker, Status: sdd.TaskTodo}
+	t4 := sdd.Task{ID: 4, Spec: "alpha", Title: "Done before", Kind: sdd.KindTask, Status: sdd.TaskDone}
 	edges := []sdd.Edge{
 		{From: t2.Ref(), Relation: sdd.RelPartOf, To: t1.Ref()},
 		{From: t2.Ref(), Relation: sdd.RelDependsOn, To: t3.Ref()},
+		{From: t2.Ref(), Relation: sdd.RelDependsOn, To: t4.Ref()},
 		{From: t1.Ref(), Relation: sdd.RelPartOf, To: spec.Ref()},
 	}
 	g := sdd.Graph{Spec: "alpha", Edges: edges, Nodes: []sdd.Node{
@@ -30,6 +32,7 @@ func TestRenderFileSet(t *testing.T) {
 		{Ref: t1.Ref(), Title: t1.Title, Status: "in_progress"},
 		{Ref: t2.Ref(), Title: t2.Title, Status: "todo"},
 		{Ref: t3.Ref(), Title: t3.Title, Status: "todo"},
+		{Ref: t4.Ref(), Title: t4.Title, Status: "done"},
 	}}
 	meta := func(k sdd.DocKind, v int) sdd.DocMeta { return sdd.DocMeta{Spec: "alpha", Kind: k, Version: v} }
 	docs := []sdd.Document{
@@ -46,7 +49,7 @@ func TestRenderFileSet(t *testing.T) {
 	}
 	g.Mermaid = sdd.Mermaid(g)
 
-	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3}, g)
+	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3, t4}, g)
 	var paths []string
 	for _, f := range files {
 		paths = append(paths, f.Path)
