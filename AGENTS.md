@@ -17,7 +17,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
 - `internal/auth`: OIDC bearer verifier and tenants from groups
 - `internal/client`: remote `sdd.Service` over the HTTP API
-- `internal/login` (planned): CLI login
+- `internal/login`: OIDC device-flow login and token store
 - `internal/mcpserver`, `internal/skills`: MCP server and skill installer
 - `internal/web`, `internal/ragpush` (planned)
 - `internal/version`: build info injected via ldflags
