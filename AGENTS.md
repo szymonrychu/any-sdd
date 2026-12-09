@@ -33,6 +33,7 @@ Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus 
     mise run test:race    # concurrency-sensitive packages under -race (cgo on, needs a C compiler)
     mise run lint         # golangci-lint
     mise run fmt
+    mise run docs:quickstart  # runs every `sh ci` block of the docs and checks relative links
 
 Build with `CGO_ENABLED=0`. No Docker daemon is assumed locally: container-backed tests run in CI.
 

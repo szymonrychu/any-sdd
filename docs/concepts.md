@@ -1,0 +1,46 @@
+# Concepts
+
+**Spec.** The unit of work, `S-<n>` with a unique lowercase name (`notes-page`), a title and free labels. Its plan document is the spec itself: what, why, scope and design. A spec has a status, documents, tasks, approvals and a history.
+
+**Documents.** Four kinds per spec, each an append-only series of versions (1, 2, ...; the latest wins, earlier ones stay readable with `doc get --version`):
+
+| Kind | Holds | Extra field |
+|---|---|---|
+| `plan` | the spec itself | none |
+| `research` | findings that back the plan | `topic` |
+| `impl_plan` | the implementation plan | header: goal, architecture, tech_stack, constraints, review_focus |
+| `retro` | what was learned | none |
+
+**Spec statuses.** `draft`, `review`, `approved`, `in_progress`, `done`, `archived`. Changes are guarded: a status moves only from the state it was read in.
+
+| From | To |
+|---|---|
+| draft | review, archived |
+| review | draft (also by a reject), approved (only through `approve`), archived |
+| approved | in_progress (automatic when its first task starts, or manual), archived |
+| in_progress | done, archived |
+| done | in_progress, archived |
+
+**Approvals.** `approve --verdict approve|reject` works on a spec in review and needs the approvers group (the local user has every role). One approval suffices. It records the verdict, note, person and the latest document versions it covered. A reject returns the spec to draft. `approvals` lists them.
+
+**Tasks.** `T-<n>`, belonging to one spec, of kind `task` or `blocker` (something outside the work that must resolve first), with an optional assignee. Statuses:
+
+| From | To |
+|---|---|
+| todo | in_progress, dropped |
+| in_progress | review, todo, dropped |
+| review | done, in_progress |
+| done | todo |
+| dropped | todo |
+
+**Edges.** `part_of` links a task to a parent task of the same spec and forms the deliverable tree. `depends_on` links any spec or task to any other. An edge that would close a cycle is refused.
+
+**Blocked** is derived and never stored: a node is blocked while a `depends_on` target is not satisfied (task done or dropped, spec done or archived). `task list --blocked` lists them and `graph` marks them.
+
+**Progress.** Leaves are tasks without `part_of` children. A spec or a task subtree shows `done leaves / non-dropped leaves`, in `spec get` and `graph`.
+
+**History.** Every write appends an event (`spec_created`, `doc_put`, `spec_status`, `approval`, task and edge changes) with actor and time; `history` pages through them in order.
+
+**Tenants and access.** Every row belongs to a tenant, the isolation boundary. Locally the tenant is `default` (`--tenant` or `ANY_SDD_TENANT` selects another) and the local principal holds every role. Behind OIDC the tenant and roles come from token groups: `tenancy.tenants[]` grants a tenant to groups and its `access` lists the groups that are `readers`, `writers`, `approvers` and `admins` (admins hold every role). Without a `tenants` list the top-level `access` block applies to the default tenant. See the [configuration reference](reference/config.md).
+
+**Layered config.** Defaults, then the user file, every `.any-sdd/config.yaml` from `$HOME` down to the working directory, `$ANY_SDD_DIR`, `--config`, then `ANY_SDD_<KEY>` environment variables (`__` between levels, for example `ANY_SDD_DATABASE__URL`) and flags.
