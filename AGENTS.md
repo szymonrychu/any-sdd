@@ -11,7 +11,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/cli`: cobra commands; data commands call `sdd.Service`
 - `internal/config`: typed config, loaders, validation
 - `internal/sdd`: the `Service` interface (the one seam every frontend uses) and domain types
-- `internal/engine` (planned): local `Service` implementation
+- `internal/engine`: local `Service` implementation
 - `internal/migrations`: goose migrations for SQLite and Postgres
 - `internal/store`: persistence (SQLite and Postgres)
 - `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
