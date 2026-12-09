@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.1.1 - 2026-12-09
+
+Final review fixes: correctness, Windows paths, scale.
+
 ### Fixed
 
 - RAG push no longer skips an event forever: pending events are paged by seq and stop at the first event inside the settle window, instead of filtering by time (a higher seq with an older Postgres transaction time passed a held lower seq).
