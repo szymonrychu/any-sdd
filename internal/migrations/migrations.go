@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net/url"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -78,6 +79,35 @@ func uriPath(slashPath, volume string) string {
 		return "//" + slashPath
 	}
 	return slashPath
+}
+
+// FilePath is the OS path named by the percent-decoded path of a file: URI,
+// the inverse of FileURI: on Windows "/C:/f.db" is "C:\f.db" and
+// "////host/share/f.db" is a UNC path.
+func FilePath(decoded string) string {
+	return filepath.FromSlash(fromURIPath(decoded, runtime.GOOS == "windows"))
+}
+
+// fromURIPath undoes uriPath on a slash path; GOOS-independent so every OS
+// tests the Windows rules.
+func fromURIPath(p string, windows bool) string {
+	if !windows {
+		return p
+	}
+	switch {
+	case strings.HasPrefix(p, "////"):
+		return p[2:]
+	case strings.HasPrefix(p, "///"):
+		p = p[2:]
+	}
+	if len(p) >= 3 && p[0] == '/' && p[2] == ':' && isASCIILetter(p[1]) {
+		return p[1:]
+	}
+	return p
+}
+
+func isASCIILetter(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
 }
 
 // isBusy reports whether err is SQLite's SQLITE_BUSY (any extended code).

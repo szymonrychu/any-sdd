@@ -84,7 +84,7 @@ func Open(ctx context.Context, d config.Database) (*Store, error) {
 }
 
 // sqliteURL splits a SQLite database URL (file:path?params, file: optional)
-// into its path, percent-decoded once, and its query parameters.
+// into its OS path, percent-decoded once, and its query parameters.
 func sqliteURL(raw string) (string, url.Values, error) {
 	escaped, query, _ := strings.Cut(strings.TrimPrefix(raw, "file:"), "?")
 	path, err := url.PathUnescape(escaped)
@@ -92,7 +92,7 @@ func sqliteURL(raw string) (string, url.Values, error) {
 		return "", nil, err
 	}
 	params, err := url.ParseQuery(query)
-	return path, params, err
+	return migrations.FilePath(path), params, err
 }
 
 // withParams is the encoded query of the user's params with the store's
