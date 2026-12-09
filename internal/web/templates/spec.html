@@ -1,6 +1,7 @@
 {{template "head" .}}
 <h1>{{.View.Spec.Name}} <span class="muted">{{.View.Spec.Status}}</span></h1>
 <p>{{.View.Spec.Title}}</p>
+<p><a href="{{specURL .View.Spec.Name}}/edit">Edit</a> <a href="{{specURL .View.Spec.Name}}/approvals">Approvals</a></p>
 <p class="muted">Labels: {{range .View.Spec.Labels}}{{.}} {{else}}none{{end}}</p>
 <h2>Progress</h2>
 <p><progress max="100" value="{{.View.Progress.Percent}}">{{.View.Progress.Percent}}%</progress> {{.View.Progress.Percent}}% ({{.View.Progress.Done}} of {{.View.Progress.Total}})</p>
