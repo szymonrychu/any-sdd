@@ -11,7 +11,8 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"spec_create","arguments":{"name":"from-mcp","title":"Created over MCP"}}}' |
-  any-sdd mcp 2>/dev/null | tee mcp.out | grep -q '"name":"graph"'
+  any-sdd mcp 2>/dev/null >mcp.out
+grep -q '"name":"graph"' mcp.out
 grep -q 'from-mcp' mcp.out
 any-sdd spec list
 ```

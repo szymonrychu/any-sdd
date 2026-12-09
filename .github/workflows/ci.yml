@@ -132,8 +132,6 @@ jobs:
         run: |
           version=$(jq -r .version dist/metadata.json)
           mise run smoke:image "ghcr.io/szymonrychu/any-sdd:${version}-amd64"
-      # The release config relies on goreleaser dropping empty tags entries: no
-      # floating tags must still succeed and must not render them.
       # The plain Docker block of the service quickstart, verbatim, with the
       # snapshot image standing in for the published latest tag.
       - name: Service quickstart with plain Docker
@@ -145,6 +143,8 @@ jobs:
           go build -o "$RUNNER_TEMP/any-sdd" ./cmd/any-sdd
           trap '[ $? = 0 ] || docker logs any-sdd 2>&1 | tail -n 40; docker stop any-sdd >/dev/null 2>&1 || true' EXIT
           scripts/docs-quickstart.sh "$RUNNER_TEMP/any-sdd" docs/quickstart/service.md
+      # The release config relies on goreleaser dropping empty tags entries: no
+      # floating tags must still succeed and must not render them.
       - name: Snapshot without floating tags
         env:
           TAG_LATEST: "false"
