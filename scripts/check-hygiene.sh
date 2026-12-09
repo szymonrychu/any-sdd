@@ -13,7 +13,8 @@ bad() { echo "hygiene: $*" >&2; fail=1; }
 # covered by `go list -m all` below and the licenses job.
 public='www.apache.org|json-schema.org'
 allowed_paths='github\.com/(szymonrychu/any-sdd|gitleaks/gitleaks|google/go-licenses|segmentio/asm)|ghcr\.io/szymonrychu/(any-sdd|charts)|docker\.io/example/|gcr\.io/distroless/'
-scan() { git ls-files -z -- . ':!*_test.go' "$@" | xargs -0 grep -IhoE "$pat" | sort -u; }
+# Vendored minified assets (htmx, cytoscape) embed third-party URLs we do not control.
+scan() { git ls-files -z -- . ':!*_test.go' ':!internal/web/static/*.min.js' "$@" | xargs -0 grep -IhoE "$pat" | sort -u; }
 host_of() { sed -E 's#^https?://##; s#[/?\#].*##; s#.*@##; s#[^A-Za-z0-9.-].*##'; }
 pat='https?://[^][[:space:]"'"'"'<>()`]+'
 for h in $(scan | host_of | sort -u); do
