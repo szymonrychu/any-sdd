@@ -13,3 +13,5 @@ button { padding: 0.35rem 0.8rem; font: inherit; }
 progress { width: 10rem; }
 .muted { color: var(--muted); font-size: 0.9em; }
 .err { color: #cf222e; }
+#graph { height: 24rem; border: 1px solid var(--line); }
+pre { overflow-x: auto; padding: 0.5rem; border: 1px solid var(--line); }
