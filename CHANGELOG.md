@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Fixed
+
+- RAG push no longer skips an event forever: pending events are paged by seq and stop at the first event inside the settle window, instead of filtering by time (a higher seq with an older Postgres transaction time passed a held lower seq).
+- Concurrent edge inserts on Postgres can no longer create a cycle: inserts of one tenant and relation serialise on a transaction advisory lock.
+- History applies its documented limit: 0 means 100 and at most 1000 events are returned (API, MCP and CLI).
+- Task updates and edge add or remove under an archived spec are refused with a conflict, like task creation and document puts.
+
 ## v0.1.0 - 2026-12-09
 
 First release: spec-driven development MCP server, CLI, HTTP API, web UI, any-rag push

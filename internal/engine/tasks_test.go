@@ -1,6 +1,8 @@
 package engine_test
 
 import (
+	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -283,5 +285,60 @@ func TestStaleObservedStatusConflicts(t *testing.T) {
 	wantErr(t, engine.SetStatusFrom(ctx, e, writer, observed, sdd.TaskInProgress), sdd.ErrConflict)
 	if got := must(e.GetTask(ctx, writer, observed.ID)); got.Status != sdd.TaskInProgress {
 		t.Fatalf("status = %s", got.Status)
+	}
+}
+
+// execSQL runs q on the engine's SQLite file outside the engine.
+func execSQL(t *testing.T, path, q string) {
+	t.Helper()
+	db := must(sql.Open("sqlite", "file:"+path))
+	defer func() { _ = db.Close() }()
+	must(db.ExecContext(t.Context(), q))
+}
+
+func TestPendingEventsStopsAtFirstUnsettledEvent(t *testing.T) {
+	e, path := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "a", 0)
+	// the lower seq looks fresh while the higher one is settled (Postgres at is the tx start)
+	execSQL(t, path, `UPDATE events SET at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+1 hour') WHERE seq = (SELECT min(seq) FROM events)`)
+	engine.SetNow(e, func() time.Time { return time.Now().Add(11 * time.Second) })
+	if evs := must(e.PendingEvents(ctx, tenantA, 0, 10)); len(evs) != 0 {
+		t.Fatalf("events past an unsettled lower seq: %+v", evs)
+	}
+}
+
+func TestHistoryLimitDefaultsAndCaps(t *testing.T) {
+	e, path := newEngine(t)
+	newTask(t, e, "s", "a", 0)
+	execSQL(t, path, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1100)
+		INSERT INTO events (tenant_id, spec_id, entity_type, entity_id, kind, actor)
+		SELECT tenant_id, spec_id, entity_type, entity_id, kind, actor FROM n, (SELECT * FROM events LIMIT 1)`)
+	for _, c := range []struct{ limit, want int }{{0, 100}, {5000, 1000}, {7, 7}} {
+		if got := must(e.History(t.Context(), writer, sdd.HistoryFilter{Limit: c.limit})); len(got) != c.want {
+			t.Errorf("limit %d: %d events, want %d", c.limit, len(got), c.want)
+		}
+	}
+}
+
+func TestArchivedSpecRefusesTaskAndEdgeWrites(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a, b := newTask(t, e, "s", "a", 0), newTask(t, e, "s", "b", 0)
+	linked := dependsOn(a.Ref(), b.Ref())
+	must(e.AddEdge(ctx, writer, linked))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecArchived)))
+	title := "renamed"
+	for name, op := range map[string]func() error{
+		"update task": func() error { _, err := e.UpdateTask(ctx, writer, a.ID, sdd.TaskPatch{Title: &title}); return err },
+		"add edge": func() error {
+			_, err := e.AddEdge(ctx, writer, sdd.Edge{From: b.Ref(), Relation: sdd.RelPartOf, To: a.Ref()})
+			return err
+		},
+		"remove edge": func() error { return e.RemoveEdge(ctx, writer, linked) },
+	} {
+		if err := op(); !errors.Is(err, sdd.ErrConflict) {
+			t.Errorf("%s: err = %v, want ErrConflict", name, err)
+		}
 	}
 }

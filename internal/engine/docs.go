@@ -2,7 +2,6 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -22,8 +21,8 @@ func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd
 		if err != nil {
 			return err
 		}
-		if s.Status == sdd.SpecArchived {
-			return fmt.Errorf("%w: spec %s is archived", sdd.ErrConflict, s.Name)
+		if err := writable(s); err != nil {
+			return err
 		}
 		if d, err = tx.InsertDoc(ctx, p.TenantID, s.ID, in, p.Subject); err != nil {
 			return err

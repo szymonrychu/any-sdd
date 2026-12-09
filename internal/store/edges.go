@@ -20,8 +20,15 @@ func scanEdge(r scanner) (sdd.Edge, error) {
 
 // InsertEdge adds e. An edge closing a cycle among the tenant's edges of its
 // relation is sdd.ErrConflict; a duplicate is sdd.ErrExists. Endpoints are the
-// engine's to check.
+// engine's to check. On Postgres, inserts of one tenant and relation take a
+// transaction advisory lock first, so two concurrent inserts cannot each miss
+// the other's half of a cycle under READ COMMITTED; SQLite has one writer.
 func (tx *Tx) InsertEdge(ctx context.Context, t sdd.TenantID, e sdd.Edge, by string) error {
+	if tx.pg {
+		if _, err := tx.exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(?), hashtext(?))`, t, e.Relation); err != nil {
+			return err
+		}
+	}
 	edges, err := tx.EdgesOf(ctx, t, e.Relation)
 	if err != nil {
 		return err
