@@ -25,7 +25,7 @@ Status buttons offer only the allowed transitions, and review to approved only h
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/web-ui.db"
-(exec any-sdd serve --listen 127.0.0.1:7881 2>/dev/null) &
+(exec any-sdd serve --listen 127.0.0.1:7881) &
 server=$!
 curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:7881/readyz
 curl -sf http://127.0.0.1:7881/specs | grep -q 'Specs'

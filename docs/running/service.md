@@ -1,6 +1,6 @@
 # Service
 
-`any-sdd serve` runs the HTTP API and MCP endpoint selected by `server.roles` (`api`, `mcp`, `worker`; the default is `api,mcp`) on `server.listen` (default `127.0.0.1:8080`, override with `--listen`). It migrates the database at start, serves `/healthz` and `/readyz`, and shuts down gracefully on SIGINT or SIGTERM.
+`any-sdd serve` runs the HTTP API and MCP endpoint selected by `server.roles` (`api`, `mcp`, `ui`, `worker`; the default is `api,mcp,ui`) on `server.listen` (default `127.0.0.1:8080`, override with `--listen`). It migrates the database at start, serves `/healthz` and `/readyz`, and shuts down gracefully on SIGINT or SIGTERM.
 
 - Storage: SQLite (`database.driver: sqlite`) fits one replica; for several use Postgres (`database.driver: postgres`, `database.url` from `ANY_SDD_DATABASE__URL`).
 - Auth: set `auth.oidc.issuer` (and `audience`, `client_id`). Without it the server accepts only a loopback listen address unless `--insecure`. Tenants and roles come from token groups, see [concepts](../concepts.md).

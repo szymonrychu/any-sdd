@@ -11,7 +11,7 @@ any-sdd renders specs to Markdown and uploads them to any-rag, so agents can sea
 | `rag.collection` | target collection, default `sdd`; create it in any-rag first |
 | `rag.interval` | pause between worker passes, default `30s`, at least `1s` |
 
-The any-sdd tenant name is sent unchanged as the any-rag tenant, so each tenant here needs an any-rag tenant of the same name that owns the collection.
+The any-sdd tenant name is sent unchanged as the any-rag tenant, so each tenant here needs an any-rag tenant of the same name that owns the collection. The example any-rag has no OIDC, so its one tenant is `default`, matching `tenancy.default_tenant` in the any-sdd example, and the token is not checked; with `auth.oidc` add `tenancy.tenants` on the any-rag side.
 
 ## Files
 

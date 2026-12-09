@@ -1,4 +1,7 @@
 # any-rag side: one collection for the specs pushed by any-sdd.
+# No OIDC here, so every caller is the local principal (tenant "default", the
+# any-sdd tenancy.default_tenant) and the bearer token is not checked. With
+# auth.oidc and tenancy.tenants, name the any-rag tenant like the any-sdd one.
 database:
   driver: sqlite
   url: file:/data/rag.db
@@ -13,8 +16,11 @@ access:
   rules:
     - collection: sdd
       path: "**"
-      read: ["*"]
-      write: ["*"]
+      read: [sdd]
+      write: [sdd]
+local:
+  principal:
+    groups: [sdd]
 server:
   listen: 0.0.0.0:8080
   roles: [api, mcp, worker]

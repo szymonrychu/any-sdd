@@ -1,4 +1,4 @@
-# Both services side by side. Set RAG_TOKEN to a token any-rag accepts.
+# Both services side by side. RAG_TOKEN is only checked once any-rag has OIDC.
 services:
   any-sdd:
     image: ghcr.io/szymonrychu/any-sdd:latest

@@ -1,10 +1,10 @@
 # OIDC and tenants
 
-Set `auth.oidc.issuer` and the server verifies bearer tokens. Without it every caller is the local principal and `serve` binds loopback only. A complete file is [`examples/oidc`](../../examples/oidc/config.yaml); keys are in the [configuration reference](../reference/config.md).
+Set `auth.oidc.issuer` and the server verifies bearer tokens. Without it every caller is the local principal and `serve` binds loopback only unless `--insecure`. A complete file is [`examples/oidc`](../../examples/oidc/config.yaml); keys are in the [configuration reference](../reference/config.md).
 
 ## Token checks
 
-- `auth.oidc.issuer`: https, or http on a loopback host. `audience` is required to serve, and so is `server.public_url`, which names the protected resource (RFC 9728 metadata at `/.well-known/oauth-protected-resource`).
+- `auth.oidc.issuer`: https, or http on a loopback host. `audience` is required to serve, and so is `server.public_url`, which names the protected resource (RFC 9728 metadata at `/.well-known/oauth-protected-resource`). With the `ui` role (a default role) `auth.oidc.client_id` and `ui.session_key` (at least 32 characters) are required too.
 - Groups come from `auth.claims.groups` (a top-level claim, else a dotted path such as `realm_access.roles`). `groups_prefix` is stripped first, then `groups_map` renames (`eng-leads: sdd-approvers`).
 
 ## Tenants

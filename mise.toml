@@ -6,6 +6,7 @@ helm = "3.19.0"
 golangci-lint = "2.15.0"
 gitleaks = "8.30.1"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
+"go:github.com/szymonrychu/any-rag/cmd/any-rag" = "0.6.0"
 
 [env]
 CGO_ENABLED = "0"
@@ -58,7 +59,7 @@ scripts/check-links.sh
 """
 
 [tasks."check:examples"]
-description = "Check that every config under examples/ passes config validate"
+description = "Check that every config under examples/ passes config validate (any-sdd and any-rag)"
 run = """
 bin=$(mktemp -d)/any-sdd
 go build -o "$bin" ./cmd/any-sdd
