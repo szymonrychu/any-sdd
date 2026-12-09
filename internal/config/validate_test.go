@@ -79,8 +79,8 @@ func TestValidateServe(t *testing.T) {
 		{"unknown role", func(c *config.Config) { c.Server.Roles = []string{"web"} }, "server.roles"},
 		{"worker without rag url", func(c *config.Config) { c.RAG.URL = ""; c.Server.Roles = []string{"api", "worker"} }, "rag.url"},
 		{"auth without public url", func(c *config.Config) { c.Server.PublicURL = "" }, "server.public_url"},
-		{"ui without client id", func(c *config.Config) { c.Auth.OIDC.ClientID = "" }, "auth.oidc.client_id"},
-		{"ui with short session key", func(c *config.Config) { c.UI.SessionKey = "short" }, "ui.session_key"},
+		{"ui without client id", func(c *config.Config) { c.Server.Roles = []string{"api", "ui"}; c.Auth.OIDC.ClientID = "" }, "auth.oidc.client_id"},
+		{"ui with short session key", func(c *config.Config) { c.Server.Roles = []string{"api", "ui"}; c.UI.SessionKey = "short" }, "ui.session_key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
