@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- CI: serialise the Postgres test packages (`go test -p 1`) so one package no longer drops the shared schema while the other migrates.
+
 ### Added
 
 - Guides and examples (S-296): agents, OIDC and tenants, web UI, any-rag push and operations guides; `examples/` configs checked by `mise run check:examples` in CI.
