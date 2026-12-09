@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- CI: serialise the Postgres test packages (`go test -p 1`) so one package no longer drops the shared schema while the other migrates.
+
 ### Added
 
 - CLI login (S-296): `any-sdd login` (browser, loopback redirect with PKCE; `--device` for the device grant) and `logout`; the token is cached per remote.url in the user config dir (0600) and refreshed when expired, and `remote.token` still wins over it. Authtest issuer gains authorize, device and token endpoints.
