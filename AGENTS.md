@@ -13,7 +13,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/sdd`: the `Service` interface (the one seam every frontend uses) and domain types
 - `internal/engine` (planned): local `Service` implementation
 - `internal/migrations`: goose migrations for SQLite and Postgres
-- `internal/store` (planned): persistence (SQLite and Postgres)
+- `internal/store`: persistence (SQLite and Postgres)
 - `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
 - `internal/auth`: OIDC bearer verifier and tenants from groups
 - `internal/client`, `internal/login` (planned): remote proxy, CLI login
@@ -21,7 +21,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/web`, `internal/ragpush` (planned)
 - `internal/version`: build info injected via ldflags
 
-Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`.
+Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`, except the `migrate` CLI command, which imports it only to open and migrate.
 
 ## Commands
 

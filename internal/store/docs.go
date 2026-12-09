@@ -1,0 +1,133 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+// docTable maps a document kind to its append-only table and kind-only columns.
+type docTable struct {
+	name  string
+	extra []string
+}
+
+var docTables = map[sdd.DocKind]docTable{
+	sdd.DocPlan:     {name: "plan_docs"},
+	sdd.DocResearch: {name: "research_docs", extra: []string{"topic"}},
+	sdd.DocImplPlan: {name: "impl_plan_docs", extra: []string{"goal", "architecture", "tech_stack", "constraints", "review_focus"}},
+	sdd.DocRetro:    {name: "retro_docs"},
+}
+
+func tableOf(kind sdd.DocKind) (docTable, error) {
+	dt, ok := docTables[kind]
+	if !ok {
+		return docTable{}, fmt.Errorf("%w: unknown document kind %q", sdd.ErrInvalid, kind)
+	}
+	return dt, nil
+}
+
+// extras points at the fields of d stored in the kind-only columns, in the
+// order of docTable.extra; the same values serve insert arguments and scans.
+func extras(d *sdd.Document) []any {
+	switch d.Kind {
+	case sdd.DocResearch:
+		return []any{&d.Topic}
+	case sdd.DocImplPlan:
+		if d.ImplPlan == nil {
+			d.ImplPlan = &sdd.ImplPlan{}
+		}
+		p := d.ImplPlan
+		return []any{&p.Goal, &p.Architecture, &p.TechStack, strList{&p.Constraints}, strList{&p.ReviewFocus}}
+	}
+	return nil
+}
+
+// metaSelect reads DocMeta columns (then cols) of table d joined to its spec.
+func metaSelect(dt docTable, cols string) string {
+	return `SELECT s.name, d.version, d.note, d.created_by, d.created_at` + cols + ` FROM ` + dt.name + ` d
+		JOIN specs s ON s.tenant_id = d.tenant_id AND s.id = d.spec_id
+		WHERE d.tenant_id = ? AND d.spec_id = ?`
+}
+
+func metaDest(m *sdd.DocMeta) []any {
+	return []any{&m.Spec, &m.Version, &m.Note, &m.CreatedBy, ts{&m.CreatedAt}}
+}
+
+// InsertDoc appends the next version (latest plus one) of in.Kind. A missing
+// spec is sdd.ErrNotFound; losing the version to a concurrent insert is
+// sdd.ErrConflict.
+func (tx *Tx) InsertDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, in sdd.DocInput, by string) (sdd.Document, error) {
+	dt, err := tableOf(in.Kind)
+	if err != nil {
+		return sdd.Document{}, err
+	}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Kind: in.Kind}, Topic: in.Topic, ImplPlan: in.ImplPlan, Body: in.Body}
+	cols := strings.Join(append([]string{"body", "note", "created_by"}, dt.extra...), ", ")
+	marks := strings.Repeat(", ?", len(dt.extra))
+	args := append([]any{in.Body, in.Note, by}, extras(&d)...)
+	var version int
+	err = tx.row(ctx, `INSERT INTO `+dt.name+` (tenant_id, spec_id, version, `+cols+`)
+		SELECT s.tenant_id, s.id, (SELECT COALESCE(MAX(version), 0) + 1 FROM `+dt.name+`
+			WHERE tenant_id = s.tenant_id AND spec_id = s.id), ?, ?, ?`+marks+`
+		FROM specs s WHERE s.tenant_id = ? AND s.id = ? RETURNING version`, append(args, t, id)...).Scan(&version)
+	if isUnique(err) {
+		return sdd.Document{}, fmt.Errorf("%w: %s version taken concurrently", sdd.ErrConflict, in.Kind)
+	}
+	if err != nil {
+		return sdd.Document{}, notFound(err, sdd.ErrNotFound)
+	}
+	return tx.GetDoc(ctx, t, id, in.Kind, version)
+}
+
+// GetDoc returns one version of a document, the latest for version 0.
+func (tx *Tx) GetDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sdd.DocKind, version int) (sdd.Document, error) {
+	dt, err := tableOf(kind)
+	if err != nil {
+		return sdd.Document{}, err
+	}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Kind: kind}}
+	cols := ", d.body" + strings.Join(append([]string{""}, dt.extra...), ", d.")
+	dest := append(append(metaDest(&d.DocMeta), &d.Body), extras(&d)...)
+	err = tx.row(ctx, metaSelect(dt, cols)+` AND (? = 0 OR d.version = ?) ORDER BY d.version DESC LIMIT 1`,
+		t, id, version, version).Scan(dest...)
+	return d, notFound(err, sdd.ErrNotFound)
+}
+
+// ListDocs returns every version of a kind, newest first.
+func (tx *Tx) ListDocs(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sdd.DocKind) ([]sdd.DocMeta, error) {
+	return tx.docMetas(ctx, t, id, kind, -1)
+}
+
+// LatestDocs returns the latest version of each kind present, in sdd.DocKinds order.
+func (tx *Tx) LatestDocs(ctx context.Context, t sdd.TenantID, id sdd.SpecID) ([]sdd.DocMeta, error) {
+	var out []sdd.DocMeta
+	for _, k := range sdd.DocKinds {
+		m, err := tx.docMetas(ctx, t, id, k, 1)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m...)
+	}
+	return out, nil
+}
+
+// docMetas lists versions newest first, at most limit (-1 for all).
+func (tx *Tx) docMetas(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sdd.DocKind, limit int) ([]sdd.DocMeta, error) {
+	dt, err := tableOf(kind)
+	if err != nil {
+		return nil, err
+	}
+	q := metaSelect(dt, "") + ` ORDER BY d.version DESC`
+	args := []any{t, id}
+	if limit > 0 {
+		q, args = q+` LIMIT ?`, append(args, limit)
+	}
+	return collect(ctx, tx, func(r scanner) (sdd.DocMeta, error) {
+		m := sdd.DocMeta{Kind: kind}
+		err := r.Scan(metaDest(&m)...)
+		return m, err
+	}, q, args...)
+}
