@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/migrations"
 )
 
 func TestDatabaseForLocalTenantUsesTenantFile(t *testing.T) {
@@ -19,7 +20,7 @@ func TestDatabaseForLocalTenantUsesTenantFile(t *testing.T) {
 		t.Errorf("no tenant keeps the configured database: %+v", got)
 	}
 	got := c.DatabaseFor("acme")
-	if want := "file:" + filepath.Join(dir, "tenants", "acme.db"); got.Driver != "sqlite" || got.URL != want {
+	if want := migrations.FileURI(filepath.Join(dir, "tenants", "acme.db")); got.Driver != "sqlite" || got.URL != want {
 		t.Errorf("database = %+v, want sqlite %s", got, want)
 	}
 

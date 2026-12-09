@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
@@ -76,7 +77,11 @@ func TestOpenSQLiteKeepsURLParams(t *testing.T) {
 
 func TestOpenSQLiteFromDataDirWithURLCharacters(t *testing.T) {
 	cfg := config.Default()
-	cfg.DataDir = filepath.Join(t.TempDir(), "100% sure?#x")
+	name := "100% sure#x"
+	if runtime.GOOS != "windows" {
+		name = "100% sure?#x" // ? is an illegal filename character on Windows
+	}
+	cfg.DataDir = filepath.Join(t.TempDir(), name)
 	open(t, cfg.DatabaseFor("acme"))
 	if _, err := os.Stat(filepath.Join(cfg.DataDir, "tenants", "acme.db")); err != nil {
 		t.Fatal(err)
