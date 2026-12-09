@@ -21,8 +21,10 @@ flowchart TD
   T1["T-1 Build it [in_progress]"]
   T2["T-2 Sub step [todo]"]
   T3["T-3 Need a decision [todo]"]
+  T4["T-4 Done before [done]"]
   T2 -->|part_of| T1
   T2 -->|depends_on| T3
+  T2 -->|depends_on| T4
   T1 -->|part_of| S1
 ```
 

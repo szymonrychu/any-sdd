@@ -37,11 +37,12 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"EdgeDeleteReportsMissing":    edgeDeleteReportsMissing,
 		"EdgesTouchingBothDirections": edgesTouchingBothDirections,
 		"StatusesSkipOtherTenant":     statusesSkipOtherTenant,
-		"EventsAfterAndBefore":        eventsAfterAndBefore,
+		"EventsFilters":               eventsFilters,
 		"RAGCursorUpsert":             ragCursorUpsert,
 	}
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts
+		cases["ConcurrentEdgeInsertsRefuseCycle"] = concurrentEdgeInsertsRefuseCycle
 	}
 	for name, fn := range cases {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })

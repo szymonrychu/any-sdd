@@ -3,6 +3,7 @@ package storetest
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -128,4 +129,30 @@ func statusesSkipOtherTenant(t *testing.T, s *store.Store) {
 		}
 		return nil
 	})
+}
+
+func concurrentEdgeInsertsRefuseCycle(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	inserted, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		var once sync.Once
+		release := func() { once.Do(func() { close(inserted) }) }
+		defer release()
+		done <- s.Tx(ctx, func(tx *store.Tx) error {
+			if err := tx.InsertEdge(ctx, tenantA, dependsOn(task(1), task(2)), "a"); err != nil {
+				return err
+			}
+			release()
+			// commit only once the reverse insert is blocked on this one's lock
+			return waitForLockWaiter(ctx)
+		})
+	}()
+	<-inserted
+	err := s.Tx(ctx, func(tx *store.Tx) error { return tx.InsertEdge(ctx, tenantA, dependsOn(task(2), task(1)), "b") })
+	if first := <-done; first != nil {
+		t.Fatal(first)
+	}
+	if !errors.Is(err, sdd.ErrConflict) {
+		t.Fatalf("concurrent reverse edge: %v, want ErrConflict", err)
+	}
 }

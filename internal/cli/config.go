@@ -22,13 +22,21 @@ func addRootFlags(root *cobra.Command) {
 	f.StringP("output", "o", formatText, "output format: text or json")
 }
 
-// localTenant is the local tenant: ANY_SDD_TENANT over --tenant; "" when neither is set.
-func localTenant(cmd *cobra.Command) string {
-	if env := os.Getenv(config.TenantEnv); env != "" {
-		return env
+// localTenant is the local tenant: ANY_SDD_TENANT over --tenant; "" when
+// neither is set. A name outside the tenant pattern is a UsageError, since it
+// becomes a file name and a tenant_id.
+func localTenant(cmd *cobra.Command) (string, error) {
+	name := os.Getenv(config.TenantEnv)
+	if name == "" {
+		name, _ = cmd.Flags().GetString("tenant")
 	}
-	flag, _ := cmd.Flags().GetString("tenant")
-	return flag
+	if name == "" {
+		return "", nil
+	}
+	if err := config.CheckTenant(name); err != nil {
+		return "", &UsageError{Err: fmt.Errorf("--tenant or %s: %w", config.TenantEnv, err)}
+	}
+	return name, nil
 }
 
 // loadConfig builds the effective config from flags, ENV and files; failures are ConfigErrors.

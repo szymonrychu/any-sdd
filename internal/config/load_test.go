@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/migrations"
 )
 
 func writeYAML(t *testing.T, body string) string {
@@ -125,7 +126,7 @@ func TestDataDirMovesDefaultDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if want := "file:" + filepath.Join(dir, "any-sdd.db"); cfg.Database.URL != want {
+	if want := migrations.FileURI(filepath.Join(dir, "any-sdd.db")); cfg.Database.URL != want {
 		t.Errorf("database.url = %q, want %q", cfg.Database.URL, want)
 	}
 }

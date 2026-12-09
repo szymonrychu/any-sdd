@@ -116,6 +116,14 @@ func spec(ctx context.Context, tx *store.Tx, t sdd.TenantID, ref string) (sdd.Sp
 	return tx.SpecByName(ctx, t, ref)
 }
 
+// writable refuses writes under an archived spec with sdd.ErrConflict.
+func writable(s sdd.Spec) error {
+	if s.Status == sdd.SpecArchived {
+		return fmt.Errorf("%w: spec %s is archived", sdd.ErrConflict, s.Name)
+	}
+	return nil
+}
+
 // event appends an event on spec s with p as the actor.
 func event(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, kind sdd.EventKind, detail map[string]string) error {
 	return record(ctx, tx, p, s.ID, s.Ref(), kind, detail)

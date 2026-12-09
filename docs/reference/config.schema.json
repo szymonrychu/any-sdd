@@ -212,7 +212,7 @@
         },
         "token": {
           "type": "string",
-          "description": "Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN."
+          "description": "Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback."
         },
         "collection": {
           "type": "string",

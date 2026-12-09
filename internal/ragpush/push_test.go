@@ -53,7 +53,7 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 			return
 		}
 		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		u := upload{path: r.URL.Path, auth: r.Header.Get("Authorization"), tenant: r.Header.Get("X-Any-Rag-Tenant"),
+		u := upload{path: r.URL.EscapedPath(), auth: r.Header.Get("Authorization"), tenant: r.Header.Get("X-Any-Rag-Tenant"),
 			files: map[string]string{}, meta: map[string][]string{}}
 		mr := multipart.NewReader(r.Body, params["boundary"])
 		last := ""
@@ -181,6 +181,18 @@ func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
 	want := []string{"meta=sdd_spec=alpha", "meta=sdd_kind=plan", "meta=sdd_status=draft"}
 	if got := u.meta["specs/alpha/plan.md"]; !slices.Equal(got, want) {
 		t.Errorf("plan meta %v, want %v", got, want)
+	}
+}
+
+func TestPushEscapesCollection(t *testing.T) {
+	f := newFixture(t)
+	f.push.Collection = "a/b c"
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if ups := f.rag.uploads(); len(ups) != 1 || ups[0].path != "/api/v1/collections/a%2Fb%20c/documents" {
+		t.Fatalf("uploads %+v", ups)
 	}
 }
 

@@ -19,6 +19,14 @@ const wildcardGroup = "*"
 
 var tenantRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
+// CheckTenant reports whether name is a valid tenant name; it wraps ErrInvalid.
+func CheckTenant(name string) error {
+	if !tenantRe.MatchString(name) {
+		return fmt.Errorf("tenant %q must match %s: %w", name, tenantRe, ErrInvalid)
+	}
+	return nil
+}
+
 // problems collects validation messages.
 type problems []error
 
@@ -56,7 +64,7 @@ func (c Config) Validate() error {
 	p.oneOf("log.level", c.Log.Level, "debug", "info", "warn", "error")
 	p.oneOf("log.format", c.Log.Format, "text", "json")
 	if iss := c.Auth.OIDC.Issuer; iss != "" {
-		if u, err := url.Parse(iss); err != nil || u.Host == "" || u.Scheme != "https" && (u.Scheme != "http" || !loopback(u.Hostname())) {
+		if u, err := url.Parse(iss); err != nil || u.Host == "" || u.Scheme != "https" && (u.Scheme != "http" || !Loopback(u.Hostname())) {
 			p.add("auth.oidc.issuer: %q must be an https URL (http only on a loopback host)", iss)
 		}
 	}
@@ -92,6 +100,8 @@ func (c Config) Validate() error {
 	}
 	if c.RAG.URL != "" && !httpURL(c.RAG.URL) {
 		p.add("rag.url: must be an http or https URL")
+	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
+		p.add("rag.token: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
 	if c.RAG.Collection == "" {
 		p.add("rag.collection: required")
@@ -119,8 +129,8 @@ func (c Config) validateRoles(p *problems) {
 	}
 }
 
-// loopback reports whether host is localhost or a loopback IP.
-func loopback(host string) bool {
+// Loopback reports whether host is localhost or a loopback IP.
+func Loopback(host string) bool {
 	if host == "localhost" {
 		return true
 	}

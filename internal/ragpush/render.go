@@ -93,6 +93,8 @@ func bullets(items []string) string {
 	return strings.Join(lines, "\n")
 }
 
+// renderTasks lists each task with every depends_on target ("Depends on") and
+// the unsatisfied ones ("Blocked by"), as the graph's node statuses decide.
 func renderTasks(title string, tasks []sdd.Task, g sdd.Graph) string {
 	rel := func(t sdd.Task, r sdd.Relation) string {
 		var refs []string
@@ -103,11 +105,21 @@ func renderTasks(title string, tasks []sdd.Task, g sdd.Graph) string {
 		}
 		return strings.Join(refs, ", ")
 	}
+	status := map[sdd.Ref]string{}
+	for _, n := range g.Nodes {
+		status[n.Ref] = n.Status
+	}
+	blocked := sdd.BlockedBy(g.Edges, status)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Tasks: %s\n", title)
 	for _, t := range tasks {
+		var by []string
+		for _, r := range blocked[t.Ref()] {
+			by = append(by, r.String())
+		}
 		fmt.Fprintf(&b, "\n## %s %s\n\n- Status: %s\n- Kind: %s\n", t.Ref(), t.Title, t.Status, t.Kind)
-		for _, f := range [][2]string{{"Assignee", t.Assignee}, {"Blocked by", rel(t, sdd.RelDependsOn)}, {"Part of", rel(t, sdd.RelPartOf)}} {
+		for _, f := range [][2]string{{"Assignee", t.Assignee}, {"Depends on", rel(t, sdd.RelDependsOn)},
+			{"Blocked by", strings.Join(by, ", ")}, {"Part of", rel(t, sdd.RelPartOf)}} {
 			if f[1] != "" {
 				fmt.Fprintf(&b, "- %s: %s\n", f[0], f[1])
 			}

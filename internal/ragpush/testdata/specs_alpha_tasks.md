@@ -13,6 +13,7 @@ Do the thing.
 
 - Status: todo
 - Kind: task
+- Depends on: T-3, T-4
 - Blocked by: T-3
 - Part of: T-1
 
@@ -20,5 +21,10 @@ Do the thing.
 
 - Status: todo
 - Kind: blocker
+
+## T-4 Done before
+
+- Status: done
+- Kind: task
 
 --- meta: alpha tasks in_progress

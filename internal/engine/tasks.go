@@ -23,8 +23,8 @@ func (e *Engine) CreateTask(ctx context.Context, p sdd.Principal, in sdd.TaskInp
 		if err != nil {
 			return err
 		}
-		if s.Status == sdd.SpecArchived {
-			return fmt.Errorf("%w: spec %s is archived", sdd.ErrConflict, s.Name)
+		if err := writable(s); err != nil {
+			return err
 		}
 		parent := sdd.Ref{Type: sdd.NodeTask, ID: int64(in.PartOf)}
 		if in.PartOf != 0 {
@@ -70,7 +70,7 @@ func getTask(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, id sdd.Task
 }
 
 // UpdateTask sets title, body and assignee, then moves the status through a
-// guarded transition. The first task started moves an approved spec to in_progress.
+// guarded transition; an archived spec is sdd.ErrConflict. The first task started moves an approved spec to in_progress.
 func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID, patch sdd.TaskPatch) (t sdd.Task, err error) {
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
 		if t, err = tx.GetTask(ctx, p.TenantID, id); err != nil {
@@ -78,6 +78,9 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 		}
 		s, err := tx.SpecByName(ctx, p.TenantID, t.Spec)
 		if err != nil {
+			return err
+		}
+		if err := writable(s); err != nil {
 			return err
 		}
 		if patch.Title != nil || patch.Body != nil || patch.Assignee != nil {

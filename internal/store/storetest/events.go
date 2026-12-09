@@ -3,13 +3,12 @@ package storetest
 import (
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/store"
 )
 
-func eventsAfterAndBefore(t *testing.T, s *store.Store) {
+func eventsFilters(t *testing.T, s *store.Store) {
 	ctx := t.Context()
 	one, two := mkSpec(t, s, tenantA, "one"), mkSpec(t, s, tenantA, "two")
 	other := mkSpec(t, s, tenantB, "other")
@@ -36,7 +35,6 @@ func eventsAfterAndBefore(t *testing.T, s *store.Store) {
 		all[0].Seq >= all[1].Seq || all[1].Seq >= all[2].Seq {
 		t.Fatalf("all events: %+v", all)
 	}
-	last := all[2]
 	seqs := func(l []sdd.Event) (out []int64) {
 		for _, e := range l {
 			out = append(out, e.Seq)
@@ -48,29 +46,16 @@ func eventsAfterAndBefore(t *testing.T, s *store.Store) {
 			q    store.EventQuery
 			want []int64
 		}{
-			"after":           {store.EventQuery{After: all[0].Seq}, []int64{all[1].Seq, all[2].Seq}},
-			"limit":           {store.EventQuery{Limit: 2}, []int64{all[0].Seq, all[1].Seq}},
-			"spec":            {store.EventQuery{SpecID: one.ID}, []int64{all[0].Seq, all[1].Seq}},
-			"task":            {store.EventQuery{Task: tk.ID}, []int64{all[1].Seq}},
-			"before excludes": {store.EventQuery{Before: last.At}, nil},
-			"before includes": {store.EventQuery{Before: last.At.Add(time.Millisecond)}, seqs(all)},
-			"before past":     {store.EventQuery{Before: time.Now().Add(-time.Hour)}, nil},
+			"after": {store.EventQuery{After: all[0].Seq}, []int64{all[1].Seq, all[2].Seq}},
+			"limit": {store.EventQuery{Limit: 2}, []int64{all[0].Seq, all[1].Seq}},
+			"spec":  {store.EventQuery{SpecID: one.ID}, []int64{all[0].Seq, all[1].Seq}},
+			"task":  {store.EventQuery{Task: tk.ID}, []int64{all[1].Seq}},
 		} {
 			l, err := tx.Events(ctx, tenantA, tc.q)
 			if err != nil {
 				return err
 			}
-			// "before excludes" may still list events committed in an earlier millisecond.
-			got := seqs(l)
-			if name == "before excludes" {
-				for _, seq := range got {
-					if seq == last.Seq {
-						t.Errorf("%s: %v includes the event at the bound", name, got)
-					}
-				}
-				continue
-			}
-			if !slices.Equal(got, tc.want) {
+			if got := seqs(l); !slices.Equal(got, tc.want) {
 				t.Errorf("%s: %v, want %v", name, got, tc.want)
 			}
 		}

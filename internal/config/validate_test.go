@@ -25,6 +25,7 @@ func TestValidateRejects(t *testing.T) {
 		{"http issuer", "auth: {oidc: {issuer: 'http://idp.example.com'}}", "auth.oidc.issuer"},
 		{"bad remote url", "remote: {url: 'ftp://x'}", "remote.url"},
 		{"bad rag url", "rag: {url: 'rag.example.com'}", "rag.url"},
+		{"rag token over cleartext", "rag: {url: 'http://rag.example.com', token: t}", "rag.token"},
 		{"empty collection", "rag: {collection: ''}", "rag.collection"},
 		{"short interval", "rag: {interval: 500ms}", "rag.interval"},
 		{"bad log level", "log: {level: loud}", "log.level"},
@@ -46,6 +47,7 @@ func TestValidateAccepts(t *testing.T) {
 	path := writeYAML(t, `
 auth: {oidc: {issuer: "http://localhost:9000"}}
 local: {principal: {subject: me, groups: ["*"]}}
+rag: {url: "http://127.0.0.1:7878", token: t}
 tenancy:
   tenants:
     - {name: a, groups: [g], access: {approvers: [lead]}}
