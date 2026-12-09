@@ -21,7 +21,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/web`, `internal/ragpush` (planned)
 - `internal/version`: build info injected via ldflags
 
-Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`, except the `migrate` CLI command, which imports it only to open and migrate.
+Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`, except the `migrate` CLI command, which imports it only to open and migrate. The one other exception is `cli`, which imports `engine` only in data.go's `openService` (local mode), like any-rag.
 
 ## Commands
 

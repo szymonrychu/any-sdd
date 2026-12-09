@@ -16,7 +16,12 @@ Spec-driven development service, CLI and MCP server in a single binary
 
 ### SEE ALSO
 
+* [any-sdd approvals](any-sdd_approvals.md)	 - List the approvals of a spec, newest first
+* [any-sdd approve](any-sdd_approve.md)	 - Approve or reject a spec in review
 * [any-sdd config](any-sdd_config.md)	 - Inspect the effective configuration
+* [any-sdd doc](any-sdd_doc.md)	 - Put, read and list the versioned documents of a spec
 * [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
+* [any-sdd spec](any-sdd_spec.md)	 - Create, list, show and update specs
 * [any-sdd version](any-sdd_version.md)	 - Print build information
+* [any-sdd whoami](any-sdd_whoami.md)	 - Print the principal commands run as (subject, tenant, groups, admin)
 
