@@ -4,6 +4,7 @@
 
 ### Added
 
+- Guides and examples (S-296): agents, OIDC and tenants, web UI, any-rag push and operations guides; `examples/` configs checked by `mise run check:examples` in CI.
 - Documentation (S-296): README, concepts, quickstarts (local CLI, MCP stdio, service, remote client), per-mode run pages, API reference, `scripts/docs-quickstart.sh` and `check-links.sh`; CI job `quickstarts` runs every `sh ci` block verbatim and checks links (`mise run docs:quickstart`).
 - CLI login (S-296): `any-sdd login` (browser, loopback redirect with PKCE; `--device` for the device grant) and `logout`; the token is cached per remote.url in the user config dir (0600) and refreshed when expired, and `remote.token` still wins over it. Authtest issuer gains authorize, device and token endpoints.
 - Task and edge pages (`internal/web`, S-296): task list with spec, status, assignee and blocked filters, create (with optional part_of), edit, status buttons limited to allowed transitions, and edge add and remove; every POST passes the CSRF check.

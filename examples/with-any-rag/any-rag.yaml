@@ -1,0 +1,20 @@
+# any-rag side: one collection for the specs pushed by any-sdd.
+database:
+  driver: sqlite
+  url: file:/data/rag.db
+embedders:
+  minilm:
+    kind: local
+    model: sentence-transformers/all-MiniLM-L6-v2
+collections:
+  - name: sdd
+    embedder: minilm
+access:
+  rules:
+    - collection: sdd
+      path: "**"
+      read: ["*"]
+      write: ["*"]
+server:
+  listen: 0.0.0.0:8080
+  roles: [api, mcp, worker]

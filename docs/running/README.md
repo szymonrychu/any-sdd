@@ -12,6 +12,8 @@ One binary, several ways to run it. Pick a mode; each page has the commands.
 | Kubernetes via the chart | [kubernetes.md](kubernetes.md) | |
 | Web UI | [web-ui.md](web-ui.md) | |
 
+Guides: [agents](../guides/agents.md), [OIDC and tenants](../guides/oidc-and-tenants.md), [any-rag push](../guides/rag.md), [operations](../guides/operations.md).
+
 Get the binary first: [install](install.md). The keys are in the [configuration reference](../reference/config.md).
 
 CI runs every `sh ci` block of the quickstarts and these pages (`mise run docs:quickstart`); the chart is linted and rendered by `mise run check:chart`.

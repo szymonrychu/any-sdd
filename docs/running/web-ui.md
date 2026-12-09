@@ -1,3 +1,36 @@
 # Web UI
 
-The `ui` server role serves a browser UI for the same data and signs users in with OIDC sessions (`ui.session_key`, at least 32 characters, from `ANY_SDD_UI_SESSION_KEY`). Its pages are documented here once the UI ships; until then use the [CLI](local-cli.md), [MCP](mcp-http.md) or the [API](../reference/api.md).
+The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-rendered browser UI for the same data as the CLI, on the same listener as the API, at `/`. It needs no JavaScript build; the graph page draws with a vendored cytoscape.
+
+## Sign-in
+
+- Without `auth.oidc.issuer` the UI runs as the local principal and `serve` binds loopback only.
+- With an issuer the UI signs users in with the OIDC code flow. `serve` then requires `auth.oidc.client_id` (a public client whose redirect URI is `<server.public_url>/auth/callback`), `server.public_url` and `ui.session_key` (at least 32 characters, from `ANY_SDD_UI_SESSION_KEY`).
+- The session is an encrypted cookie keyed by `ui.session_key`: no server state, no refresh. It lasts until the ID token expires, then the user is sent to sign in again. Changing the key signs everybody out. Scopes are `openid` and `profile`; groups come from `auth.claims.groups`, so a user with very many groups can overflow the cookie (the login fails with a 413 page).
+- A user in several tenants gets a tenant picker in the header; roles per tenant decide which buttons work, see [OIDC and tenants](../guides/oidc-and-tenants.md). Every POST carries a CSRF token and the UI sends `Referrer-Policy: no-referrer`.
+
+## Pages
+
+| Path | Shows |
+|---|---|
+| `/specs` | spec list with status and progress; `/specs/new` creates one |
+| `/specs/{name}` | one spec: documents and versions, tasks, status; `/edit` edits it and has the status buttons |
+| `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version); bodies show as plain text |
+| `/specs/{name}/approvals` | approvals and the approve or reject form (approvers) |
+| `/specs/{name}/graph` | deliverable graph, blocked nodes marked, with the Mermaid text |
+| `/tasks`, `/tasks/{id}` | tasks filtered by spec, status, assignee, blocked; create, edit, status, edges |
+| `/history` | the event log, filtered by spec or task |
+
+Status buttons offer only the allowed transitions, and review to approved only happens through approvals.
+
+```sh ci
+export ANY_SDD_DATABASE__URL="file:$PWD/web-ui.db"
+(exec any-sdd serve --listen 127.0.0.1:7881 2>/dev/null) &
+server=$!
+curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:7881/readyz
+curl -sf http://127.0.0.1:7881/specs | grep -q 'Specs'
+curl -sf http://127.0.0.1:7881/history >/dev/null
+kill "$server"
+```
+
+For a shared deployment use [`examples/oidc`](../../examples/oidc/config.yaml) and put TLS in front.

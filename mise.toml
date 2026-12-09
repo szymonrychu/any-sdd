@@ -53,8 +53,16 @@ description = "Run the sh ci blocks of the quickstarts and run pages against a f
 run = """
 bin=$(mktemp -d)/any-sdd
 go build -o "$bin" ./cmd/any-sdd
-scripts/docs-quickstart.sh "$bin" docs/quickstart/*.md docs/running/local-cli.md docs/running/mcp-stdio.md docs/running/mcp-http.md docs/running/remote-client.md
+scripts/docs-quickstart.sh "$bin" docs/quickstart/*.md docs/running/local-cli.md docs/running/mcp-stdio.md docs/running/mcp-http.md docs/running/remote-client.md docs/running/web-ui.md docs/guides/*.md
 scripts/check-links.sh
+"""
+
+[tasks."check:examples"]
+description = "Check that every config under examples/ passes config validate"
+run = """
+bin=$(mktemp -d)/any-sdd
+go build -o "$bin" ./cmd/any-sdd
+scripts/check-examples.sh "$bin"
 """
 
 [tasks."release:snapshot"]
