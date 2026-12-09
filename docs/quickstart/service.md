@@ -1,6 +1,6 @@
 # Quickstart: service and container
 
-`any-sdd serve` runs the HTTP API (`/api/v1`) and the MCP endpoint (`/mcp`) on one listener, per `server.roles` (default `api,mcp`). Without `auth.oidc.issuer` every client is the local principal, so the server refuses a listen address that is not loopback unless `--insecure` is given. Start it on loopback and use the API:
+`any-sdd serve` runs the HTTP API (`/api/v1`) and the MCP endpoint (`/mcp`) on one listener, per `server.roles` (default `api,mcp,ui`). Without `auth.oidc.issuer` every client is the local principal, so the server refuses a listen address that is not loopback unless `--insecure` is given. Start it on loopback and use the API:
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/service.db"

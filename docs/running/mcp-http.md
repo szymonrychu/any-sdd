@@ -1,6 +1,6 @@
 # MCP over HTTP
 
-`any-sdd serve` mounts the same 15 tools at `/mcp` (streamable HTTP, stateless) when `server.roles` includes `mcp` (default `api,mcp`). Without `auth.oidc.issuer` every caller is the local principal and the listen address must be loopback; with it send a bearer token, and unauthenticated requests get a 401 that points at the issuer (RFC 9728 metadata at `/.well-known/oauth-protected-resource`, using `server.public_url`).
+`any-sdd serve` mounts the same 15 tools at `/mcp` (streamable HTTP, stateless) when `server.roles` includes `mcp` (default `api,mcp,ui`). Without `auth.oidc.issuer` every caller is the local principal and the listen address must be loopback; with it send a bearer token, and unauthenticated requests get a 401 that points at the issuer (RFC 9728 metadata at `/.well-known/oauth-protected-resource`, using `server.public_url`).
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/running-http.db"

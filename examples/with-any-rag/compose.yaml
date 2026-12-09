@@ -1,0 +1,22 @@
+# Both services side by side. RAG_TOKEN is only checked once any-rag has OIDC.
+services:
+  any-sdd:
+    image: ghcr.io/szymonrychu/any-sdd:latest
+    command: ["serve", "--config", "/etc/any-sdd.yaml", "--insecure"]
+    environment:
+      ANY_SDD_RAG__TOKEN: ${RAG_TOKEN:?set RAG_TOKEN}
+    volumes:
+      - ./any-sdd.yaml:/etc/any-sdd.yaml:ro
+      - sdd-data:/data
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [any-rag]
+  any-rag:
+    image: ghcr.io/szymonrychu/any-rag:latest
+    command: ["serve", "--config", "/etc/any-rag.yaml", "--insecure"]
+    volumes:
+      - ./any-rag.yaml:/etc/any-rag.yaml:ro
+      - rag-data:/data
+    ports: ["127.0.0.1:8081:8080"]
+volumes:
+  sdd-data:
+  rag-data:

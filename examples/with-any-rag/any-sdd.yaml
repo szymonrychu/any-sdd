@@ -1,0 +1,15 @@
+# any-sdd with the worker role pushing rendered specs to any-rag.
+# The token comes from ANY_SDD_RAG__TOKEN. The tenant name must equal the
+# any-rag tenant that owns the collection.
+database:
+  driver: sqlite
+  url: file:/data/sdd.db
+server:
+  listen: 0.0.0.0:8080
+  roles: [api, mcp, worker]
+tenancy:
+  default_tenant: default
+rag:
+  url: http://any-rag:8080
+  collection: sdd
+  interval: 30s
