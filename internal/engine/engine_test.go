@@ -67,6 +67,7 @@ func TestAccessDeniedPerRole(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()
 	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "T"}))
+	ta, tb := newTask(t, e, "s", "a", 0), newTask(t, e, "s", "b", 0)
 	all := sdd.Principal{Subject: "local", TenantID: tenantA, AllGroups: true}
 	cases := []struct {
 		name                  string
@@ -93,6 +94,12 @@ func TestAccessDeniedPerRole(t *testing.T) {
 			check(c.write, err)
 			_, err = e.Approve(ctx, c.p, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove})
 			check(c.approved, err)
+			_, err = e.CreateTask(ctx, c.p, sdd.TaskInput{Spec: "s", Title: "x"})
+			check(c.write, err)
+			_, err = e.AddEdge(ctx, c.p, dependsOn(ta.Ref(), tb.Ref()))
+			check(c.write, err)
+			_, err = e.Graph(ctx, c.p, "s")
+			check(c.read, err)
 		})
 	}
 }
