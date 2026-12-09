@@ -9,11 +9,12 @@ import (
 	"syscall"
 
 	"github.com/szymonrychu/any-sdd/internal/cli"
+	"github.com/szymonrychu/any-sdd/internal/client"
 )
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	err := cli.NewRootCmd().ExecuteContext(ctx)
+	err := cli.NewRootCmd(cli.WithRemote(client.Open)).ExecuteContext(ctx)
 	stop()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "error:", err)
