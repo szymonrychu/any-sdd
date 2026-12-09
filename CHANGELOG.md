@@ -2,9 +2,9 @@
 
 ## Unreleased
 
-### Fixed
+## v0.1.0 - 2026-12-09
 
-- CI: serialise the Postgres test packages (`go test -p 1`) so one package no longer drops the shared schema while the other migrates.
+First release: spec-driven development MCP server, CLI, HTTP API, web UI, any-rag push
 
 ### Added
 
@@ -24,21 +24,20 @@
 - OIDC bearer authentication and tenancy (`internal/auth`, S-296): go-oidc verifier with an asymmetric algorithm allowlist, symmetric clock skew and a JWKS refetch floor, groups claim path, prefix and map, tenants granted by groups and selected with `X-Any-Sdd-Tenant`; in-process test issuer (`internal/auth/authtest`). Copied and trimmed from any-rag.
 - Store and `any-sdd migrate` (S-296): `internal/store` for SQLite and Postgres (one SQL text per statement, tenant-scoped, status-guarded updates) with specs, versioned documents, approvals and event append; `any-sdd migrate` applies migrations to the local database and exits (`-o json` prints driver and version).
 - Store tasks, edges and history (S-296): tasks with guarded status updates and filters, edges (duplicate is ErrExists, a cycle within the relation is ErrConflict), tenant-scoped statuses and titles of graph endpoints, event reads (after seq, spec, task, time bound, limit) and the per-tenant RAG cursor.
-- Local engine (`internal/engine`, S-296): `sdd.Service` over the store with per-tenant role checks (read, write, approve), spec, document and approval methods, guarded status transitions and an event per write; task, edge, graph and history methods return not implemented until the task store lands.
 - Local engine (`internal/engine`, S-296): `sdd.Service` over the store with per-tenant role checks (read, write, approve), spec, document and approval methods, guarded status transitions and an event per write.
-- Store tasks, edges and history (S-296): tasks with guarded status updates and filters, edges (duplicate is ErrExists, a cycle within the relation is ErrConflict), tenant-scoped statuses and titles of graph endpoints, event reads (after seq, spec, task, time bound, limit) and the per-tenant RAG cursor.
 - Engine tasks, edges, graph and history (S-296): task create/get/update/list with guarded transitions, derived `blocked` and the automatic approved to in_progress spec move on the first task start; edges with endpoint, tenancy and part_of checks; the spec graph with external dependencies, leaf progress and Mermaid; `GetSpec` progress and blocked-by; history filters; the RAG event feed (`RAGCursor`, `SetRAGCursor`, `PendingEvents` behind a 10s settle window).
 - Spec commands (S-296): `any-sdd whoami`, `spec create|list|get|update`, `doc put|get|versions` (`--file -` for stdin, `--header` for an impl_plan) and `approve`/`approvals`, running the local engine or, via `cli.WithRemote`, the remote client when `remote.url` is set; `-o json` prints the sdd value.
 - Task commands (S-296): `task create|get|list|update` (`--body-file -` for stdin, `--blocked` filter), `edge add|rm`, `graph <spec> [--mermaid]` and `history` (`--spec`, `--task`, `--after`, `--limit`); refs are `S-n` or `T-n`, a malformed or wrong-type ref is a usage error and a cycle is a runtime error.
 - Remote client (`internal/client`, S-296): `sdd.Service` over the `/api/v1` API, so every CLI command proxies to the remote when `remote.url` is set; HTTP statuses map back to the sdd sentinels, tenant selection via `X-Any-Sdd-Tenant`, https required for tokens off loopback, redirects refused.
-- Serve and MCP commands (S-296): `any-sdd serve` (roles api and mcp; refuses a non-loopback bind without an issuer unless `--insecure`; ui and worker are rejected until they exist), `any-sdd mcp` over stdio (stdout carries only JSON-RPC; proxies to `remote.url` when set) and `any-sdd skills show|install`.
-- Serve and MCP commands (S-296): `any-sdd serve` (roles api, mcp and worker; refuses a non-loopback bind without an issuer unless `--insecure`; ui is rejected until it exists), `any-sdd mcp` over stdio (stdout carries only JSON-RPC; proxies to `remote.url` when set) and `any-sdd skills show|install`.
 - RAG push (`internal/ragpush`, S-296): `any-sdd rag push` (one pass for the local tenant; refused with `remote.url`) and the serve worker role render each touched spec to `specs/<name>/{index,plan,research,impl-plan,retro,tasks}.md` and upload them to any-rag (`POST /api/v1/collections/{collection}/documents`, bearer token, `X-Any-Rag-Tenant`, meta `sdd_spec`, `sdd_kind`, `sdd_status`); the cursor moves only after a successful upload. `serve` now accepts the worker role (set `server.roles` and `rag.url`).
-- Serve and MCP commands (S-296): `any-sdd serve` (roles api, mcp and ui; refuses a non-loopback bind without an issuer unless `--insecure`; worker is rejected until it exists), `any-sdd mcp` over stdio (stdout carries only JSON-RPC; proxies to `remote.url` when set) and `any-sdd skills show|install`.
+- Serve and MCP commands (S-296): `any-sdd serve` (roles api, mcp, ui and worker; refuses a non-loopback bind without an issuer unless `--insecure`), `any-sdd mcp` over stdio (stdout carries only JSON-RPC; proxies to `remote.url` when set) and `any-sdd skills show|install`.
 - Web UI skeleton (`internal/web`, S-296): htmx pages `GET /specs` (status and label filters) and `GET /specs/{spec}` (documents, progress, blockers, approval, task counts), CSP and security headers, CSRF and error mapping, served by the `ui` role; `server.roles` now defaults to api, mcp and ui.
 - Web UI OIDC login (`internal/web/oidc.go`, S-296): `/auth/login`, `/auth/callback` (authorization code with PKCE, public client), `/auth/logout` and `/auth/tenant`; AES-GCM sealed `anysdd_session` cookie (HttpOnly, SameSite Lax, Secure on an https public URL, key from `ui.session_key` via HKDF) holding the mapped principal until the ID token expires; tenant re-selected on every request, with a picker when groups grant several; bearer headers still authenticate UI routes; wired by `serve` with `auth.oidc.issuer` and role ui. The test issuer gains authorization and token endpoints. Copied and trimmed from any-rag.
 - Web document pages (S-296): view the latest or a chosen version of a spec document as escaped text, list versions, and write a new version through per-kind forms (impl_plan fields one per line, research topic), with CSRF on the POST.
-- OIDC bearer authentication and tenancy (`internal/auth`, S-296): go-oidc verifier with an asymmetric algorithm allowlist, symmetric clock skew and a JWKS refetch floor, groups claim path, prefix and map, tenants granted by groups and selected with `X-Any-Sdd-Tenant`; in-process test issuer (`internal/auth/authtest`). Copied and trimmed from any-rag.
 - Release packaging (S-296): goreleaser zips, checksums and SBOMs, a multi-arch distroless image `ghcr.io/szymonrychu/any-sdd`, the `charts/any-sdd` Helm chart (secrets by reference, fails closed, `migrate` initContainer on Postgres), `tag.yml` and `release.yml` workflows, and CI jobs `release-dry-run`, `chart` and `hygiene`; `mise run licenses` ignores the MIT-0 segmentio/asm.
 - Web spec editing (S-296): create and edit a spec, status buttons for the allowed manual targets, and approvals (verdict and note while in review), every POST behind the CSRF check, service errors re-rendered on the form with their status code.
 - Web graph and history pages (S-296): `GET /specs/{spec}/graph` (cytoscape canvas, node table, Mermaid text), its JSON data and `GET /history` with spec, task and after filters; cytoscape 3.35.0 vendored with licence and version.
+
+### Fixed
+
+- CI: serialise the Postgres test packages (`go test -p 1`) so one package no longer drops the shared schema while the other migrates.
