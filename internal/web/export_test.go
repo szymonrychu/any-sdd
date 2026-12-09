@@ -16,3 +16,6 @@ func NewWithPostPage(o Options) http.Handler {
 		})
 	})
 }
+
+// Back exposes back for tests.
+var Back = back
