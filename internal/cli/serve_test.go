@@ -131,6 +131,8 @@ func TestStdioMCPWritesOnlyJSONRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Windows cannot remove an open file, so close it before TempDir cleanup.
+	t.Cleanup(func() { _ = out.Close() })
 	realStdout := os.Stdout
 	os.Stdout = out
 	t.Cleanup(func() { os.Stdout = realStdout })
