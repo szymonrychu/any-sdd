@@ -22,13 +22,23 @@ const (
 // Run runs every case against a fresh store from open.
 func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 	cases := map[string]func(*testing.T, *store.Store){
-		"SpecNameUniquePerTenant":    specNameUniquePerTenant,
-		"TenantScoping":              tenantScoping,
-		"GuardedSpecStatus":          guardedSpecStatus,
-		"SpecFieldsAndFilters":       specFieldsAndFilters,
-		"DocVersionsAppendAndLatest": docVersionsAppendAndLatest,
-		"ApprovalsNewestFirst":       approvalsNewestFirst,
-		"EventSeqIncreases":          eventSeqIncreases,
+		"SpecNameUniquePerTenant":     specNameUniquePerTenant,
+		"TenantScoping":               tenantScoping,
+		"GuardedSpecStatus":           guardedSpecStatus,
+		"SpecFieldsAndFilters":        specFieldsAndFilters,
+		"DocVersionsAppendAndLatest":  docVersionsAppendAndLatest,
+		"ApprovalsNewestFirst":        approvalsNewestFirst,
+		"EventSeqIncreases":           eventSeqIncreases,
+		"TaskTenantScoping":           taskTenantScoping,
+		"GuardedTaskStatus":           guardedTaskStatus,
+		"ListTasksFilters":            listTasksFilters,
+		"EdgeDuplicateExists":         edgeDuplicateExists,
+		"EdgeCycleRefused":            edgeCycleRefused,
+		"EdgeDeleteReportsMissing":    edgeDeleteReportsMissing,
+		"EdgesTouchingBothDirections": edgesTouchingBothDirections,
+		"StatusesSkipOtherTenant":     statusesSkipOtherTenant,
+		"EventsAfterAndBefore":        eventsAfterAndBefore,
+		"RAGCursorUpsert":             ragCursorUpsert,
 	}
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts
