@@ -114,7 +114,7 @@ func Load(opts Options) (*Config, []string, error) {
 		return nil, nil, fmt.Errorf("decode config%s: %w: unknown config key(s): %s", filesNote(files), ErrInvalid, strings.Join(unused, ", "))
 	}
 	if cfg.Database.Driver == "sqlite" && cfg.Database.URL == "" {
-		cfg.Database.URL = "file:" + filepath.Join(cfg.DataDir, "any-sdd.db")
+		cfg.Database.URL = sqliteURL(filepath.Join(cfg.DataDir, "any-sdd.db"))
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, nil, err

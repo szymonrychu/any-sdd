@@ -17,8 +17,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -56,26 +58,57 @@ func Open(ctx context.Context, d config.Database) (*Store, error) {
 		}
 		return migrate(ctx, &Store{rw: db, ro: db, pg: true}, migrations.Postgres)
 	}
-	path, _, _ := strings.Cut(strings.TrimPrefix(d.URL, "file:"), "?")
-	if path == "" || strings.Contains(d.URL, ":memory:") || strings.Contains(d.URL, "mode=memory") {
+	path, params, err := sqliteURL(d.URL)
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite %q: %w", d.URL, err)
+	}
+	if path == "" || strings.Contains(path, ":memory:") || params.Get("mode") == "memory" {
 		return nil, fmt.Errorf("open sqlite %q: in-memory databases are not supported (the read and write pools would differ)", d.URL)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("open sqlite: %w", err)
 	}
-	base := []string{"_pragma=foreign_keys(1)", fmt.Sprintf("_pragma=busy_timeout(%d)", busyTimeout.Milliseconds())}
+	pragmas := []string{"foreign_keys(1)", fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds())}
 	rw, err := sql.Open("sqlite", migrations.SQLiteDSN(path,
-		append(base, "_pragma=journal_mode(WAL)", "_pragma=synchronous(NORMAL)", "_txlock=immediate")...))
+		withParams(params, "immediate", append(pragmas, "journal_mode(WAL)", "synchronous(NORMAL)")...)))
 	if err != nil {
 		return nil, fmt.Errorf("open sqlite %q: %w", path, err)
 	}
 	rw.SetMaxOpenConns(1)
-	ro, err := sql.Open("sqlite", migrations.SQLiteDSN(path, append(base, "_pragma=query_only(1)")...))
+	ro, err := sql.Open("sqlite", migrations.SQLiteDSN(path, withParams(params, "", append(pragmas, "query_only(1)")...)))
 	if err != nil {
 		_ = rw.Close()
 		return nil, fmt.Errorf("open sqlite %q read-only: %w", path, err)
 	}
 	return migrate(ctx, &Store{rw: rw, ro: ro}, migrations.SQLite)
+}
+
+// sqliteURL splits a SQLite database URL (file:path?params, file: optional)
+// into its path, percent-decoded once, and its query parameters.
+func sqliteURL(raw string) (string, url.Values, error) {
+	escaped, query, _ := strings.Cut(strings.TrimPrefix(raw, "file:"), "?")
+	path, err := url.PathUnescape(escaped)
+	if err != nil {
+		return "", nil, err
+	}
+	params, err := url.ParseQuery(query)
+	return path, params, err
+}
+
+// withParams is the encoded query of the user's params with the store's
+// pragmas appended (so they win) and, when txlock is set, the store's _txlock.
+func withParams(user url.Values, txlock string, pragmas ...string) string {
+	q := url.Values{}
+	for k, v := range user {
+		q[k] = slices.Clone(v)
+	}
+	for _, p := range pragmas {
+		q.Add("_pragma", p)
+	}
+	if txlock != "" {
+		q.Set("_txlock", txlock)
+	}
+	return q.Encode()
 }
 
 func migrate(ctx context.Context, s *Store, driver migrations.Driver) (*Store, error) {

@@ -11,6 +11,7 @@
 - A local tenant from `ANY_SDD_TENANT` or `--tenant` outside the tenant pattern is a usage error (exit 2) instead of becoming a database file path or tenant id.
 - `rag.token` with an `http` `rag.url` other than loopback is a config error (exit 78), the rule `remote.token` already follows, and the rag push escapes `rag.collection` in the upload path. The `with-any-rag` example sends no token to its plain-http any-rag.
 - Rendered `tasks.md` lists every dependency under "Depends on" and only unsatisfied ones under "Blocked by"; a done dependency no longer reads as blocking.
+- A sqlite `database.url` keeps its query parameters (merged with the store's pragmas) and its path is percent-decoded once instead of twice escaped; URLs derived from `data_dir` are escaped, so a directory holding `%`, `?` or `#` opens.
 
 ## v0.1.0 - 2026-12-09
 

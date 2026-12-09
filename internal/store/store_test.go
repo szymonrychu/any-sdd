@@ -51,3 +51,34 @@ func TestOpenRefusesInMemory(t *testing.T) {
 		t.Fatal("in-memory sqlite opened")
 	}
 }
+
+func TestOpenSQLiteUnescapesPathOnce(t *testing.T) {
+	dir := t.TempDir()
+	open(t, config.Database{Driver: "sqlite", URL: "file:" + dir + "/a%20b.db"})
+	if _, err := os.Stat(filepath.Join(dir, "a b.db")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpenSQLiteKeepsURLParams(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.db")
+	open(t, config.Database{Driver: "sqlite", URL: "file:" + path + "?_pragma=application_id(4242)"})
+	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var id int
+	if err := db.QueryRowContext(t.Context(), "PRAGMA application_id").Scan(&id); err != nil || id != 4242 {
+		t.Fatalf("application_id = %d (%v), want 4242", id, err)
+	}
+}
+
+func TestOpenSQLiteFromDataDirWithURLCharacters(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = filepath.Join(t.TempDir(), "100% sure?#x")
+	open(t, cfg.DatabaseFor("acme"))
+	if _, err := os.Stat(filepath.Join(cfg.DataDir, "tenants", "acme.db")); err != nil {
+		t.Fatal(err)
+	}
+}
