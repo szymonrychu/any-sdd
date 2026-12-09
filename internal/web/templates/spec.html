@@ -1,0 +1,14 @@
+{{template "head" .}}
+<h1>{{.View.Spec.Name}} <span class="muted">{{.View.Spec.Status}}</span></h1>
+<p>{{.View.Spec.Title}}</p>
+<p class="muted">Labels: {{range .View.Spec.Labels}}{{.}} {{else}}none{{end}}</p>
+<h2>Progress</h2>
+<p><progress max="100" value="{{.View.Progress.Percent}}">{{.View.Progress.Percent}}%</progress> {{.View.Progress.Percent}}% ({{.View.Progress.Done}} of {{.View.Progress.Total}})</p>
+<ul>{{range $s, $n := .View.Progress.ByStatus}}<li>{{$s}}: {{$n}}</li>{{else}}<li class="muted">no tasks</li>{{end}}</ul>
+<h2>Blockers</h2>
+<ul>{{range .View.BlockedBy}}<li>{{.}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+<h2>Approval</h2>
+{{with .View.Approval}}<p>{{.Verdict}} by {{.By}} at {{.At.Format "2006-01-02 15:04"}}{{if .Note}}: {{.Note}}{{end}}</p>{{else}}<p class="muted">none yet</p>{{end}}
+<h2>Documents</h2>
+<ul>{{$name := .View.Spec.Name}}{{range .View.Docs}}<li><a href="{{docURL $name .Kind .Version}}">{{.Kind}} v{{.Version}}</a> <span class="muted">by {{.CreatedBy}}</span></li>{{else}}<li class="muted">none</li>{{end}}</ul>
+{{template "foot" .}}

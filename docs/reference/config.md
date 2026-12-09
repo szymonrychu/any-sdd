@@ -33,7 +33,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `remote.url` | `ANY_SDD_REMOTE__URL` | string |  | Base URL of a remote any-sdd instance; when set, commands run against it. |
 | `remote.token` | `ANY_SDD_REMOTE__TOKEN` | string |  | Bearer token sent to the remote; normally set through ANY_SDD_REMOTE__TOKEN. |
 | `server.listen` | `ANY_SDD_SERVER__LISTEN` | string | `127.0.0.1:8080` | HTTP listen address. |
-| `server.roles` | `ANY_SDD_SERVER__ROLES` | list of string | `api,mcp` | Roles the server runs: api, mcp, ui, worker. |
+| `server.roles` | `ANY_SDD_SERVER__ROLES` | list of string | `api,mcp,ui` | Roles the server runs: api, mcp, ui, worker. |
 | `server.public_url` | `ANY_SDD_SERVER__PUBLIC_URL` | string |  | Externally visible base URL, used in OAuth metadata and links. |
 | `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. |
 | `rag.url` | `ANY_SDD_RAG__URL` | string |  | Base URL of the any-rag instance; required by the worker role and rag push. |

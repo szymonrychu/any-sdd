@@ -20,6 +20,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/ragpush"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/skills"
+	"github.com/szymonrychu/any-sdd/internal/web"
 )
 
 // WithOnListen registers a callback that serve calls with the bound address
@@ -33,8 +34,8 @@ func newServeCmd(deps *rootDeps) *cobra.Command {
 	var insecure bool
 	cmd := &cobra.Command{
 		Use:   "serve",
-		Short: "Run the HTTP service (API and MCP, per server.roles)",
-		Long: "Serve the HTTP API and the MCP endpoint, as selected by server.roles.\n\n" +
+		Short: "Run the HTTP service (API, MCP and web UI, per server.roles)",
+		Long: "Serve the HTTP API, the MCP endpoint and the web UI, as selected by server.roles.\n\n" +
 			"With auth.oidc.issuer set every request needs a bearer token from that issuer. Without it every client acts as the local principal, " +
 			"so a listen address that is not loopback is refused unless --insecure is given.\n\n" +
 			"A local tenant (--tenant or ANY_SDD_TENANT) applies only without an issuer.",
@@ -46,9 +47,6 @@ func newServeCmd(deps *rootDeps) *cobra.Command {
 			}
 			if err := cfg.ValidateServe(); err != nil {
 				return &ConfigError{Err: err}
-			}
-			if cfg.Server.Has(config.RoleUI) {
-				return &ConfigError{Err: errors.New("server.roles: role ui is not available in this build")}
 			}
 			if cmd.Flags().Changed("listen") {
 				cfg.Server.Listen = listen
@@ -111,6 +109,9 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		done := make(chan error, 1)
 		go func() { done <- p.Run(wctx, principals, cfg.RAG.Interval) }()
 		defer func() { stopWorker(); err = errors.Join(err, <-done) }()
+	}
+	if cfg.Server.Has(config.RoleUI) {
+		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, Log: log})
 	}
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {

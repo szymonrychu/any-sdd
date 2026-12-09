@@ -135,7 +135,7 @@ func Default() Config {
 		Auth:     Auth{Claims: Claims{Groups: "groups"}},
 		Tenancy:  Tenancy{DefaultTenant: "default"},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
-		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP)}},
+		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP), string(RoleUI)}},
 		UI:       UI{SessionKey: varOpen + envSessionKey + "}"},
 		RAG:      RAG{Collection: "sdd", Interval: 30 * time.Second},
 	}

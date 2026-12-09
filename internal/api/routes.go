@@ -231,7 +231,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	switch code {
 	case http.StatusUnauthorized:
 		if s.o.Resource != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.metadataURL()+`"`)
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.MetadataURL()+`"`)
 		}
 		// Routine (every expired token) and the error text may carry token
 		// or claim values: Debug, and only the fixed reason category.

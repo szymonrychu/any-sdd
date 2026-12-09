@@ -70,9 +70,9 @@ func NewProtectedResource(publicURL, issuer string) *ProtectedResource {
 		AuthorizationServers: []string{issuer}, BearerMethodsSupported: []string{"header"}}
 }
 
-// metadataURL is the absolute URL of the metadata document, as named in the
+// MetadataURL is the absolute URL of the metadata document, as named in the
 // WWW-Authenticate header of a 401.
-func (p *ProtectedResource) metadataURL() string { return p.Resource + metadataPath }
+func (p *ProtectedResource) MetadataURL() string { return p.Resource + metadataPath }
 
 // Server is the HTTP server of one any-sdd instance.
 type Server struct {

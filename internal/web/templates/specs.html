@@ -1,0 +1,16 @@
+{{template "head" .}}
+<h1>Specs</h1>
+<form method="get" action="/specs" hx-get="/specs" hx-target="#specs" hx-push-url="true">
+<label>Status <select name="status"><option value="">any</option>{{$cur := .Status}}{{range .Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Label <input type="text" name="label" value="{{.Label}}"></label>
+<button type="submit">Filter</button>
+</form>
+{{template "specrows" .}}
+{{template "foot" .}}
+{{define "specrows"}}<div id="specs">
+{{if .Specs}}<table>
+<tr><th>Name</th><th>Title</th><th>Status</th><th>Progress</th></tr>
+{{range .Specs}}<tr><td><a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a></td><td>{{.Spec.Title}}</td><td>{{.Spec.Status}}</td><td>{{.Progress.Percent}}%</td></tr>
+{{end}}</table>
+{{else}}<p class="muted">No specs match.</p>{{end}}
+</div>{{end}}

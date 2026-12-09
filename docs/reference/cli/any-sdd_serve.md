@@ -1,10 +1,10 @@
 ## any-sdd serve
 
-Run the HTTP service (API and MCP, per server.roles)
+Run the HTTP service (API, MCP and web UI, per server.roles)
 
 ### Synopsis
 
-Serve the HTTP API and the MCP endpoint, as selected by server.roles.
+Serve the HTTP API, the MCP endpoint and the web UI, as selected by server.roles.
 
 With auth.oidc.issuer set every request needs a bearer token from that issuer. Without it every client acts as the local principal, so a listen address that is not loopback is refused unless --insecure is given.
 
