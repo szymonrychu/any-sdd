@@ -18,7 +18,7 @@ run = "go test ./..."
 [tasks."test:race"]
 description = "Run the concurrency-sensitive packages under the race detector (needs cgo and a C compiler); add packages as they exist"
 env = { CGO_ENABLED = "1" }
-run = "go test -race -count=1 ./internal/cli/... ./internal/auth/... ./internal/client/..."
+run = "go test -race -count=1 ./internal/cli/... ./internal/auth/... ./internal/client/... ./internal/login/..."
 
 [tasks."test:postgres"]
 description = "Run the Postgres-backed tests (needs ANY_SDD_TEST_POSTGRES_URL); extend as packages gain Postgres tests"

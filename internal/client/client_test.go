@@ -12,6 +12,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/api"
 	"github.com/szymonrychu/any-sdd/internal/client"
 	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/login"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
@@ -313,5 +314,32 @@ func TestRedirectsAreRefused(t *testing.T) {
 	}
 	if _, err := c.Whoami(context.Background(), sdd.Principal{}); err == nil || !strings.Contains(err.Error(), "redirect") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestOpenPrefersEnvTokenOverCache(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	cache, err := login.DefaultCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	ts := httptest.NewServer(api.New(api.Options{Service: &fake{}, Auth: func(r *http.Request) (sdd.Principal, error) {
+		got = r.Header.Get("Authorization")
+		return sdd.Principal{}, nil
+	}}).Handler())
+	defer ts.Close()
+	if err := cache.Save(ts.URL, login.Entry{AccessToken: "cached"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ env, want string }{{"env", "Bearer env"}, {"", "Bearer cached"}} {
+		cfg := &config.Config{Remote: config.Remote{URL: ts.URL, Token: c.env}}
+		svc, _, err := client.Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.Whoami(context.Background(), sdd.Principal{}); err != nil || got != c.want {
+			t.Fatalf("err %v header %q want %q", err, got, c.want)
+		}
 	}
 }
