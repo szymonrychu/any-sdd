@@ -1,5 +1,8 @@
 [tools]
 go = "1.27.4"
+goreleaser = "2.20.4"
+helm = "3.19.0"
+"aqua:anchore/syft" = "1.57.2"
 golangci-lint = "2.15.0"
 gitleaks = "8.30.1"
 "go:github.com/google/go-licenses/v2" = "2.0.1"
@@ -45,3 +48,19 @@ run = "go run ./tools/gendocs"
 description = "Fail when a dependency has a license outside the allowlist"
 # segmentio/asm is MIT-0 (license file not detected by go-licenses).
 run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
+
+[tasks."release:snapshot"]
+description = "Dry-run release: binaries, zips, checksums, SBOMs and images, nothing published (needs Docker for images)"
+run = "goreleaser release --snapshot --clean --skip=publish"
+
+[tasks."check:zips"]
+description = "Check the release zips in dist: contents per platform, checksums, linux amd64 binary smoke run"
+run = "scripts/check-zips.sh dist"
+
+[tasks."smoke:image"]
+description = "Run an image, check /readyz and create and list one spec over the API: mise run smoke:image IMAGE"
+run = "scripts/smoke-image.sh"
+
+[tasks."check:hygiene"]
+description = "Check project hygiene: URL hosts are example domains, loopback or allowed public sites; no sibling modules; project files and mise tasks; actions pinned by SHA"
+run = "scripts/check-hygiene.sh"
