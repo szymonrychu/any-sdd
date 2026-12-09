@@ -13,6 +13,8 @@
 <span class="brand">any-sdd</span>
 <nav><a href="/specs">Specs</a> <a href="/tasks">Tasks</a> <a href="/history">History</a></nav>
 <span class="muted">{{.Subject}}</span>
+{{with .Login}}{{if .Tenants}}<form method="post" action="/auth/tenant"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><label>Tenant <select name="tenant">{{$cur := .Tenant}}{{range .Tenants}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label> <button type="submit">Switch</button></form>{{end}}
+<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">Log out</button></form>{{end}}
 </header>
 <main>
 {{end}}

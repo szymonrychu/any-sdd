@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -79,6 +80,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	}
 	defer func() { err = errors.Join(err, e.Close()) }()
 	o := api.Options{Log: log, Ready: e.Ping, Auth: api.Local(e.LocalPrincipal())}
+	var login *web.OIDC
 	if iss := cfg.Auth.OIDC.Issuer; iss != "" {
 		v, err := auth.New(ctx, cfg.Auth, cfg.Tenancy, e.Resolve)
 		if err != nil {
@@ -86,6 +88,16 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}
 		o.Auth = v.Authenticate
 		o.Resource = api.NewProtectedResource(cfg.Server.PublicURL, iss)
+		if cfg.Server.Has(config.RoleUI) {
+			login, err = web.NewOIDC(ctx, web.OIDCConfig{
+				Issuer: iss, ClientID: cfg.Auth.OIDC.ClientID, RedirectURL: strings.TrimRight(cfg.Server.PublicURL, "/") + "/auth/callback",
+				SessionKey: cfg.UI.SessionKey, SigningAlgs: auth.SigningAlgs,
+				Map: v.MapClaims, Select: v.Select, Tenants: v.Tenants, Resolve: e.Resolve,
+			})
+			if err != nil {
+				return err
+			}
+		}
 	}
 	if cfg.Server.Has(config.RoleAPI) {
 		o.Service = e
@@ -111,7 +123,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		defer func() { stopWorker(); err = errors.Join(err, <-done) }()
 	}
 	if cfg.Server.Has(config.RoleUI) {
-		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, Log: log})
+		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, OIDC: login, Log: log})
 	}
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {
