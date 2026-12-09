@@ -6,7 +6,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 |---|---|---|
 | `GET /healthz`, `GET /readyz` | liveness, store readiness | 200 |
 | `GET /api/v1/whoami` | subject, tenant, groups, admin | 200 |
-| `GET /api/v1/specs?status=&label=` | list specs | 200 |
+| `GET /api/v1/specs?status=&label=` | list specs, each with its leaf `progress` | 200 |
 | `POST /api/v1/specs` | create `{name,title,labels}` | 201 |
 | `GET /api/v1/specs/{spec}` | spec with documents, progress, blockers, approval | 200 |
 | `PATCH /api/v1/specs/{spec}` | change `title`, `labels`, `status` | 200 |

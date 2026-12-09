@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -51,15 +53,38 @@ func (tx *Tx) DeleteEdge(ctx context.Context, t sdd.TenantID, e sdd.Edge) (bool,
 	return n == 1, err
 }
 
-// EdgesTouching returns the edges whose from or to is one of refs.
+// refsPerQuery bounds the refs bound in one statement (two parameters each in
+// EdgesTouching), far below SQLite's 32766 and Postgres' 65535 parameters.
+const refsPerQuery = 1000
+
+// EdgesTouching returns the edges whose from or to is one of refs, each once,
+// in edge order. Refs are queried in chunks of refsPerQuery.
 func (tx *Tx) EdgesTouching(ctx context.Context, t sdd.TenantID, refs []sdd.Ref) ([]sdd.Edge, error) {
-	if len(refs) == 0 {
-		return nil, nil
+	var out []sdd.Edge
+	seen := map[sdd.Edge]bool{}
+	for chunk := range slices.Chunk(refs, refsPerQuery) {
+		from, fromArgs := refsIn("from", chunk)
+		to, toArgs := refsIn("to", chunk)
+		args := append(append([]any{t}, fromArgs...), toArgs...)
+		edges, err := collect(ctx, tx, scanEdge, edgeSelect+` AND (`+from+` OR `+to+`)`+edgeOrder, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range edges {
+			if !seen[e] {
+				seen[e] = true
+				out = append(out, e)
+			}
+		}
 	}
-	from, fromArgs := refsIn("from", refs)
-	to, toArgs := refsIn("to", refs)
-	args := append(append([]any{t}, fromArgs...), toArgs...)
-	return collect(ctx, tx, scanEdge, edgeSelect+` AND (`+from+` OR `+to+`)`+edgeOrder, args...)
+	slices.SortFunc(out, compareEdges)
+	return out, nil
+}
+
+// compareEdges orders edges like edgeOrder.
+func compareEdges(a, b sdd.Edge) int {
+	return cmp.Or(cmp.Compare(a.From.Type, b.From.Type), cmp.Compare(a.From.ID, b.From.ID),
+		cmp.Compare(a.Relation, b.Relation), cmp.Compare(a.To.Type, b.To.Type), cmp.Compare(a.To.ID, b.To.ID))
 }
 
 // EdgesOf returns every edge of rel in the tenant.
@@ -81,22 +106,25 @@ var nodeTables = map[sdd.NodeType]string{sdd.NodeSpec: "specs", sdd.NodeTask: "t
 
 func (tx *Tx) nodeColumn(ctx context.Context, t sdd.TenantID, refs []sdd.Ref, col string) (map[sdd.Ref]string, error) {
 	out := map[sdd.Ref]string{}
-	for typ, ids := range idsByType(refs) {
-		type kv struct {
-			id int64
-			v  string
-		}
-		rows, err := collect(ctx, tx, func(r scanner) (kv, error) {
-			var x kv
-			err := r.Scan(&x.id, &x.v)
-			return x, err
-		}, `SELECT id, `+col+` FROM `+nodeTables[typ]+` WHERE tenant_id = ? AND id IN (`+marks(len(ids))+`)`,
-			append([]any{t}, ids...)...)
-		if err != nil {
-			return nil, err
-		}
-		for _, x := range rows {
-			out[sdd.Ref{Type: typ, ID: x.id}] = x.v
+	type kv struct {
+		id int64
+		v  string
+	}
+	scan := func(r scanner) (kv, error) {
+		var x kv
+		err := r.Scan(&x.id, &x.v)
+		return x, err
+	}
+	for typ, all := range idsByType(refs) {
+		for ids := range slices.Chunk(all, refsPerQuery) {
+			rows, err := collect(ctx, tx, scan, `SELECT id, `+col+` FROM `+nodeTables[typ]+` WHERE tenant_id = ? AND id IN (`+marks(len(ids))+`)`,
+				append([]any{t}, ids...)...)
+			if err != nil {
+				return nil, err
+			}
+			for _, x := range rows {
+				out[sdd.Ref{Type: typ, ID: x.id}] = x.v
+			}
 		}
 	}
 	return out, nil

@@ -12,6 +12,11 @@
 - `rag.token` with an `http` `rag.url` other than loopback is a config error (exit 78), the rule `remote.token` already follows, and the rag push escapes `rag.collection` in the upload path. The `with-any-rag` example sends no token to its plain-http any-rag.
 - Rendered `tasks.md` lists every dependency under "Depends on" and only unsatisfied ones under "Blocked by"; a done dependency no longer reads as blocking.
 - A sqlite `database.url` keeps its query parameters (merged with the store's pragmas) and its path is percent-decoded once instead of twice escaped; URLs derived from `data_dir` are escaped, so a directory holding `%`, `?` or `#` opens.
+- Large tenants: edge and status lookups bind refs in chunks of 1000, so listing tasks or a graph past about 16k tasks (SQLite) or 32k (Postgres) no longer exceeds the bound-parameter limit.
+
+### Changed
+
+- `ListSpecs` (API, MCP, CLI `-o json`) returns each spec with its leaf `progress` (new `Spec.Progress` list field), computed in the same read from the tenant's tasks and edges loaded once, so the web spec list no longer reads every spec on its own.
 
 ## v0.1.0 - 2026-12-09
 

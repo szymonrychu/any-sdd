@@ -1,7 +1,6 @@
 package web
 
 import (
-	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -36,14 +35,11 @@ func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	}
 	rows := make([]row, 0, len(specs))
 	for _, s := range specs {
-		v, err := h.o.Service.GetSpec(r.Context(), p, s.Name)
-		if errors.Is(err, sdd.ErrNotFound) {
-			continue // deleted since the list was read
+		var pr sdd.Progress
+		if s.Progress != nil {
+			pr = *s.Progress
 		}
-		if err != nil {
-			return err
-		}
-		rows = append(rows, row{s, v.Progress})
+		rows = append(rows, row{s, pr})
 	}
 	name := "specs.html"
 	if isHTMX(r) {

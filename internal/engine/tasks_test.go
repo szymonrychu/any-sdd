@@ -3,7 +3,9 @@ package engine_test
 import (
 	"database/sql"
 	"errors"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -339,6 +341,55 @@ func TestArchivedSpecRefusesTaskAndEdgeWrites(t *testing.T) {
 	} {
 		if err := op(); !errors.Is(err, sdd.ErrConflict) {
 			t.Errorf("%s: err = %v, want ErrConflict", name, err)
+		}
+	}
+}
+
+// manyTasks adds n tasks to spec "s" outside the engine, plus a depends_on
+// edge from the first task to the last, and returns those two.
+func manyTasks(t *testing.T, e *engine.Engine, path string, n int) (first, last sdd.Ref) {
+	t.Helper()
+	newTask(t, e, "s", "seed", 0)
+	execSQL(t, path, `WITH RECURSIVE n(i) AS (SELECT 2 UNION ALL SELECT i + 1 FROM n WHERE i < `+strconv.Itoa(n)+`)
+		INSERT INTO tasks (tenant_id, spec_id, title, created_by) SELECT tenant_id, spec_id, 't' || i, 'x' FROM n, (SELECT * FROM tasks LIMIT 1);
+		INSERT INTO edges (tenant_id, from_type, from_id, relation, to_type, to_id, created_by)
+		SELECT tenant_id, 'task', (SELECT min(id) FROM tasks), 'depends_on', 'task', (SELECT max(id) FROM tasks), 'x' FROM tasks LIMIT 1`)
+	return sdd.Ref{Type: sdd.NodeTask, ID: 1}, sdd.Ref{Type: sdd.NodeTask, ID: int64(n)}
+}
+
+const beyondBindLimit = 40000 // tasks, past SQLite's 32766 bound parameters per statement
+
+func TestListTasksBeyondBindLimit(t *testing.T) {
+	e, path := newEngine(t)
+	first, _ := manyTasks(t, e, path, beyondBindLimit)
+	ts := must(e.ListTasks(t.Context(), writer, sdd.TaskFilter{}))
+	if len(ts) != beyondBindLimit || ts[0].Ref() != first || !ts[0].Blocked || ts[1].Blocked {
+		t.Fatalf("%d tasks, first %+v", len(ts), ts[0])
+	}
+}
+
+func TestGraphBeyondBindLimitListsEachEdgeOnce(t *testing.T) {
+	e, path := newEngine(t)
+	first, last := manyTasks(t, e, path, beyondBindLimit)
+	g := must(e.Graph(t.Context(), writer, "s"))
+	if !slices.Equal(g.Edges, []sdd.Edge{dependsOn(first, last)}) {
+		t.Fatalf("edges %+v", g.Edges)
+	}
+}
+
+func TestListSpecsCarriesEachSpecProgress(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	parent := newTask(t, e, "a", "parent", 0)
+	done := newTask(t, e, "a", "done", parent.ID)
+	newTask(t, e, "a", "open", parent.ID)
+	moveTask(t, e, done.ID, sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone)
+	newTask(t, e, "b", "only", 0)
+	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "c", Title: "T"}))
+	for _, s := range must(e.ListSpecs(ctx, writer, sdd.SpecFilter{})) {
+		want := must(e.GetSpec(ctx, writer, s.Name)).Progress
+		if s.Progress == nil || !reflect.DeepEqual(*s.Progress, want) {
+			t.Errorf("spec %s progress %+v, want %+v", s.Name, s.Progress, want)
 		}
 	}
 }

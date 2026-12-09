@@ -22,7 +22,8 @@ type fakeService struct {
 
 func (f *fakeService) ListSpecs(_ context.Context, _ sdd.Principal, flt sdd.SpecFilter) ([]sdd.Spec, error) {
 	f.filter = flt
-	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress}}, nil
+	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress,
+		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}}}, nil
 }
 
 func (f *fakeService) GetSpec(_ context.Context, _ sdd.Principal, name string) (sdd.SpecView, error) {
@@ -141,24 +142,6 @@ func TestUnauthenticated401CarriesWWWAuthenticate(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != want {
 		t.Errorf("%d %q", rec.Code, rec.Header().Get("WWW-Authenticate"))
 	}
-}
-
-func TestSpecListSkipsSpecDeletedMidList(t *testing.T) {
-	f := &listGoneService{}
-	resp, body := get(t, start(t, f, local())+"/specs")
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status %d", resp.StatusCode)
-	}
-	wantAll(t, body, "alpha")
-	if strings.Contains(body, "gone") {
-		t.Errorf("deleted spec listed:\n%s", body)
-	}
-}
-
-type listGoneService struct{ fakeService }
-
-func (*listGoneService) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sdd.Spec, error) {
-	return []sdd.Spec{{ID: 2, Name: "gone"}, {ID: 1, Name: "alpha", Status: sdd.SpecDraft}}, nil
 }
 
 func TestCSRFGuardOnPost(t *testing.T) {
