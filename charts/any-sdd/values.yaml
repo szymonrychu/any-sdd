@@ -8,6 +8,10 @@ image:
   tag: ""
   pullPolicy: IfNotPresent
 
+# Secrets (type kubernetes.io/dockerconfigjson) for pulling the image from a
+# private registry, as a list of {name: secret}.
+imagePullSecrets: []
+
 replicaCount: 1
 
 # The service refuses a non-loopback listen address without OIDC unless it
