@@ -58,7 +58,7 @@ type (
 	}
 	docPutIn struct {
 		specIn
-		Kind     sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
+		Kind     sdd.DocKind `json:"kind" jsonschema:"research, impl_plan or retro; plan is refused"`
 		Body     string      `json:"body"`
 		Note     string      `json:"note,omitempty"`
 		Topic    string      `json:"topic,omitempty" jsonschema:"research only"`
@@ -222,7 +222,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, rw("spec_update", "Change a spec's title, labels or status (guarded transitions)."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
 		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
 	})
-	add(s, t, rw("doc_put", "Store a new version of a spec document: plan, research (topic), impl_plan (impl_plan header required) or retro."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
+	add(s, t, rw("doc_put", "Store a new version of a spec document: research (topic), impl_plan (impl_plan header required) or retro. A plan is refused: author it with the card tools and outline_publish."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
 		di := sdd.DocInput{Kind: in.Kind, Topic: in.Topic, Body: in.Body, Note: in.Note}
 		if ip := in.ImplPlan; ip != nil {
 			di.ImplPlan = &sdd.ImplPlan{Goal: ip.Goal, Architecture: ip.Architecture, TechStack: ip.TechStack, Constraints: ip.Constraints, ReviewFocus: ip.ReviewFocus}

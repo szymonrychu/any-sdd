@@ -2,13 +2,26 @@ Use any-sdd to run spec-driven development: every change starts as a spec, is ap
 
 ## Lifecycle
 
-1. `spec_create` (status draft), then write the spec itself with `doc_put` kind `plan`: what, why, scope, design.
-2. Optional `doc_put` kind `research` (set `topic`) for findings that back the plan.
-3. `spec_update` status `review` when the plan is ready. A human with the approvers group calls `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
-4. `doc_put` kind `impl_plan` with the `impl_plan` header (goal, architecture, tech_stack, constraints, review_focus) and the step-by-step body, then cut it into tasks with `task_create`.
-5. Starting the first task moves the spec to `in_progress`. When every task is done or dropped, set the spec `done` and store a `retro` document. `archived` retires a spec from any state.
+1. `spec_create` (status draft), then author the plan as a card tree (see Authoring below): what, why, scope, design. `doc_put` refuses kind `plan`.
+2. Optional research cards (kind `research`, set `topic`) for findings that back the plan.
+3. `spec_update` status `review` when the plan is ready (it publishes every card tree that changed). A human with the approvers group calls `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
+4. Author the `impl_plan` the same way, give the `impl_plan` header (goal, architecture, tech_stack, constraints, review_focus) on `outline_publish`, then cut it into tasks with `task_create`.
+5. Starting the first task moves the spec to `in_progress`. When every task is done or dropped, set the spec `done` and author a `retro` the same way. `archived` retires a spec from any state.
 
-Documents are append-only versions: `doc_put` never overwrites, `doc_get` without a version returns the latest. Spec arguments take the name or `S-<id>`; tasks are `T-<id>`.
+Documents are append-only versions: publishing never overwrites, `doc_get` without a version returns the latest. Spec arguments take the name or `S-<id>`; tasks are `T-<id>`.
+
+## Authoring with cards
+
+A plan, a research topic, an impl_plan and a retro are each a tree of cards (title and body). Method:
+
+1. One root idea: `card_add` with kind and no parent. A tree has exactly one root.
+2. Break it down: add children under it with `card_add` (parent, position), then break each child down the same way, one level at a time.
+3. Each card holds one thought. If a card holds two, `card_split` it at an offset; if two cards are one thought, `card_join` the later into the previous sibling. `card_move` re-parents a card with its branch, `card_update` edits it, `card_delete` drops a branch.
+4. To draft a whole breakdown at once use `card_tree_add`: a nested list of `{title, body, children}` nodes added in one call, all or nothing.
+5. Read the compiled document with `outline_get` (the tree as nested cards in position order, which is the document that publish will compile) and fix what reads badly.
+6. `outline_publish` writes the compiled markdown as the next document version (an impl_plan takes the header here, or reuses the latest). Then move the spec to `review`.
+
+Research trees are one per `topic`. Other kinds still accept `doc_put` (research, impl_plan, retro) for a one-shot document.
 
 ## Tasks
 

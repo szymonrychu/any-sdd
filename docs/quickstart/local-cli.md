@@ -2,23 +2,25 @@
 
 One binary, one SQLite file, no server. Install `any-sdd` (see the [README](../../README.md)); the database is created on first use at the URL below (default: under `data_dir`).
 
-Create a spec, write its plan, send it to review and approve it. The local user is admin of the default tenant, so it may approve:
+Create a spec, write its plan as a tree of cards, publish it, send the spec to review and approve it. The local user is admin of the default tenant, so it may approve:
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/local-cli.db"
-cat > plan.md <<'EOF'
-# Release notes page
-
-What: a page listing release notes. Why: users ask where changes are announced.
+cat > plan.json <<'EOF'
+[{"title": "Release notes page", "body": "A page listing release notes.", "children": [
+  {"title": "Why", "body": "Users ask where changes are announced."},
+  {"title": "Scope", "body": "One static page, newest release first."}]}]
 EOF
 any-sdd spec create notes-page --title "Release notes page" --label docs
-any-sdd doc put notes-page plan --file plan.md --note "first draft"
+any-sdd card tree notes-page plan --file plan.json
+any-sdd outline get notes-page plan
+any-sdd outline publish notes-page plan --note "first draft"
 any-sdd spec update notes-page --status review
 any-sdd approve notes-page --verdict approve --note "scope is clear"
 any-sdd spec get notes-page
 ```
 
-Cut the approved spec into tasks: `T-1` is the deliverable, `T-2` is part of it, `T-3` is a blocker outside the team that `T-1` depends on:
+Every card is one thought; `card add`, `card split`, `card join` and `card move` refine the tree, and moving the spec to review also publishes any tree whose compiled document changed. Cut the approved spec into tasks: `T-1` is the deliverable, `T-2` is part of it, `T-3` is a blocker outside the team that `T-1` depends on:
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/local-cli.db"

@@ -330,11 +330,11 @@ func TestPublishOutline(t *testing.T) {
 	e, _ := newEngine(t)
 	ids := cardTree(t, e)
 	ctx := t.Context()
-	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "v1"}))
+	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "v1"}))
 	d := must(e.PublishOutline(ctx, writer, "s", planKey, nil, "n"))
 	want := engine.Compile(must(e.Outline(ctx, writer, "s", planKey)))
-	if d.Version != 2 || d.Body != want || d.Note != "n" {
-		t.Fatalf("published = v%d %q %q, want v2 %q", d.Version, d.Body, d.Note, want)
+	if d.Version != 1 || d.Body != want || d.Note != "n" {
+		t.Fatalf("published = v%d %q %q, want v1 %q", d.Version, d.Body, d.Note, want)
 	}
 	_, err := e.PublishOutline(ctx, writer, "s", sdd.CardKey{Kind: sdd.DocRetro}, nil, "")
 	wantErr(t, err, sdd.ErrInvalid)
@@ -360,14 +360,15 @@ func TestPublishImplPlanHeader(t *testing.T) {
 
 func TestReviewAutoPublishesChangedTrees(t *testing.T) {
 	e, _ := newEngine(t)
-	cardTree(t, e)
+	ids := cardTree(t, e)
 	ctx := t.Context()
 	for _, topic := range []string{"x", "y"} {
 		key := sdd.CardKey{Kind: sdd.DocResearch, Topic: topic}
 		must(e.AddCard(ctx, writer, "s", sdd.CardInput{Kind: sdd.DocResearch, Topic: topic, Title: topic}))
 		must(e.PublishOutline(ctx, writer, "s", key, nil, ""))
 	}
-	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "stale"}))
+	must(e.PublishOutline(ctx, writer, "s", planKey, nil, ""))
+	setBody(t, e, ids["a"], "changed")
 	must(e.AddCard(ctx, writer, "s", sdd.CardInput{Kind: sdd.DocRetro, Title: "retro"}))
 	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
 	versions := map[sdd.DocKind]string{}

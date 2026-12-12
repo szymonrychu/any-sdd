@@ -35,7 +35,7 @@ func newDocCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "doc", Short: "Put, read and list the versioned documents of a spec"}
 	put := &cobra.Command{
 		Use:   "put <spec> <kind>",
-		Short: "Store the next version of a document (plan, research, impl_plan, retro)",
+		Short: "Store the next version of a document (research, impl_plan, retro; the plan is authored through cards)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, err := kindArg(args[1])
