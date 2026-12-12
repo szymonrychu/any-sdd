@@ -70,11 +70,20 @@
       did = edit();
     } else if (e.key === "Tab" && !e.ctrlKey) {
       did = submit(e.shiftKey ? "form-outdent" : "form-indent");
-    } else if (e.key in MOVES && e.ctrlKey) {
+    } else if (e.key in MOVES && e.ctrlKey && !e.shiftKey) {
       did = submit(MOVES[e.key]);
     } else if (e.key in MOVES && !e.ctrlKey && !e.shiftKey) {
       did = navigate(card, e.key);
     }
     if (did) { e.preventDefault(); }
   });
+
+  // Focus the active card after load so shortcuts work without a click and
+  // chained presses keep working across page loads.
+  (function focusActive() {
+    var el = document.activeElement;
+    if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { return; }
+    var card = active();
+    if (card) { card.focus({ preventScroll: true }); }
+  })();
 })();
