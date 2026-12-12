@@ -1,6 +1,6 @@
 ## any-sdd card split
 
-Cut a card body at an offset; the tail becomes the next sibling
+Cut a card body at a rune (character) offset; the tail becomes the next sibling
 
 ```
 any-sdd card split <spec> <id> [flags]
@@ -9,7 +9,7 @@ any-sdd card split <spec> <id> [flags]
 ### Options
 
 ```
-      --at int         body offset to cut at
+      --at int         rune (character) offset in the body to cut at
   -h, --help           help for split
       --title string   title of the new card (required)
 ```

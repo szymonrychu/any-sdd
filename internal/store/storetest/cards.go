@@ -3,6 +3,7 @@ package storetest
 import (
 	"errors"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -184,6 +185,56 @@ func cardDeleteMany(t *testing.T, s *store.Store) {
 	read(t, s, func(tx *store.Tx) error {
 		if cs, _ := tx.ListCards(ctx, tenantA, sp.ID, key); len(cs) != 0 {
 			t.Errorf("after delete = %v, want none", titles(cs))
+		}
+		return nil
+	})
+}
+
+// lockSpecSerializesCardWrites: two transactions that each lock the spec, then
+// add a root only when the tree is empty, end with one root.
+func lockSpecSerializesCardWrites(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "lock")
+	key := sdd.CardKey{Kind: sdd.DocPlan}
+	addRoot := func(tx *store.Tx) error {
+		if err := tx.LockSpec(ctx, tenantA, sp.ID); err != nil {
+			return err
+		}
+		cards, err := tx.ListCards(ctx, tenantA, sp.ID, key)
+		if err != nil || len(cards) > 0 {
+			return err
+		}
+		_, err = tx.InsertCard(ctx, tenantA, sp.ID, sdd.CardInput{Kind: sdd.DocPlan, Title: "root"}, "a")
+		return err
+	}
+	locked, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		var once sync.Once
+		release := func() { once.Do(func() { close(locked) }) }
+		defer release()
+		done <- s.Tx(ctx, func(tx *store.Tx) error {
+			if err := tx.LockSpec(ctx, tenantA, sp.ID); err != nil {
+				return err
+			}
+			release()
+			// read the empty tree only once the second writer waits on the lock
+			if err := waitForLockWaiter(ctx); err != nil {
+				return err
+			}
+			return addRoot(tx)
+		})
+	}()
+	<-locked
+	if err := s.Tx(ctx, addRoot); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	read(t, s, func(tx *store.Tx) error {
+		cards, err := tx.ListCards(ctx, tenantA, sp.ID, key)
+		if err != nil || len(cards) != 1 {
+			t.Errorf("cards %v %v, want one root", titles(cards), err)
 		}
 		return nil
 	})

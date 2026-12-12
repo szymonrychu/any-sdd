@@ -142,7 +142,7 @@ type (
 	}
 	cardSplitIn struct {
 		cardIn
-		At    int    `json:"at" jsonschema:"byte offset in the body where the tail starts"`
+		At    int    `json:"at" jsonschema:"rune (character) offset in the body where the tail starts"`
 		Title string `json:"title" jsonschema:"title of the new card holding the tail"`
 	}
 	cardTreeAddIn struct {
@@ -305,7 +305,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, rw("card_delete", "Delete a card and its branch."), func(ctx context.Context, p sdd.Principal, in cardIn) (none, error) {
 		return none{}, svc.DeleteCard(ctx, p, in.Spec, in.Card)
 	})
-	add(s, t, rw("card_split", "Split a card's body at a byte offset; the tail becomes a new card."), func(ctx context.Context, p sdd.Principal, in cardSplitIn) (sdd.Card, error) {
+	add(s, t, rw("card_split", "Split a card's body at a rune (character) offset; the tail becomes a new card."), func(ctx context.Context, p sdd.Principal, in cardSplitIn) (sdd.Card, error) {
 		return svc.SplitCard(ctx, p, in.Spec, in.Card, in.At, in.Title)
 	})
 	add(s, t, rw("card_join", "Join a card into its previous sibling."), func(ctx context.Context, p sdd.Principal, in cardIn) (sdd.Card, error) {

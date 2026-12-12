@@ -180,7 +180,7 @@ func newCardCmd() *cobra.Command {
 
 	split := &cobra.Command{
 		Use:   "split <spec> <id>",
-		Short: "Cut a card body at an offset; the tail becomes the next sibling",
+		Short: "Cut a card body at a rune (character) offset; the tail becomes the next sibling",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := atoi(args[1])
@@ -198,7 +198,7 @@ func newCardCmd() *cobra.Command {
 			})
 		},
 	}
-	split.Flags().Int("at", 0, "body offset to cut at")
+	split.Flags().Int("at", 0, "rune (character) offset in the body to cut at")
 	split.Flags().String("title", "", "title of the new card (required)")
 	_ = split.MarkFlagRequired("title")
 

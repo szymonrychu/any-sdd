@@ -1,11 +1,13 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -93,6 +95,11 @@ func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request
 			parent, pos = prev.ID, len(prev.Children)
 		case "move":
 			parent, pos = intParam(r, "parent"), intParam(r, "position")
+			if parent == at.parent.ID {
+				// A drop as the last child of the current parent sends the
+				// children count; clamp it like the engine does.
+				pos = min(pos, len(at.sibs)-1)
+			}
 		case "outdent":
 			if at.grand == nil {
 				return fmt.Errorf("%w: already at the first level", sdd.ErrInvalid)
@@ -198,6 +205,10 @@ func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.R
 			err = fmt.Errorf("%w: the split offset must be a whole number, 0 or more", sdd.ErrInvalid)
 		} else if r.PostFormValue("split_title") == "" {
 			err = fmt.Errorf("%w: the new card needs a title", sdd.ErrInvalid)
+		} else if n := utf8.RuneCountInString(body); at > n {
+			err = fmt.Errorf("%w: offset %d is outside the body (0..%d)", sdd.ErrInvalid, at, n)
+		} else {
+			err = refuseRootSplit(ctx, svc, p, spec, key, id)
 		}
 		if err != nil {
 			return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
@@ -211,5 +222,18 @@ func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.R
 		return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
 	}
 	http.Redirect(w, r, specURL(spec)+"/outline/"+string(key.Kind)+outlineQuery(key, next.ID, zoom), http.StatusSeeOther)
+	return nil
+}
+
+// refuseRootSplit is sdd.ErrInvalid when id is the root of the tree, which
+// cannot get a sibling, so a split of it is refused before the save.
+func refuseRootSplit(ctx context.Context, svc sdd.Service, p sdd.Principal, spec string, key sdd.CardKey, id int) error {
+	tree, err := svc.Outline(ctx, p, spec, key)
+	if err != nil {
+		return err
+	}
+	if len(tree) > 0 && tree[0].ID == id {
+		return fmt.Errorf("%w: the root cannot get a sibling", sdd.ErrInvalid)
+	}
 	return nil
 }

@@ -26,7 +26,7 @@ Edit the cards of a document tree
 * [any-sdd card delete](any-sdd_card_delete.md)	 - Delete a card and its branch
 * [any-sdd card join](any-sdd_card_join.md)	 - Merge a card into its previous sibling
 * [any-sdd card move](any-sdd_card_move.md)	 - Move a card with its branch under another parent
-* [any-sdd card split](any-sdd_card_split.md)	 - Cut a card body at an offset; the tail becomes the next sibling
+* [any-sdd card split](any-sdd_card_split.md)	 - Cut a card body at a rune (character) offset; the tail becomes the next sibling
 * [any-sdd card tree](any-sdd_card_tree.md)	 - Add a nested subtree from a JSON file of {title, body, children} nodes
 * [any-sdd card update](any-sdd_card_update.md)	 - Change the title or body of a card
 
