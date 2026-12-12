@@ -77,14 +77,24 @@ func (h *handler) docVersions(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	return nil
 }
 
+// redirectPlanOutline sends a plan form request to the plan outline: a plan
+// is authored as cards, never as a whole body.
+func redirectPlanOutline(w http.ResponseWriter, r *http.Request, spec string) {
+	http.Redirect(w, r, specURL(spec)+"/outline/plan", http.StatusSeeOther)
+}
+
 // docForm prefills the form with the latest version; a kind with no version
-// yet gets an empty form.
+// yet gets an empty form. The plan has no form: it redirects to its outline.
 func (h *handler) docForm(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	kind, err := docKind(r)
 	if err != nil {
 		return err
 	}
 	spec := r.PathValue("spec")
+	if kind == sdd.DocPlan {
+		redirectPlanOutline(w, r, spec)
+		return nil
+	}
 	d, err := h.o.Service.GetDoc(r.Context(), p, spec, kind, 0)
 	if err != nil && !errors.Is(err, sdd.ErrNotFound) {
 		return err
@@ -109,6 +119,10 @@ func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	kind, err := docKind(r)
 	if err != nil {
 		return err
+	}
+	if kind == sdd.DocPlan {
+		redirectPlanOutline(w, r, r.PathValue("spec"))
+		return nil
 	}
 	in := sdd.DocInput{Kind: kind, Body: r.PostFormValue("body"), Note: r.PostFormValue("note")}
 	switch kind {
