@@ -119,9 +119,13 @@
     return [card.dataset.parent, pos];
   }
 
+  // Links inside a card would otherwise start a native link drag; with
+  // draggable=false the drag starts from the card around them.
+  Array.prototype.forEach.call(outline.querySelectorAll(".ol-card a"), function (a) { a.draggable = false; });
+
   outline.addEventListener("dragstart", function (e) {
-    var card = e.target;
-    if (!card.classList || !card.classList.contains("ol-card")) { return; }
+    var card = e.target.closest && e.target.closest(".ol-card");
+    if (!card || !card.draggable) { return; }
     dragged = card;
     moving = branch(card);
     card.classList.add("ol-dragging");
@@ -145,6 +149,7 @@
     if (!card || !form) { return; }
     e.preventDefault();
     var to = place(card, zone(card, e));
+    if (to[0] === dragged.dataset.parent && Number(to[1]) === Number(dragged.dataset.position)) { return; }
     form.querySelector("[name=id]").value = dragged.dataset.id;
     form.querySelector("[name=parent]").value = to[0];
     form.querySelector("[name=position]").value = to[1];

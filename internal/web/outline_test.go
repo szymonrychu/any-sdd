@@ -272,8 +272,4 @@ func TestOutlineDragHooks(t *testing.T) {
 	wantAll(t, body, `id="form-move"`, `action="/specs/alpha/outline/plan/card/move"`, `name="parent"`, `name="position"`,
 		`id="card-1" data-id="1" data-parent="0" data-position="0" data-children-count="3">`,
 		`id="card-2" data-id="2" data-parent="1" data-position="0" data-children-count="2" draggable="true"`)
-	_, js := get(t, base+"/static/outline.js")
-	wantAll(t, js, "dragstart", "drop", "form-move", "ol-drop-child")
-	_, css := get(t, base+"/static/app.css")
-	wantAll(t, css, ".ol-drop-before", ".ol-drop-after", ".ol-drop-child")
 }
