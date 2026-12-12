@@ -204,6 +204,56 @@ type DocInput struct {
 	Note     string    `json:"note"`
 }
 
+// CardKey names one card tree of a spec: one tree per kind, and per topic for research.
+type CardKey struct {
+	Kind  DocKind `json:"kind"`
+	Topic string  `json:"topic,omitempty"`
+}
+
+// Card is one node of a card tree; Parent 0 is the root.
+type Card struct {
+	ID        int       `json:"id"`
+	Spec      string    `json:"spec"`
+	Kind      DocKind   `json:"kind"`
+	Topic     string    `json:"topic,omitempty"`
+	Parent    int       `json:"parent"`
+	Position  int       `json:"position"` // 0-based among siblings
+	Title     string    `json:"title"`
+	Body      string    `json:"body"`
+	CreatedBy string    `json:"created_by"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// CardInput adds one card to a tree.
+type CardInput struct {
+	Kind     DocKind `json:"kind"`
+	Topic    string  `json:"topic"`
+	Parent   int     `json:"parent"`
+	Position int     `json:"position"`
+	Title    string  `json:"title"`
+	Body     string  `json:"body"`
+}
+
+// CardPatch changes the non-nil fields of a card.
+type CardPatch struct {
+	Title *string `json:"title"`
+	Body  *string `json:"body"`
+}
+
+// CardNode is one node of a subtree added in a single call.
+type CardNode struct {
+	Title    string     `json:"title"`
+	Body     string     `json:"body"`
+	Children []CardNode `json:"children"`
+}
+
+// OutlineNode is a card with its children in position order.
+type OutlineNode struct {
+	Card
+	Children []OutlineNode `json:"children"`
+}
+
 // Approval is one approval decision on a spec.
 type Approval struct {
 	ID       int64           `json:"id"`
@@ -309,6 +359,7 @@ const (
 	EvSpecUpdated EventKind = "spec_updated"
 	EvSpecStatus  EventKind = "spec_status"
 	EvDocPut      EventKind = "doc_put"
+	EvCardChanged EventKind = "card_changed"
 	EvApproval    EventKind = "approval"
 	EvTaskCreated EventKind = "task_created"
 	EvTaskUpdated EventKind = "task_updated"
