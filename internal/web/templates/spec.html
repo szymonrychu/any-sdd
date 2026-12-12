@@ -3,6 +3,7 @@
 <p>{{.View.Spec.Title}}</p>
 <p><a href="{{specURL .View.Spec.Name}}/edit">Edit</a> <a href="{{specURL .View.Spec.Name}}/approvals">Approvals</a></p>
 <p>Outlines:{{$o := specURL .View.Spec.Name}} {{range .OutlineKinds}}<a href="{{$o}}/outline/{{.}}">{{.}}</a> {{end}}</p>
+<form method="get" action="{{$o}}/outline/research"><label>Research topic <input name="topic" required></label> <button>Open outline</button></form>
 <p class="muted">Labels: {{range .View.Spec.Labels}}{{.}} {{else}}none{{end}}</p>
 <h2>Progress</h2>
 <p><progress max="100" value="{{.View.Progress.Percent}}">{{.View.Progress.Percent}}%</progress> {{.View.Progress.Percent}}% ({{.View.Progress.Done}} of {{.View.Progress.Total}})</p>
