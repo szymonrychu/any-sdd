@@ -26,6 +26,8 @@ out=$(helm template rel $chart -f $pg)
 grep -q '^kind: Ingress$' <<<"$out" || { echo "ingress values rendered no Ingress" >&2; exit 1; }
 grep -q 'secretKeyRef' <<<"$out" || { echo "postgres values reference no Secret" >&2; exit 1; }
 grep -q 'path: /readyz' <<<"$out" || { echo "readiness probe missing" >&2; exit 1; }
+grep -q 'imagePullSecrets:' <<<"$out" || { echo "imagePullSecrets values rendered no imagePullSecrets" >&2; exit 1; }
+grep -q 'enableServiceLinks: false' <<<"$out" || { echo "pod spec must set enableServiceLinks: false" >&2; exit 1; }
 grep -q 'name: migrate' <<<"$out" || { echo "postgres values rendered no migrate initContainer" >&2; exit 1; }
 out=$(helm template rel $chart)
 ! grep -q 'name: migrate' <<<"$out" || { echo "sqlite values rendered a migrate initContainer" >&2; exit 1; }

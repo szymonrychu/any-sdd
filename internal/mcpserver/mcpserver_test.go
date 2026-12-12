@@ -39,6 +39,49 @@ func (f fakeSvc) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sd
 	return f.listSpecs()
 }
 
+// cardSvc keeps the cards of one tree and records the publish call.
+type cardSvc struct {
+	sdd.Service
+	cards     []sdd.Card
+	pubKey    sdd.CardKey
+	pubHeader *sdd.ImplPlan
+	pubNote   string
+}
+
+func (c *cardSvc) AddCardTree(_ context.Context, _ sdd.Principal, _ string, key sdd.CardKey, parent, _ int, nodes []sdd.CardNode) ([]sdd.Card, error) {
+	var added []sdd.Card
+	var walk func(parent int, ns []sdd.CardNode)
+	walk = func(parent int, ns []sdd.CardNode) {
+		for i, n := range ns {
+			card := sdd.Card{ID: len(c.cards) + 1, Kind: key.Kind, Parent: parent, Position: i, Title: n.Title, Body: n.Body}
+			c.cards = append(c.cards, card)
+			added = append(added, card)
+			walk(card.ID, n.Children)
+		}
+	}
+	walk(parent, nodes)
+	return added, nil
+}
+
+func (c *cardSvc) Outline(context.Context, sdd.Principal, string, sdd.CardKey) ([]sdd.OutlineNode, error) {
+	var build func(parent int) []sdd.OutlineNode
+	build = func(parent int) []sdd.OutlineNode {
+		var out []sdd.OutlineNode
+		for _, card := range c.cards {
+			if card.Parent == parent {
+				out = append(out, sdd.OutlineNode{Card: card, Children: build(card.ID)})
+			}
+		}
+		return out
+	}
+	return build(0), nil
+}
+
+func (c *cardSvc) PublishOutline(_ context.Context, _ sdd.Principal, _ string, key sdd.CardKey, header *sdd.ImplPlan, note string) (sdd.Document, error) {
+	c.pubKey, c.pubHeader, c.pubNote = key, header, note
+	return sdd.Document{Kind: key.Kind, Version: 1}, nil
+}
+
 func connect(t *testing.T, svc sdd.Service) *mcp.ClientSession {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -73,8 +116,9 @@ func TestToolsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history"}
-	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove"}
+	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get"}
+	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
+		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
@@ -176,5 +220,121 @@ func TestNilListsAreEmptyArrays(t *testing.T) {
 	}
 	if b, _ := json.Marshal(res.StructuredContent); !slices.Equal(b, []byte(`{"items":[]}`)) {
 		t.Fatalf("structured = %s, want {\"items\":[]}", b)
+	}
+}
+
+func TestCardTreeAddOutlinePublishRoundTrip(t *testing.T) {
+	svc := &cardSvc{}
+	cs := connect(t, svc)
+	key := map[string]any{"spec": "S-1", "kind": "impl_plan"}
+	with := func(extra map[string]any) map[string]any {
+		m := map[string]any{}
+		for k, v := range key {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	res := call(t, cs, "card_tree_add", with(map[string]any{"nodes": []any{
+		map[string]any{"title": "root", "children": []any{
+			map[string]any{"title": "a", "body": "text"},
+			map[string]any{"title": "b"},
+		}},
+	}}))
+	if res.IsError {
+		t.Fatalf("card_tree_add: %v", res.Content[0].(*mcp.TextContent).Text)
+	}
+	if b, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(b), `"title":"b"`) || len(svc.cards) != 3 {
+		t.Fatalf("card_tree_add stored %d cards, result %s, want 3 cards listed", len(svc.cards), b)
+	}
+	res = call(t, cs, "outline_get", key)
+	if res.IsError {
+		t.Fatalf("outline_get: %v", res.Content[0].(*mcp.TextContent).Text)
+	}
+	b, _ := json.Marshal(res.StructuredContent)
+	var out struct {
+		Items []struct {
+			Title    string `json:"title"`
+			Children []struct {
+				Title string `json:"title"`
+			} `json:"children"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Items) != 1 || out.Items[0].Title != "root" || len(out.Items[0].Children) != 2 || out.Items[0].Children[1].Title != "b" {
+		t.Fatalf("outline = %s (%v), want root with children a, b", b, err)
+	}
+	res = call(t, cs, "outline_publish", with(map[string]any{"note": "v1", "impl_plan": map[string]any{"goal": "g", "architecture": "a", "tech_stack": "go"}}))
+	if res.IsError {
+		t.Fatalf("outline_publish: %v", res.Content[0].(*mcp.TextContent).Text)
+	}
+	if svc.pubKey.Kind != sdd.DocImplPlan || svc.pubNote != "v1" || svc.pubHeader == nil || svc.pubHeader.Goal != "g" {
+		t.Fatalf("publish got key %+v header %+v note %q", svc.pubKey, svc.pubHeader, svc.pubNote)
+	}
+}
+
+// recSvc records the arguments each card service call receives.
+type recSvc struct {
+	sdd.Service
+	got string
+}
+
+func (r *recSvc) rec(format string, a ...any) { r.got = fmt.Sprintf(format, a...) }
+
+func (r *recSvc) AddCard(_ context.Context, _ sdd.Principal, spec string, in sdd.CardInput) (sdd.Card, error) {
+	r.rec("%s %s %d %d %q %q", spec, in.Kind, in.Parent, in.Position, in.Title, in.Body)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) UpdateCard(_ context.Context, _ sdd.Principal, spec string, id int, p sdd.CardPatch) (sdd.Card, error) {
+	r.rec("%s %d title=%q body=%v", spec, id, *p.Title, p.Body)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) MoveCard(_ context.Context, _ sdd.Principal, spec string, id, parent, pos int) (sdd.Card, error) {
+	r.rec("%s %d %d %d", spec, id, parent, pos)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) DeleteCard(_ context.Context, _ sdd.Principal, spec string, id int) error {
+	r.rec("%s %d", spec, id)
+	return nil
+}
+
+func (r *recSvc) SplitCard(_ context.Context, _ sdd.Principal, spec string, id, at int, title string) (sdd.Card, error) {
+	r.rec("%s %d %d %q", spec, id, at, title)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) JoinCard(_ context.Context, _ sdd.Principal, spec string, id int) (sdd.Card, error) {
+	r.rec("%s %d", spec, id)
+	return sdd.Card{}, nil
+}
+
+func TestCardToolsBindArguments(t *testing.T) {
+	tests := []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"card_add", map[string]any{"spec": "S-1", "kind": "plan", "parent": 2, "position": 1, "title": "t", "body": "b"}, `S-1 plan 2 1 "t" "b"`},
+		{"card_update", map[string]any{"spec": "S-1", "card": 4, "title": "new"}, `S-1 4 title="new" body=<nil>`},
+		{"card_move", map[string]any{"spec": "S-1", "card": 4, "parent": 2, "position": 3}, "S-1 4 2 3"},
+		{"card_delete", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+		{"card_split", map[string]any{"spec": "S-1", "card": 4, "at": 7, "title": "tail"}, `S-1 4 7 "tail"`},
+		{"card_join", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.tool, func(t *testing.T) {
+			svc := &recSvc{}
+			res := call(t, connect(t, svc), tc.tool, tc.args)
+			if res.IsError {
+				t.Fatalf("%s: %v", tc.tool, res.Content[0].(*mcp.TextContent).Text)
+			}
+			if svc.got != tc.want {
+				t.Fatalf("%s bound %q, want %q", tc.tool, svc.got, tc.want)
+			}
+		})
 	}
 }

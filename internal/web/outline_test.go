@@ -195,7 +195,6 @@ func TestCardOpsCallServiceAndRedirect(t *testing.T) {
 		{"join selects the previous sibling", "join", url.Values{"id": {"3"}}, "join 3", "?card=7"},
 		{"delete selects the parent and keeps zoom", "delete", url.Values{"id": {"5"}, "zoom": {"2"}}, "delete 5", "?card=2&zoom=2"},
 		{"drop moves to parent and position", "move", url.Values{"id": {"6"}, "parent": {"3"}, "position": {"0"}, "zoom": {"2"}}, "move 6 to 3@0", "?card=6&zoom=2"},
-		{"edit", "edit", url.Values{"id": {"3"}, "title": {"a"}, "body": {"b"}}, "update 3 a/b", "?card=3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -247,7 +246,7 @@ func TestCardOpNeedsCSRF(t *testing.T) {
 func TestOutlineKeyboardHooks(t *testing.T) {
 	base := start(t, &outlineService{tree: opTree()}, local())
 	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
-	wantAll(t, body, `<script src="/static/outline.js"`, `id="outline"`, `aria-current="true" tabindex="0"`, `id="form-edit"`,
+	wantAll(t, body, `<script src="/static/outline.js"`, `id="outline"`, `aria-current="true" tabindex="0"`, `id="link-edit"`,
 		`id="form-up"`, `id="form-down"`, `id="form-indent"`, `id="form-outdent"`, `id="ol-keys"`)
 	resp, js := get(t, base+"/static/outline.js")
 	if resp.StatusCode != 200 {

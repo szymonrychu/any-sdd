@@ -83,16 +83,25 @@ func TestDocPutFromStdinAndGetLatest(t *testing.T) {
 	s.mustRun("spec", "create", "alpha", "--title", "A")
 	for _, body := range []string{"first\n", "second\n"} {
 		s.stdin = body
-		s.mustRun("doc", "put", "alpha", "plan", "--file", "-")
+		s.mustRun("doc", "put", "alpha", "retro", "--file", "-")
 	}
-	if out := s.mustRun("doc", "get", "alpha", "plan"); out != "second\n" {
+	if out := s.mustRun("doc", "get", "alpha", "retro"); out != "second\n" {
 		t.Fatalf("latest %q", out)
 	}
-	if out := s.mustRun("doc", "get", "alpha", "plan", "--version", "1"); out != "first\n" {
+	if out := s.mustRun("doc", "get", "alpha", "retro", "--version", "1"); out != "first\n" {
 		t.Fatalf("v1 %q", out)
 	}
-	if out := s.mustRun("doc", "versions", "alpha", "plan"); !strings.HasPrefix(out, "v2") || !strings.Contains(out, "v1") {
+	if out := s.mustRun("doc", "versions", "alpha", "retro"); !strings.HasPrefix(out, "v2") || !strings.Contains(out, "v1") {
 		t.Fatalf("versions %q", out)
+	}
+}
+
+func TestDocPutPlanIsRefused(t *testing.T) {
+	s := newSession(t, "")
+	s.mustRun("spec", "create", "alpha", "--title", "A")
+	s.stdin = "plan"
+	if _, err := s.run("doc", "put", "alpha", "plan", "--file", "-"); err == nil || !strings.Contains(err.Error(), "outline_publish") {
+		t.Fatalf("err %v", err)
 	}
 }
 
@@ -118,8 +127,8 @@ func TestDocPutImplPlanNeedsHeader(t *testing.T) {
 func TestApproveMovesReviewToApproved(t *testing.T) {
 	s := newSession(t, "")
 	s.mustRun("spec", "create", "alpha", "--title", "A")
-	s.stdin = "plan"
-	s.mustRun("doc", "put", "alpha", "plan", "--file", "-")
+	s.mustRun("card", "add", "alpha", "plan", "--title", "Plan")
+	s.mustRun("outline", "publish", "alpha", "plan")
 	s.mustRun("spec", "update", "alpha", "--status", "review")
 	s.mustRun("approve", "alpha", "--verdict", "approve", "--note", "ok")
 	var v sdd.SpecView

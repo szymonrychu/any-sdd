@@ -3,6 +3,9 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -38,7 +41,7 @@ func (h *handler) cardOpPage(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	return err
 }
 
-// cardOp runs one button of the outline page (add-child, add-sibling, edit,
+// cardOp runs one button of the outline page (add-child, add-sibling,
 // up, down, indent, outdent, split, join, delete, add-root) or a drag and drop
 // move (parent and position fields) and redirects back to the page with the
 // resulting card active.
@@ -72,9 +75,6 @@ func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request
 			return fmt.Errorf("%w: the root has no sibling", sdd.ErrInvalid)
 		}
 		c, err = add(at.parent.ID, at.idx+1)
-	case "edit":
-		body := r.PostFormValue("body")
-		c, err = svc.UpdateCard(ctx, p, spec, id, sdd.CardPatch{Title: &title, Body: &body})
 	case "up", "down", "indent", "outdent", "move":
 		if at.parent == nil {
 			return fmt.Errorf("%w: the root cannot move", sdd.ErrInvalid)
@@ -137,4 +137,79 @@ func indexOf(ns []sdd.OutlineNode, id int) int {
 		}
 	}
 	return -1
+}
+
+// cardEditData is what the full-screen editor renders with: the values in the
+// form (the stored card, or what the user typed when a save failed).
+func cardEditData(p sdd.Principal, spec string, key sdd.CardKey, id, zoom int, title, body string) map[string]any {
+	base := specURL(spec) + "/outline/" + string(key.Kind)
+	q := url.Values{}
+	if key.Topic != "" {
+		q.Set("topic", key.Topic)
+	}
+	action := base + "/cards/" + fmt.Sprint(id) + "/edit"
+	if len(q) > 0 {
+		action += "?" + q.Encode()
+	}
+	return map[string]any{
+		"Title": "Edit card " + title, "Subject": p.Subject, "ID": id, "Zoom": zoom, "CardTitle": title, "Body": body,
+		"Action": action, "Back": base + outlineQuery(key, id, zoom),
+	}
+}
+
+func (h *handler) cardEditForm(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	key, err := treeKey(r)
+	if err != nil {
+		return err
+	}
+	spec := r.PathValue("spec")
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
+	if err != nil {
+		return err
+	}
+	n := findCard(tree, id)
+	if n == nil {
+		return fmt.Errorf("%w: card %d is not in this tree", sdd.ErrNotFound, id)
+	}
+	h.render(w, r, http.StatusOK, "cardedit.html", cardEditData(p, spec, key, id, intParam(r, "zoom"), n.Title, n.Body))
+	return nil
+}
+
+// cardEditPost saves the card; with op=split it then cuts the saved body at the
+// rune offset "at" into a new card titled "split_title". A refusal re-renders
+// the form with what was typed.
+func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	key, err := treeKey(r)
+	if err != nil {
+		return err
+	}
+	ctx, svc, spec := r.Context(), h.o.Service, r.PathValue("spec")
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	title := r.PostFormValue("title")
+	// Browsers submit textarea newlines as CRLF; offsets count one rune per newline.
+	body := strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
+	zoom := intParam(r, "zoom")
+	split, at := r.PostFormValue("op") == "split", 0
+	if split {
+		// Validate before saving so a refused split leaves no committed save behind.
+		var aerr error
+		if at, aerr = strconv.Atoi(r.PostFormValue("at")); aerr != nil || at < 0 {
+			err = fmt.Errorf("%w: the split offset must be a whole number, 0 or more", sdd.ErrInvalid)
+		} else if r.PostFormValue("split_title") == "" {
+			err = fmt.Errorf("%w: the new card needs a title", sdd.ErrInvalid)
+		}
+		if err != nil {
+			return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
+		}
+	}
+	next, err := svc.UpdateCard(ctx, p, spec, id, sdd.CardPatch{Title: &title, Body: &body})
+	if err == nil && split {
+		next, err = svc.SplitCard(ctx, p, spec, id, at, r.PostFormValue("split_title"))
+	}
+	if err != nil {
+		return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
+	}
+	http.Redirect(w, r, specURL(spec)+"/outline/"+string(key.Kind)+outlineQuery(key, next.ID, zoom), http.StatusSeeOther)
+	return nil
 }

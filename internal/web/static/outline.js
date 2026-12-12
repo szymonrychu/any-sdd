@@ -48,14 +48,11 @@
     return true;
   }
 
-  // edit opens whatever edit control the page exposes: a link with id
-  // link-edit, else the inline edit form.
+  // edit opens the full-screen editor through the active card's link-edit.
   function edit() {
     var link = document.getElementById("link-edit");
-    if (link) { link.click(); return true; }
-    var field = document.querySelector("#form-edit input[name=title]");
-    if (!field) { return false; }
-    field.focus();
+    if (!link) { return false; }
+    link.click();
     return true;
   }
 
