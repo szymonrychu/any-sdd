@@ -176,9 +176,22 @@ func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.R
 	// Browsers submit textarea newlines as CRLF; offsets count one rune per newline.
 	body := strings.ReplaceAll(r.PostFormValue("body"), "\r\n", "\n")
 	zoom := intParam(r, "zoom")
+	split, at := r.PostFormValue("op") == "split", 0
+	if split {
+		// Validate before saving so a refused split leaves no committed save behind.
+		var aerr error
+		if at, aerr = strconv.Atoi(r.PostFormValue("at")); aerr != nil || at < 0 {
+			err = fmt.Errorf("%w: the split offset must be a whole number, 0 or more", sdd.ErrInvalid)
+		} else if r.PostFormValue("split_title") == "" {
+			err = fmt.Errorf("%w: the new card needs a title", sdd.ErrInvalid)
+		}
+		if err != nil {
+			return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
+		}
+	}
 	next, err := svc.UpdateCard(ctx, p, spec, id, sdd.CardPatch{Title: &title, Body: &body})
-	if err == nil && r.PostFormValue("op") == "split" {
-		next, err = svc.SplitCard(ctx, p, spec, id, intParam(r, "at"), r.PostFormValue("split_title"))
+	if err == nil && split {
+		next, err = svc.SplitCard(ctx, p, spec, id, at, r.PostFormValue("split_title"))
 	}
 	if err != nil {
 		return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))

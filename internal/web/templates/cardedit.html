@@ -5,7 +5,8 @@
 <form method="post" action="{{.Action}}" id="form-cardedit" class="ce">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="zoom" value="{{.Zoom}}">
 <p><label>Title <input type="text" name="title" value="{{.CardTitle}}" required maxlength="200" class="ce-title"></label></p>
-<p><label>Body<br><textarea name="body" id="ce-body" class="ce-body" rows="24">{{.Body}}</textarea></label></p>
+<p><label>Body<br><textarea name="body" id="ce-body" class="ce-body" rows="24">
+{{.Body}}</textarea></label></p>
 <p><button type="submit" name="op" value="save">Save</button></p>
 <fieldset><legend>Split</legend>
 <p class="muted">Saves, then cuts the body at the offset (characters from the start); the rest becomes a new card after this one. Clicking Split with the cursor in the body fills the offset.</p>

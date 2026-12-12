@@ -42,6 +42,10 @@ func TestCardEditorPostSavesOrSplits(t *testing.T) {
 		{"save", url.Values{"title": {"a"}, "body": {"b\r\nc"}, "op": {"save"}}, []string{"update 3 a/b\nc"}, "?card=3"},
 		{"split saves then cuts", url.Values{"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"1"}, "split_title": {"tail"}},
 			[]string{"update 3 a/b", "split 3 at 1 tail"}, "?card=98"},
+		{"split after CRLF body", url.Values{"title": {"a"}, "body": {"b\r\nc"}, "op": {"split"}, "at": {"3"}, "split_title": {"tail"}},
+			[]string{"update 3 a/b\nc", "split 3 at 3 tail"}, "?card=98"},
+		{"zoom survives", url.Values{"title": {"a"}, "body": {"b"}, "op": {"save"}, "zoom": {"2"}},
+			[]string{"update 3 a/b"}, "?card=3&zoom=2"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -71,4 +75,24 @@ func TestCardEditorRefusalRerendersWithTypedValues(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 	wantAll(t, body, "title is required", "typed body")
+}
+
+func TestCardEditorRefusedSplitDoesNotSave(t *testing.T) {
+	for name, form := range map[string]url.Values{
+		"empty title": {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"1"}, "split_title": {""}},
+		"bad offset":  {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"x"}, "split_title": {"t"}},
+		"negative":    {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"-1"}, "split_title": {"t"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+			form.Set("csrf", "t")
+			resp, _ := post(t, start(t, f, local())+"/specs/alpha/outline/plan/cards/3/edit", form, "t")
+			if resp.StatusCode != http.StatusBadRequest {
+				t.Fatalf("status %d", resp.StatusCode)
+			}
+			if len(f.calls) != 0 {
+				t.Errorf("calls %q, want none", f.calls)
+			}
+		})
+	}
 }
