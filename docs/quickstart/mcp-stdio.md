@@ -1,6 +1,6 @@
 # Quickstart: MCP over stdio
 
-`any-sdd mcp` serves 15 tools (`spec_create`, `spec_list`, `spec_get`, `spec_update`, `doc_put`, `doc_get`, `approve`, `task_create`, `task_get`, `task_update`, `task_list`, `edge_add`, `edge_remove`, `graph`, `history`) on stdin and stdout for a local MCP client. Stdout carries only protocol frames; logs go to stderr. The tool descriptions and the server instructions carry the any-sdd skill, so an agent needs nothing else.
+`any-sdd mcp` serves 24 tools (`spec_create`, `spec_list`, `spec_get`, `spec_update`, `doc_put`, `doc_get`, `approve`, `task_create`, `task_get`, `task_update`, `task_list`, `edge_add`, `edge_remove`, `graph`, `history`, `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add`, `outline_get`, `outline_publish`) on stdin and stdout for a local MCP client. Stdout carries only protocol frames; logs go to stderr. The tool descriptions and the server instructions carry the any-sdd skill, so an agent needs nothing else.
 
 Speak the protocol by hand: initialize, list the tools, create a spec. The server answers every request it read before stdin closes, then exits.
 

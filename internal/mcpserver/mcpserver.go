@@ -113,12 +113,80 @@ type (
 		After int64  `json:"after,omitempty" jsonschema:"only events with a higher seq"`
 		Limit int    `json:"limit,omitempty" jsonschema:"1 to 1000 (default 100)"`
 	}
+	// cardKeyIn names one card tree of a spec.
+	cardKeyIn struct {
+		specIn
+		Kind  sdd.DocKind `json:"kind" jsonschema:"plan, research or impl_plan"`
+		Topic string      `json:"topic,omitempty" jsonschema:"research only"`
+	}
+	cardAddIn struct {
+		cardKeyIn
+		Parent   int    `json:"parent,omitempty" jsonschema:"parent card id, 0 for the root"`
+		Position int    `json:"position,omitempty" jsonschema:"0-based among siblings"`
+		Title    string `json:"title"`
+		Body     string `json:"body,omitempty"`
+	}
+	cardIn struct {
+		specIn
+		Card int `json:"card" jsonschema:"card id"`
+	}
+	cardUpdateIn struct {
+		cardIn
+		sdd.CardPatch
+	}
+	cardMoveIn struct {
+		cardIn
+		Parent   int `json:"parent,omitempty" jsonschema:"new parent card id, 0 for the root"`
+		Position int `json:"position,omitempty" jsonschema:"0-based among the new siblings"`
+	}
+	cardSplitIn struct {
+		cardIn
+		At    int    `json:"at" jsonschema:"byte offset in the body where the tail starts"`
+		Title string `json:"title" jsonschema:"title of the new card holding the tail"`
+	}
+	cardTreeAddIn struct {
+		cardKeyIn
+		Parent   int            `json:"parent,omitempty" jsonschema:"parent card id, 0 for the root"`
+		Position int            `json:"position,omitempty" jsonschema:"0-based among siblings"`
+		Nodes    []sdd.CardNode `json:"nodes"`
+	}
+	outlinePublishIn struct {
+		cardKeyIn
+		ImplPlan *implPlanIn `json:"impl_plan,omitempty" jsonschema:"impl_plan only, reuses the latest header when absent"`
+		Note     string      `json:"note,omitempty"`
+	}
 	// listOut wraps a list: structured tool output must be an object.
 	listOut[T any] struct {
 		Items []T `json:"items"`
 	}
 	none struct{}
 )
+
+// cardTreeAddSchema is written by hand: the SDK cannot infer a schema for the
+// recursive sdd.CardNode.
+var cardTreeAddSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"spec":     map[string]any{"type": "string", "description": "spec name or S-<id>"},
+		"kind":     map[string]any{"type": "string", "description": "plan, research or impl_plan"},
+		"topic":    map[string]any{"type": "string", "description": "research only"},
+		"parent":   map[string]any{"type": "integer", "description": "parent card id, 0 for the root"},
+		"position": map[string]any{"type": "integer", "description": "0-based among siblings"},
+		"nodes":    map[string]any{"type": "array", "description": "subtree, at most 500 nodes", "items": map[string]any{"$ref": "#/$defs/node"}},
+	},
+	"required": []string{"spec", "kind", "nodes"},
+	"$defs": map[string]any{
+		"node": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"title":    map[string]any{"type": "string"},
+				"body":     map[string]any{"type": "string"},
+				"children": map[string]any{"type": "array", "items": map[string]any{"$ref": "#/$defs/node"}},
+			},
+			"required": []string{"title"},
+		},
+	},
+}
 
 type tools struct {
 	svc       sdd.Service
@@ -221,6 +289,42 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		v, err := svc.History(ctx, p, f)
 		return list(v), err
+	})
+	add(s, t, rw("card_add", "Add a card to a spec's card tree (one root per tree)."), func(ctx context.Context, p sdd.Principal, in cardAddIn) (sdd.Card, error) {
+		return svc.AddCard(ctx, p, in.Spec, sdd.CardInput{Kind: in.Kind, Topic: in.Topic, Parent: in.Parent, Position: in.Position, Title: in.Title, Body: in.Body})
+	})
+	add(s, t, rw("card_update", "Change a card's title or body."), func(ctx context.Context, p sdd.Principal, in cardUpdateIn) (sdd.Card, error) {
+		return svc.UpdateCard(ctx, p, in.Spec, in.Card, in.CardPatch)
+	})
+	add(s, t, rw("card_move", "Move a card with its branch to a parent and position."), func(ctx context.Context, p sdd.Principal, in cardMoveIn) (sdd.Card, error) {
+		return svc.MoveCard(ctx, p, in.Spec, in.Card, in.Parent, in.Position)
+	})
+	add(s, t, rw("card_delete", "Delete a card and its branch."), func(ctx context.Context, p sdd.Principal, in cardIn) (none, error) {
+		return none{}, svc.DeleteCard(ctx, p, in.Spec, in.Card)
+	})
+	add(s, t, rw("card_split", "Split a card's body at a byte offset; the tail becomes a new card."), func(ctx context.Context, p sdd.Principal, in cardSplitIn) (sdd.Card, error) {
+		return svc.SplitCard(ctx, p, in.Spec, in.Card, in.At, in.Title)
+	})
+	add(s, t, rw("card_join", "Join a card into its previous sibling."), func(ctx context.Context, p sdd.Principal, in cardIn) (sdd.Card, error) {
+		return svc.JoinCard(ctx, p, in.Spec, in.Card)
+	})
+	treeAdd := rw("card_tree_add", "Add a nested subtree of cards in one call, all or nothing.")
+	treeAdd.InputSchema = cardTreeAddSchema
+	add(s, t, treeAdd, func(ctx context.Context, p sdd.Principal, in cardTreeAddIn) (listOut[sdd.Card], error) {
+		v, err := svc.AddCardTree(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic}, in.Parent, in.Position, in.Nodes)
+		return list(v), err
+	})
+	// Out is any: the SDK cannot infer a schema for the recursive OutlineNode.
+	add(s, t, ro("outline_get", "Get a card tree as nested cards in position order."), func(ctx context.Context, p sdd.Principal, in cardKeyIn) (any, error) {
+		v, err := svc.Outline(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic})
+		return list(v), err
+	})
+	add(s, t, rw("outline_publish", "Compile a card tree into the next version of its document."), func(ctx context.Context, p sdd.Principal, in outlinePublishIn) (sdd.Document, error) {
+		var hdr *sdd.ImplPlan
+		if ip := in.ImplPlan; ip != nil {
+			hdr = &sdd.ImplPlan{Goal: ip.Goal, Architecture: ip.Architecture, TechStack: ip.TechStack, Constraints: ip.Constraints, ReviewFocus: ip.ReviewFocus}
+		}
+		return svc.PublishOutline(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic}, hdr, in.Note)
 	})
 	return s
 }
