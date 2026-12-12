@@ -15,6 +15,10 @@
 - Card MCP tools: `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add` (nested subtree in one call), `outline_get` and `outline_publish`; the server now serves 24 tools.
 - CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
 
+### Fixed
+
+- Chart: pods set `enableServiceLinks: false`, so Kubernetes no longer injects `ANY_SDD_*` service-link variables that the config loader warned about on every start.
+
 ## v0.1.2 - 2026-12-12
 
 Chart: pull secrets for private registries.
