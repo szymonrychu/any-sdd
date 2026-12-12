@@ -20,7 +20,7 @@ func TestCardEditorShowsCardAndLinksBack(t *testing.T) {
 	f := &cardOpService{outlineService: outlineService{tree: opTree()}}
 	base := start(t, f, local())
 	_, outline := get(t, base+"/specs/alpha/outline/plan?card=3&zoom=1")
-	wantAll(t, outline, `href="/specs/alpha/outline/plan/cards/3/edit?zoom=1"`)
+	wantAll(t, outline, `id="link-edit"`, `href="/specs/alpha/outline/plan/cards/3/edit?zoom=1"`)
 	resp, body := get(t, base+"/specs/alpha/outline/plan/cards/3/edit?zoom=1")
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
