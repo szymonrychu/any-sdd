@@ -10,6 +10,16 @@
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
 - Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
 - Web: an outline page per card tree (`/specs/{spec}/outline/{kind}`) lays cards out in columns by depth with the active card, its trail and its children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
+- Card MCP tools: `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add` (nested subtree in one call), `outline_get` and `outline_publish`; the server now serves 24 tools.
+- CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
+
+## v0.1.2 - 2026-12-12
+
+Chart: pull secrets for private registries.
+
+### Added
+
+- Chart value `imagePullSecrets` (default `[]`) rendered into the Deployment pod spec; `values.schema.json` accepts `imagePullSecrets` and `global`, so a helmfile that sets `global.imagePullSecrets` on every release installs the chart.
 
 ## v0.1.1 - 2026-12-09
 
