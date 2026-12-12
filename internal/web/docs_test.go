@@ -104,6 +104,22 @@ func TestImplPlanFormSplitsLines(t *testing.T) {
 	}
 }
 
+func TestPlanFormAndSaveRedirectToOutline(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	resp, _ := get(t, base+"/specs/alpha/docs/plan/edit")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan" {
+		t.Errorf("get = %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp = postDoc(t, base+"/specs/alpha/docs/plan", url.Values{"csrf": {"t"}, "body": {"b"}}, "t")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan" {
+		t.Errorf("post = %d %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if f.putCall != 0 {
+		t.Errorf("PutDoc called %d times", f.putCall)
+	}
+}
+
 func TestResearchPostCarriesTopic(t *testing.T) {
 	f := &docService{}
 	base := start(t, f, local())

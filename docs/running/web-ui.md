@@ -15,7 +15,7 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 |---|---|
 | `/specs` | spec list with status and progress; `/specs/new` creates one |
 | `/specs/{name}` | one spec: documents and versions, tasks, status; `/edit` edits it and has the status buttons |
-| `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version); bodies show as plain text |
+| `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version, except for `plan`: its `/edit` and save redirect (303) to `/specs/{name}/outline/plan`, since a plan is authored as cards); bodies show as plain text |
 | `/specs/{name}/approvals` | approvals and the approve or reject form (approvers) |
 | `/specs/{name}/graph` | deliverable graph, blocked nodes marked, with the Mermaid text |
 | `/tasks`, `/tasks/{id}` | tasks filtered by spec, status, assignee, blocked; create, edit, status, edges |
