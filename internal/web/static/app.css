@@ -28,5 +28,6 @@ pre { overflow-x: auto; padding: 0.5rem; border: 1px solid var(--line); }
 .ol-edit { flex: 1 0 100%; }
 .ol-op input[type=text] { width: 8rem; }
 .ol-op input[type=number] { width: 4rem; }
+.ol-keys { font-size: 0.85em; }
 .ce-title { width: 100%; box-sizing: border-box; }
 .ce-body { width: 100%; box-sizing: border-box; min-height: 60vh; }
