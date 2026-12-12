@@ -50,39 +50,48 @@ func titles(ns []sdd.OutlineNode) string {
 	return strings.Join(parts, " ")
 }
 
-// must returns v, or panics on err (which fails the running test).
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
+// res holds a call's result so a multi-value return can be checked with must.
+type res[T any] struct {
+	v   T
+	err error
+}
+
+func of[T any](v T, err error) res[T] { return res[T]{v, err} }
+
+// must returns the value, or fails the test on the error.
+func (r res[T]) must(t *testing.T) T {
+	t.Helper()
+	if r.err != nil {
+		t.Fatal(r.err)
 	}
-	return v
+	return r.v
 }
 
 func TestCardEditsRoundTrip(t *testing.T) {
 	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
 	key := sdd.CardKey{Kind: sdd.DocPlan}
-	root := must(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Title: "root"}))
-	a := must(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Title: "a", Body: "hello world"}))
-	b := must(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Position: 1, Title: "b"}))
+	root := of(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Title: "root"})).must(t)
+	a := of(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Title: "a", Body: "hello world"})).must(t)
+	b := of(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Position: 1, Title: "b"})).must(t)
 	title := "A"
-	if got := must(c.UpdateCard(ctx, none, "s", a.ID, sdd.CardPatch{Title: &title})); got.Title != "A" {
+	if got := of(c.UpdateCard(ctx, none, "s", a.ID, sdd.CardPatch{Title: &title})).must(t); got.Title != "A" {
 		t.Fatalf("update title %q", got.Title)
 	}
-	tail := must(c.SplitCard(ctx, none, "s", a.ID, 5, "tail"))
+	tail := of(c.SplitCard(ctx, none, "s", a.ID, 5, "tail")).must(t)
 	if tail.Body != " world" {
 		t.Fatalf("split tail body %q", tail.Body)
 	}
-	if got := must(c.JoinCard(ctx, none, "s", tail.ID)); got.ID != a.ID || !strings.Contains(got.Body, "hello") {
+	if got := of(c.JoinCard(ctx, none, "s", tail.ID)).must(t); got.ID != a.ID || !strings.Contains(got.Body, "hello") {
 		t.Fatalf("join returned %+v", got)
 	}
-	must(c.MoveCard(ctx, none, "s", b.ID, a.ID, 0))
-	if got := titles(must(c.Outline(ctx, none, "s", key))); got != "root(A(b))" {
+	of(c.MoveCard(ctx, none, "s", b.ID, a.ID, 0)).must(t)
+	if got := titles(of(c.Outline(ctx, none, "s", key)).must(t)); got != "root(A(b))" {
 		t.Fatalf("outline %q", got)
 	}
 	if err := c.DeleteCard(ctx, none, "s", a.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := titles(must(c.Outline(ctx, none, "s", key))); got != "root" {
+	if got := titles(of(c.Outline(ctx, none, "s", key)).must(t)); got != "root" {
 		t.Fatalf("outline after delete %q", got)
 	}
 }
@@ -90,28 +99,58 @@ func TestCardEditsRoundTrip(t *testing.T) {
 func TestCardTreeAndPublishRoundTrip(t *testing.T) {
 	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
 	key := sdd.CardKey{Kind: sdd.DocResearch, Topic: "x"}
-	if got := must(c.Outline(ctx, none, "s", key)); len(got) != 0 {
+	if got := of(c.Outline(ctx, none, "s", key)).must(t); len(got) != 0 {
 		t.Fatalf("empty tree outline %+v", got)
 	}
 	nodes := []sdd.CardNode{{Title: "root", Children: []sdd.CardNode{{Title: "one", Body: "1"}, {Title: "two", Body: "2"}}}}
-	if got := must(c.AddCardTree(ctx, none, "s", key, 0, 0, nodes)); len(got) != 3 {
+	if got := of(c.AddCardTree(ctx, none, "s", key, 0, 0, nodes)).must(t); len(got) != 3 {
 		t.Fatalf("tree added %d cards, want 3", len(got))
 	}
-	if got := titles(must(c.Outline(ctx, none, "s", key))); got != "root(one two)" {
+	if got := titles(of(c.Outline(ctx, none, "s", key)).must(t)); got != "root(one two)" {
 		t.Fatalf("outline %q", got)
 	}
-	d := must(c.PublishOutline(ctx, none, "s", key, nil, "n"))
+	d := of(c.PublishOutline(ctx, none, "s", key, nil, "n")).must(t)
 	if d.Kind != sdd.DocResearch || d.Topic != "x" || !strings.Contains(d.Body, "one") {
 		t.Fatalf("published %+v", d)
 	}
 }
 
-func TestCardErrorsKeepSentinels(t *testing.T) {
+func TestCardPublishErrorsAndHeader(t *testing.T) {
 	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
-	if _, err := c.UpdateCard(ctx, none, "s", 99, sdd.CardPatch{Body: new(string)}); !errors.Is(err, sdd.ErrNotFound) {
-		t.Fatalf("missing card err %v", err)
+	plan := sdd.CardKey{Kind: sdd.DocImplPlan}
+	nodes := []sdd.CardNode{{Title: "step", Body: "do it"}}
+	header := &sdd.ImplPlan{Goal: "g", Architecture: "a", TechStack: "t"}
+	of(c.AddCardTree(ctx, none, "s", plan, 0, 0, nodes)).must(t)
+	for _, tc := range []struct {
+		name string
+		run  func() error
+	}{
+		{"missing card", func() error {
+			_, err := c.UpdateCard(ctx, none, "s", 99, sdd.CardPatch{Body: new(string)})
+			return err
+		}},
+		{"empty tree publish", func() error {
+			_, err := c.PublishOutline(ctx, none, "s", sdd.CardKey{Kind: sdd.DocPlan}, nil, "")
+			return err
+		}},
+		{"impl_plan without header or prior version", func() error {
+			_, err := c.PublishOutline(ctx, none, "s", plan, nil, "")
+			return err
+		}},
+	} {
+		want := sdd.ErrInvalid
+		if tc.name == "missing card" {
+			want = sdd.ErrNotFound
+		}
+		if err := tc.run(); !errors.Is(err, want) {
+			t.Errorf("%s: err %v, want %v", tc.name, err, want)
+		}
 	}
-	if _, err := c.PublishOutline(ctx, none, "s", sdd.CardKey{Kind: sdd.DocPlan}, nil, ""); !errors.Is(err, sdd.ErrInvalid) {
-		t.Fatalf("empty tree publish err %v", err)
+	d, err := c.PublishOutline(ctx, none, "s", plan, header, "n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.ImplPlan == nil || d.ImplPlan.Goal != "g" || d.ImplPlan.TechStack != "t" {
+		t.Fatalf("header did not round-trip: %+v", d.ImplPlan)
 	}
 }

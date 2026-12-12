@@ -30,7 +30,7 @@ type Service interface {
 	MoveCard(ctx context.Context, p Principal, spec string, id, parent, position int) (Card, error)
 	// DeleteCard deletes the card and its subtree.
 	DeleteCard(ctx context.Context, p Principal, spec string, id int) error
-	// SplitCard cuts the body at byte offset at; the tail becomes the new
+	// SplitCard cuts the body at rune offset at; the tail becomes the new
 	// next sibling, which is returned.
 	SplitCard(ctx context.Context, p Principal, spec string, id, at int, title string) (Card, error)
 	// JoinCard merges the card into its previous sibling, which is returned.
