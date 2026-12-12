@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Card store: migration 00002 adds the `cards` table (one tree per spec, kind and research topic) with the domain types, validation and store methods the card-tree authoring builds on.
+
 ## v0.1.1 - 2026-12-09
 
 Final review fixes: correctness, Windows paths, scale.

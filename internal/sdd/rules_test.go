@@ -79,6 +79,13 @@ func TestValidateInputs(t *testing.T) {
 		}
 		return s
 	}
+	make500 := func(n int) []CardNode {
+		root := CardNode{Title: "r"}
+		for i := 1; i < n; i++ {
+			root.Children = append(root.Children, CardNode{Title: "c"})
+		}
+		return []CardNode{root}
+	}
 	ok := &ImplPlan{Goal: "g"}
 	n1, n2 := Ref{NodeTask, 1}, Ref{NodeTask, 2}
 	s1 := Ref{NodeSpec, 1}
@@ -114,6 +121,24 @@ func TestValidateInputs(t *testing.T) {
 		{"impl_plan 51 constraints", DocInput{Kind: DocImplPlan, ImplPlan: &ImplPlan{Goal: "g", Constraints: fill(51)}}.Validate(), false},
 		{"impl_plan empty focus item", DocInput{Kind: DocImplPlan, ImplPlan: &ImplPlan{Goal: "g", ReviewFocus: items(1)}}.Validate(), false},
 		{"impl_plan 50 items", DocInput{Kind: DocImplPlan, ImplPlan: &ImplPlan{Goal: "g", Constraints: fill(50), ReviewFocus: fill(50)}}.Validate(), true},
+		{"card ok", CardInput{Kind: DocPlan, Title: "t"}.Validate(), true},
+		{"card research topic", CardInput{Kind: DocResearch, Topic: "x", Title: "t"}.Validate(), true},
+		{"card unknown kind", CardInput{Kind: "spec", Title: "t"}.Validate(), false},
+		{"card topic on plan", CardInput{Kind: DocPlan, Topic: "x", Title: "t"}.Validate(), false},
+		{"card topic 201", CardInput{Kind: DocResearch, Topic: long(201), Title: "t"}.Validate(), false},
+		{"card title empty", CardInput{Kind: DocPlan}.Validate(), false},
+		{"card title 200", CardInput{Kind: DocPlan, Title: long(200)}.Validate(), true},
+		{"card title 201", CardInput{Kind: DocPlan, Title: long(201)}.Validate(), false},
+		{"card body too big", CardInput{Kind: DocPlan, Title: "t", Body: long(MaxBody + 1)}.Validate(), false},
+		{"card negative position", CardInput{Kind: DocPlan, Title: "t", Position: -1}.Validate(), false},
+		{"card patch empty", CardPatch{}.Validate(), false},
+		{"card patch title empty", CardPatch{Title: new(string)}.Validate(), false},
+		{"card patch body", CardPatch{Body: new(string)}.Validate(), true},
+		{"card tree ok", ValidateCardTree([]CardNode{{Title: "a", Children: []CardNode{{Title: "b"}}}}), true},
+		{"card tree empty", ValidateCardTree(nil), false},
+		{"card tree bad title", ValidateCardTree([]CardNode{{Title: "a", Children: []CardNode{{}}}}), false},
+		{"card tree 500", ValidateCardTree(make500(500)), true},
+		{"card tree 501", ValidateCardTree(make500(501)), false},
 		{"task ok default kind", TaskInput{Title: "t"}.Validate(), true},
 		{"task blocker", TaskInput{Title: "t", Kind: KindBlocker}.Validate(), true},
 		{"task unknown kind", TaskInput{Title: "t", Kind: "epic"}.Validate(), false},

@@ -106,24 +106,95 @@ func validList(field string, items []string) error {
 	return nil
 }
 
+// MaxCardTreeNodes is the most nodes one tree add may carry.
+const MaxCardTreeNodes = 500
+
+// Validate checks the kind and the topic (research only, at most 200 characters).
+func (k CardKey) Validate() error {
+	if !slices.Contains(DocKinds, k.Kind) {
+		return invalid("unknown document kind %q", k.Kind)
+	}
+	if k.Topic == "" {
+		return nil
+	}
+	if k.Kind != DocResearch {
+		return invalid("topic is only for research documents")
+	}
+	return runesBetween("topic", k.Topic, 1, 200)
+}
+
+func validCard(title, body string) error {
+	if err := runesBetween("title", title, 1, 200); err != nil {
+		return err
+	}
+	if len(body) > MaxBody {
+		return invalid("body exceeds %d bytes", MaxBody)
+	}
+	return nil
+}
+
+// Validate checks the input.
+func (in CardInput) Validate() error {
+	if err := (CardKey{in.Kind, in.Topic}).Validate(); err != nil {
+		return err
+	}
+	if in.Parent < 0 || in.Position < 0 {
+		return invalid("parent and position must not be negative")
+	}
+	return validCard(in.Title, in.Body)
+}
+
+// Validate checks the patch.
+func (p CardPatch) Validate() error {
+	if p.Title == nil && p.Body == nil {
+		return invalid("nothing to change")
+	}
+	if p.Title != nil {
+		if err := runesBetween("title", *p.Title, 1, 200); err != nil {
+			return err
+		}
+	}
+	if p.Body != nil && len(*p.Body) > MaxBody {
+		return invalid("body exceeds %d bytes", MaxBody)
+	}
+	return nil
+}
+
+// ValidateCardTree checks a nested add: at least one node, at most
+// MaxCardTreeNodes in all, every node valid.
+func ValidateCardTree(nodes []CardNode) error {
+	if len(nodes) == 0 {
+		return invalid("tree has no nodes")
+	}
+	count := 0
+	var walk func([]CardNode) error
+	walk = func(ns []CardNode) error {
+		for _, n := range ns {
+			if count++; count > MaxCardTreeNodes {
+				return invalid("tree has more than %d nodes", MaxCardTreeNodes)
+			}
+			if err := validCard(n.Title, n.Body); err != nil {
+				return err
+			}
+			if err := walk(n.Children); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(nodes)
+}
+
 // Validate checks the input.
 func (in DocInput) Validate() error {
-	if !slices.Contains(DocKinds, in.Kind) {
-		return invalid("unknown document kind %q", in.Kind)
+	if err := (CardKey{in.Kind, in.Topic}).Validate(); err != nil {
+		return err
 	}
 	if len(in.Body) > MaxBody {
 		return invalid("body exceeds %d bytes", MaxBody)
 	}
 	if utf8.RuneCountInString(in.Note) > 500 {
 		return invalid("note exceeds 500 characters")
-	}
-	if in.Topic != "" {
-		if in.Kind != DocResearch {
-			return invalid("topic is only for research documents")
-		}
-		if utf8.RuneCountInString(in.Topic) > 200 {
-			return invalid("topic exceeds 200 characters")
-		}
 	}
 	if in.Kind != DocImplPlan {
 		if in.ImplPlan != nil {
