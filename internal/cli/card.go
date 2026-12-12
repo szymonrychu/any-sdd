@@ -31,6 +31,9 @@ func positionFlag(cmd *cobra.Command) int {
 
 // bodyFlags reads --body, or --file (- for stdin) when it is set.
 func bodyFlags(cmd *cobra.Command) (string, error) {
+	if cmd.Flags().Changed("body") && cmd.Flags().Changed("file") {
+		return "", usagef("--body and --file are mutually exclusive")
+	}
 	file, _ := cmd.Flags().GetString("file")
 	if file == "" {
 		return cmd.Flags().GetString("body")
@@ -42,7 +45,6 @@ func bodyFlags(cmd *cobra.Command) (string, error) {
 func addBodyFlags(cmd *cobra.Command) {
 	cmd.Flags().String("body", "", "card body (markdown)")
 	cmd.Flags().String("file", "", "read the body from FILE, - for stdin")
-	cmd.MarkFlagsMutuallyExclusive("body", "file")
 }
 
 func addPlaceFlags(cmd *cobra.Command, parentHelp string) {
