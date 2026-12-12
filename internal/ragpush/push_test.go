@@ -137,7 +137,11 @@ func (f *fixture) spec(name string) {
 
 func (f *fixture) plan(name string) {
 	f.t.Helper()
-	if _, err := f.svc.PutDoc(f.t.Context(), f.p, name, sdd.DocInput{Kind: sdd.DocPlan, Body: "the plan of " + name}); err != nil {
+	ctx := f.t.Context()
+	if _, err := f.svc.AddCard(ctx, f.p, name, sdd.CardInput{Kind: sdd.DocPlan, Title: "the plan of " + name}); err != nil {
+		f.t.Fatal(err)
+	}
+	if _, err := f.svc.PublishOutline(ctx, f.p, name, sdd.CardKey{Kind: sdd.DocPlan}, nil, ""); err != nil {
 		f.t.Fatal(err)
 	}
 }

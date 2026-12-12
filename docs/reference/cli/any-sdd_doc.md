@@ -23,6 +23,6 @@ Put, read and list the versioned documents of a spec
 
 * [any-sdd](any-sdd.md)	 - Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd doc get](any-sdd_doc_get.md)	 - Print a document body (the latest version unless --version is set)
-* [any-sdd doc put](any-sdd_doc_put.md)	 - Store the next version of a document (plan, research, impl_plan, retro)
+* [any-sdd doc put](any-sdd_doc_put.md)	 - Store the next version of a document (research, impl_plan, retro; the plan is authored through cards)
 * [any-sdd doc versions](any-sdd_doc_versions.md)	 - List the versions of a document, newest first
 
