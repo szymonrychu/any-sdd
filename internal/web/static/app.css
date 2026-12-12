@@ -26,6 +26,7 @@ pre { overflow-x: auto; padding: 0.5rem; border: 1px solid var(--line); }
 .ol-body { overflow-wrap: anywhere; }
 .ol-ops { display: flex; flex-wrap: wrap; gap: 0.4rem; border-top: 1px dashed var(--line); padding-top: 0.4rem; }
 .ol-edit { flex: 1 0 100%; }
-.ol-edit textarea { width: 100%; box-sizing: border-box; }
 .ol-op input[type=text] { width: 8rem; }
 .ol-op input[type=number] { width: 4rem; }
+.ce-title { width: 100%; box-sizing: border-box; }
+.ce-body { width: 100%; box-sizing: border-box; min-height: 60vh; }
