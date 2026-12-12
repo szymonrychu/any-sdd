@@ -20,6 +20,7 @@ Card trees: plans, requirements, designs and research are authored as trees of c
 ### Changed
 
 - Breaking: `doc_put` (API, CLI, MCP, web) refuses kind `plan` with an invalid-input error; write the plan as cards and publish it with `outline_publish`. Existing hand-written plans are not imported and there is no backward compatibility. The bundled skill, quickstart and concepts page teach the card method, and the web plan page no longer offers a manual new version.
+- Research, impl_plan and retro keep `doc_put`, independent of their card trees (the last version written, by `doc_put` or publish, wins).
 
 ### Fixed
 
