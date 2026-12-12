@@ -9,7 +9,7 @@
 - Web card editor: a split refused by the engine (offset past the body in characters, or the root card) is now refused before the save, so a refused split no longer leaves the edit committed.
 - Web drag and drop: dropping a card as the last child of its current parent clamps the position instead of showing a refused-move error.
 - Concurrent card writes on Postgres are serialized per spec (the spec row is locked for the transaction), so two writers can no longer create two roots or colliding sibling positions.
-- Card, spec and task titles refuse line breaks (a title becomes a heading when compiled).
+- Card titles refuse line breaks (a title becomes a heading when compiled).
 - `card_split` MCP tool and `card split --at` help describe the offset as a rune (character) offset, not a byte offset.
 
 ## v0.2.0 - 2026-12-12
