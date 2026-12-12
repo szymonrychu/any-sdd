@@ -1,6 +1,6 @@
 # HTTP API
 
-Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.issuer` every client is the local principal; with it send `Authorization: Bearer <token>` and, when the token grants several tenants, `X-Any-Sdd-Tenant`. `{spec}` is a spec name (or `S-<n>`), `{kind}` one of `plan`, `research`, `impl_plan`, `retro`, `{id}` a task id (`T-<n>` or `<n>`). The CLI and MCP tools take the same inputs; the field names are in the [CLI reference](cli/any-sdd.md).
+Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.issuer` every client is the local principal; with it send `Authorization: Bearer <token>` and, when the token grants several tenants, `X-Any-Sdd-Tenant`. `{spec}` is a spec name (or `S-<n>`), `{kind}` one of `plan`, `research`, `impl_plan`, `retro`, `{id}` a task id (`T-<n>` or `<n>`) on task routes and a card id (`<n>`) on card routes. The CLI and MCP tools take the same inputs; the field names are in the [CLI reference](cli/any-sdd.md).
 
 | Route | Purpose | Success |
 |---|---|---|
@@ -15,6 +15,14 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `GET /api/v1/specs/{spec}/docs/{kind}/versions` | list versions | 200 |
 | `GET`, `POST /api/v1/specs/{spec}/approvals` | list; approve or reject `{verdict,note}` | 200, 201 |
 | `GET /api/v1/specs/{spec}/graph` | nodes, edges, rollup and Mermaid | 200 |
+| `POST /api/v1/specs/{spec}/cards` | add one card `{kind,topic,parent,position,title,body}`; the first card of a tree is its root (`parent` 0) | 201 |
+| `POST /api/v1/specs/{spec}/cards/tree` | add nested `nodes` (`{title,body,children}`) under `parent` at `position` in one call (`kind`, `topic` pick the tree); returns the new cards depth first | 201 |
+| `PATCH`, `DELETE /api/v1/specs/{spec}/cards/{id}` | change `title`, `body`; delete the card and its subtree | 200, 204 |
+| `POST /api/v1/specs/{spec}/cards/{id}/move` | move the branch `{parent,position}` | 200 |
+| `POST /api/v1/specs/{spec}/cards/{id}/split` | cut the body at byte offset `at`; the tail becomes the next sibling titled `title` (returned) | 200 |
+| `POST /api/v1/specs/{spec}/cards/{id}/join` | merge into the previous sibling (returned) | 200 |
+| `GET /api/v1/specs/{spec}/outline/{kind}?topic=` | the card tree as nested nodes (`[]` when empty) | 200 |
+| `POST /api/v1/specs/{spec}/outline/{kind}/publish` | compile the tree to the next document version `{topic,impl_plan,note}`; returns the document | 201 |
 | `GET /api/v1/tasks?spec=&status=&assignee=&blocked=` | list tasks | 200 |
 | `POST /api/v1/tasks` | create `{spec,title,body,kind,assignee,part_of}` | 201 |
 | `GET`, `PATCH /api/v1/tasks/{id}` | read; change `title`, `body`, `assignee`, `status` | 200 |

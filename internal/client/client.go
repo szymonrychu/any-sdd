@@ -309,6 +309,65 @@ func (s *Service) Graph(ctx context.Context, _ sdd.Principal, spec string) (v sd
 	return v, s.call(ctx, http.MethodGet, specPath(spec)+"/graph", nil, nil, &v)
 }
 
+func cardsPath(spec string) string { return specPath(spec) + "/cards" }
+
+func cardPath(spec string, id int) string { return cardsPath(spec) + "/" + strconv.Itoa(id) }
+
+func outlinePath(spec string, kind sdd.DocKind) string {
+	return specPath(spec) + "/outline/" + url.PathEscape(string(kind))
+}
+
+// AddCard implements sdd.Service.
+func (s *Service) AddCard(ctx context.Context, _ sdd.Principal, spec string, in sdd.CardInput) (v sdd.Card, err error) {
+	return v, s.call(ctx, http.MethodPost, cardsPath(spec), nil, in, &v)
+}
+
+// UpdateCard implements sdd.Service.
+func (s *Service) UpdateCard(ctx context.Context, _ sdd.Principal, spec string, id int, patch sdd.CardPatch) (v sdd.Card, err error) {
+	return v, s.call(ctx, http.MethodPatch, cardPath(spec, id), nil, patch, &v)
+}
+
+// MoveCard implements sdd.Service.
+func (s *Service) MoveCard(ctx context.Context, _ sdd.Principal, spec string, id, parent, position int) (v sdd.Card, err error) {
+	in := map[string]int{"parent": parent, "position": position}
+	return v, s.call(ctx, http.MethodPost, cardPath(spec, id)+"/move", nil, in, &v)
+}
+
+// DeleteCard implements sdd.Service.
+func (s *Service) DeleteCard(ctx context.Context, _ sdd.Principal, spec string, id int) error {
+	return s.call(ctx, http.MethodDelete, cardPath(spec, id), nil, nil, nil)
+}
+
+// SplitCard implements sdd.Service.
+func (s *Service) SplitCard(ctx context.Context, _ sdd.Principal, spec string, id, at int, title string) (v sdd.Card, err error) {
+	in := map[string]any{"at": at, "title": title}
+	return v, s.call(ctx, http.MethodPost, cardPath(spec, id)+"/split", nil, in, &v)
+}
+
+// JoinCard implements sdd.Service.
+func (s *Service) JoinCard(ctx context.Context, _ sdd.Principal, spec string, id int) (v sdd.Card, err error) {
+	return v, s.call(ctx, http.MethodPost, cardPath(spec, id)+"/join", nil, nil, &v)
+}
+
+// AddCardTree implements sdd.Service.
+func (s *Service) AddCardTree(ctx context.Context, _ sdd.Principal, spec string, key sdd.CardKey, parent, position int, nodes []sdd.CardNode) (v []sdd.Card, err error) {
+	in := map[string]any{"kind": key.Kind, "topic": key.Topic, "parent": parent, "position": position, "nodes": nodes}
+	return v, s.call(ctx, http.MethodPost, cardsPath(spec)+"/tree", nil, in, &v)
+}
+
+// Outline implements sdd.Service.
+func (s *Service) Outline(ctx context.Context, _ sdd.Principal, spec string, key sdd.CardKey) (v []sdd.OutlineNode, err error) {
+	q := url.Values{}
+	setIf(q, "topic", key.Topic)
+	return v, s.call(ctx, http.MethodGet, outlinePath(spec, key.Kind), q, nil, &v)
+}
+
+// PublishOutline implements sdd.Service.
+func (s *Service) PublishOutline(ctx context.Context, _ sdd.Principal, spec string, key sdd.CardKey, header *sdd.ImplPlan, note string) (v sdd.Document, err error) {
+	in := map[string]any{"topic": key.Topic, "impl_plan": header, "note": note}
+	return v, s.call(ctx, http.MethodPost, outlinePath(spec, key.Kind)+"/publish", nil, in, &v)
+}
+
 // History implements sdd.Service.
 func (s *Service) History(ctx context.Context, _ sdd.Principal, f sdd.HistoryFilter) (v []sdd.Event, err error) {
 	q := url.Values{}

@@ -18,8 +18,9 @@ import (
 
 // fake records each call as "Method args" and returns err.
 type fake struct {
-	calls []string
-	err   error
+	sdd.Service // card methods are not exercised here
+	calls       []string
+	err         error
 }
 
 func (f *fake) rec(name string, args ...any) error {
