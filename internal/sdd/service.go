@@ -25,6 +25,22 @@ type Service interface {
 	AddEdge(ctx context.Context, p Principal, e Edge) (Edge, error)
 	RemoveEdge(ctx context.Context, p Principal, e Edge) error
 	Graph(ctx context.Context, p Principal, spec string) (Graph, error)
+	AddCard(ctx context.Context, p Principal, spec string, in CardInput) (Card, error)
+	UpdateCard(ctx context.Context, p Principal, spec string, id int, patch CardPatch) (Card, error)
+	MoveCard(ctx context.Context, p Principal, spec string, id, parent, position int) (Card, error)
+	// DeleteCard deletes the card and its subtree.
+	DeleteCard(ctx context.Context, p Principal, spec string, id int) error
+	// SplitCard cuts the body at rune offset at; the tail becomes the new
+	// next sibling, which is returned.
+	SplitCard(ctx context.Context, p Principal, spec string, id, at int, title string) (Card, error)
+	// JoinCard merges the card into its previous sibling, which is returned.
+	JoinCard(ctx context.Context, p Principal, spec string, id int) (Card, error)
+	// AddCardTree adds nodes depth first under parent and returns the new cards.
+	AddCardTree(ctx context.Context, p Principal, spec string, key CardKey, parent, position int, nodes []CardNode) ([]Card, error)
+	// Outline returns the tree of key (empty when it has no cards).
+	Outline(ctx context.Context, p Principal, spec string, key CardKey) ([]OutlineNode, error)
+	// PublishOutline compiles the tree of key into the next document version.
+	PublishOutline(ctx context.Context, p Principal, spec string, key CardKey, header *ImplPlan, note string) (Document, error)
 	// History returns events in ascending seq.
 	History(ctx context.Context, p Principal, f HistoryFilter) ([]Event, error)
 }

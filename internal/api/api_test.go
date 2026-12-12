@@ -18,8 +18,9 @@ import (
 
 // fake records the last call as "Method arg ..." and returns err.
 type fake struct {
-	calls []string
-	err   error
+	sdd.Service // card methods are not exercised here
+	calls       []string
+	err         error
 }
 
 func (f *fake) rec(name string, args ...any) error {
@@ -84,6 +85,10 @@ func (f *fake) Graph(_ context.Context, _ sdd.Principal, s string) (sdd.Graph, e
 }
 func (f *fake) History(_ context.Context, _ sdd.Principal, fl sdd.HistoryFilter) ([]sdd.Event, error) {
 	return nil, f.rec("History", fl.Spec, "/", fl.Task, "/", fl.After, "/", fl.Limit)
+}
+
+func (f *fake) DeleteCard(_ context.Context, _ sdd.Principal, s string, id int) error {
+	return f.rec("DeleteCard", s+"/", id)
 }
 
 var local = sdd.Principal{Subject: "me", Admin: true}
@@ -306,5 +311,16 @@ func TestCheckBindRefusesOpenListenWithoutAuth(t *testing.T) {
 		if err := api.CheckBind(tc.listen, tc.auth, tc.insecure); (err == nil) != tc.ok {
 			t.Errorf("CheckBind(%q, auth=%v, insecure=%v) = %v, want ok=%v", tc.listen, tc.auth, tc.insecure, err, tc.ok)
 		}
+	}
+}
+
+func TestCardIDIsNumericAndDeleteIs204(t *testing.T) {
+	f := &fake{}
+	ts := newServer(t, f, nil)
+	if code, _, _ := do(t, "DELETE", ts.URL+"/api/v1/specs/a/cards/x", ""); code != 400 || len(f.calls) != 0 {
+		t.Errorf("non-numeric id = %d calls %q, want 400 and none", code, f.calls)
+	}
+	if code, _, _ := do(t, "DELETE", ts.URL+"/api/v1/specs/a/cards/7", ""); code != 204 || len(f.calls) != 1 || f.calls[0] != "DeleteCard a/7" {
+		t.Errorf("delete = %d calls %q, want 204 and DeleteCard a/7", code, f.calls)
 	}
 }

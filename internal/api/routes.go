@@ -94,6 +94,94 @@ func (s *Server) routes() {
 	h("GET /api/v1/specs/{spec}/graph", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		return svc.Graph(r.Context(), p, r.PathValue("spec"))
 	})
+	h("POST /api/v1/specs/{spec}/cards", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.CardInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.AddCard(r.Context(), p, r.PathValue("spec"), in)
+	})
+	h("POST /api/v1/specs/{spec}/cards/tree", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in struct {
+			sdd.CardKey
+			Parent   int            `json:"parent"`
+			Position int            `json:"position"`
+			Nodes    []sdd.CardNode `json:"nodes"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		v, err := svc.AddCardTree(r.Context(), p, r.PathValue("spec"), in.CardKey, in.Parent, in.Position, in.Nodes)
+		return nonNil(v), err
+	})
+	h("PATCH /api/v1/specs/{spec}/cards/{id}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in sdd.CardPatch
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.UpdateCard(r.Context(), p, r.PathValue("spec"), id, in)
+	})
+	h("POST /api/v1/specs/{spec}/cards/{id}/move", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Parent   int `json:"parent"`
+			Position int `json:"position"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.MoveCard(r.Context(), p, r.PathValue("spec"), id, in.Parent, in.Position)
+	})
+	h("DELETE /api/v1/specs/{spec}/cards/{id}", 0, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, svc.DeleteCard(r.Context(), p, r.PathValue("spec"), id)
+	})
+	h("POST /api/v1/specs/{spec}/cards/{id}/split", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			At    int    `json:"at"`
+			Title string `json:"title"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.SplitCard(r.Context(), p, r.PathValue("spec"), id, in.At, in.Title)
+	})
+	h("POST /api/v1/specs/{spec}/cards/{id}/join", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		return svc.JoinCard(r.Context(), p, r.PathValue("spec"), id)
+	})
+	h("GET /api/v1/specs/{spec}/outline/{kind}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := svc.Outline(r.Context(), p, r.PathValue("spec"), sdd.CardKey{Kind: sdd.DocKind(r.PathValue("kind")), Topic: r.URL.Query().Get("topic")})
+		return nonNil(v), err
+	})
+	h("POST /api/v1/specs/{spec}/outline/{kind}/publish", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in struct {
+			Topic    string        `json:"topic"`
+			ImplPlan *sdd.ImplPlan `json:"impl_plan"`
+			Note     string        `json:"note"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.PublishOutline(r.Context(), p, r.PathValue("spec"), sdd.CardKey{Kind: sdd.DocKind(r.PathValue("kind")), Topic: in.Topic}, in.ImplPlan, in.Note)
+	})
 	h("GET /api/v1/tasks", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		q := r.URL.Query()
 		f := sdd.TaskFilter{Spec: q.Get("spec"), Status: sdd.TaskStatus(q.Get("status")), Assignee: q.Get("assignee")}
@@ -165,6 +253,15 @@ func (s *Server) routes() {
 		v, err := svc.History(r.Context(), p, f)
 		return nonNil(v), err
 	})
+}
+
+// cardID reads the {id} path value as a positive card id.
+func cardID(r *http.Request) (int, error) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil || id <= 0 {
+		return 0, badRequest{"bad card id"}
+	}
+	return id, nil
 }
 
 type badRequest struct{ msg string }
