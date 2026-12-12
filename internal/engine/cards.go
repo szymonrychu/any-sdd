@@ -2,8 +2,11 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/store"
@@ -164,6 +167,199 @@ func (e *Engine) Outline(ctx context.Context, p sdd.Principal, ref string, key s
 	})
 	return out, err
 }
+
+// SplitCard cuts the body of a card at rune offset at: the card keeps the
+// text before it and a new sibling titled title, right after the card, gets
+// the rest. An offset outside the body or a root card is sdd.ErrInvalid.
+func (e *Engine) SplitCard(ctx context.Context, p sdd.Principal, ref string, id, at int, title string) (c sdd.Card, err error) {
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, old, err := cardOf(ctx, tx, p.TenantID, ref, id)
+		if err != nil {
+			return err
+		}
+		body := []rune(old.Body)
+		if at < 0 || at > len(body) {
+			return fmt.Errorf("%w: offset %d is outside the body (0..%d)", sdd.ErrInvalid, at, len(body))
+		}
+		if old.Parent == 0 {
+			return fmt.Errorf("%w: the root cannot get a sibling", sdd.ErrInvalid)
+		}
+		in := sdd.CardInput{Kind: old.Kind, Topic: old.Topic, Parent: old.Parent, Position: old.Position + 1, Title: title, Body: string(body[at:])}
+		if err := in.Validate(); err != nil {
+			return err
+		}
+		head := string(body[:at])
+		if err := tx.UpdateCardFields(ctx, p.TenantID, id, sdd.CardPatch{Body: &head}); err != nil {
+			return err
+		}
+		key := sdd.CardKey{Kind: old.Kind, Topic: old.Topic}
+		if err := tx.ShiftCards(ctx, p.TenantID, s.ID, key, old.Parent, in.Position, 1); err != nil {
+			return err
+		}
+		if c, err = tx.InsertCard(ctx, p.TenantID, s.ID, in, p.Subject); err != nil {
+			return err
+		}
+		return cardEvent(ctx, tx, p, s, "split", old)
+	})
+	return c, err
+}
+
+// JoinCard merges a card into its previous sibling: the sibling body gets a
+// blank line, the card's title line, a blank line and the card's body; the
+// card's children are appended to the sibling's children and the card is
+// deleted. A card without a previous sibling is sdd.ErrInvalid.
+func (e *Engine) JoinCard(ctx context.Context, p sdd.Principal, ref string, id int) (c sdd.Card, err error) {
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, old, err := cardOf(ctx, tx, p.TenantID, ref, id)
+		if err != nil {
+			return err
+		}
+		key := sdd.CardKey{Kind: old.Kind, Topic: old.Topic}
+		cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(cards, func(x sdd.Card) bool { return x.Parent == old.Parent && x.Position == old.Position-1 })
+		if i < 0 {
+			return fmt.Errorf("%w: card %d has no previous sibling", sdd.ErrInvalid, id)
+		}
+		prev := cards[i]
+		body := strings.Join(slices.DeleteFunc([]string{prev.Body, old.Title, old.Body}, func(x string) bool { return x == "" }), "\n\n")
+		patch := sdd.CardPatch{Body: &body}
+		if err := patch.Validate(); err != nil {
+			return err
+		}
+		if err := tx.UpdateCardFields(ctx, p.TenantID, prev.ID, patch); err != nil {
+			return err
+		}
+		n := len(children(cards, prev.ID, 0))
+		for i, child := range children(cards, id, 0) {
+			if err := tx.SetCardPlace(ctx, p.TenantID, child, prev.ID, n+i); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.DeleteCards(ctx, p.TenantID, []int{id}); err != nil {
+			return err
+		}
+		if err := tx.ShiftCards(ctx, p.TenantID, s.ID, key, old.Parent, old.Position+1, -1); err != nil {
+			return err
+		}
+		if c, err = tx.GetCard(ctx, p.TenantID, prev.ID); err != nil {
+			return err
+		}
+		return cardEvent(ctx, tx, p, s, "join", old)
+	})
+	return c, err
+}
+
+// AddCardTree adds nodes, with their children, under parent at position in
+// one transaction: all or nothing, at most sdd.MaxCardTreeNodes nodes. Parent
+// 0 adds the root of an empty tree and then takes exactly one node. It
+// returns the new cards depth first.
+func (e *Engine) AddCardTree(ctx context.Context, p sdd.Principal, ref string, key sdd.CardKey, parent, position int, nodes []sdd.CardNode) (out []sdd.Card, err error) {
+	if err = key.Validate(); err != nil {
+		return nil, err
+	}
+	if err = sdd.ValidateCardTree(nodes); err != nil {
+		return nil, err
+	}
+	if parent < 0 || position < 0 {
+		return nil, fmt.Errorf("%w: parent and position must not be negative", sdd.ErrInvalid)
+	}
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, err := writableSpec(ctx, tx, p.TenantID, ref)
+		if err != nil {
+			return err
+		}
+		cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+		if err != nil {
+			return err
+		}
+		if parent == 0 && (len(cards) > 0 || len(nodes) > 1) {
+			return fmt.Errorf("%w: a tree has one root; add under a parent", sdd.ErrInvalid)
+		}
+		if parent != 0 && !hasCard(cards, parent) {
+			return fmt.Errorf("%w: parent %d is not in this tree", sdd.ErrInvalid, parent)
+		}
+		position = min(position, len(children(cards, parent, 0)))
+		if err := tx.ShiftCards(ctx, p.TenantID, s.ID, key, parent, position, len(nodes)); err != nil {
+			return err
+		}
+		var insert func(parent, position int, nodes []sdd.CardNode) error
+		insert = func(parent, position int, nodes []sdd.CardNode) error {
+			for i, n := range nodes {
+				in := sdd.CardInput{Kind: key.Kind, Topic: key.Topic, Parent: parent, Position: position + i, Title: n.Title, Body: n.Body}
+				c, err := tx.InsertCard(ctx, p.TenantID, s.ID, in, p.Subject)
+				if err != nil {
+					return err
+				}
+				out = append(out, c)
+				if err := insert(c.ID, 0, n.Children); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := insert(parent, position, nodes); err != nil {
+			return err
+		}
+		return cardEvent(ctx, tx, p, s, "tree", out[0])
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PublishOutline compiles the tree of key and writes it as the next version
+// of its document. An impl_plan takes header, else the latest impl_plan
+// version's header. An empty tree or a missing header is sdd.ErrInvalid.
+func (e *Engine) PublishOutline(ctx context.Context, p sdd.Principal, ref string, key sdd.CardKey, header *sdd.ImplPlan, note string) (d sdd.Document, err error) {
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, err := writableSpec(ctx, tx, p.TenantID, ref)
+		if err != nil {
+			return err
+		}
+		d, _, err = publish(ctx, tx, p, s, key, header, note, false)
+		return err
+	})
+	return d, err
+}
+
+// publish compiles the tree of key into a new document version. With
+// ifChanged it writes nothing (and reports false) when the compiled body
+// equals the latest version's.
+func publish(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, key sdd.CardKey, header *sdd.ImplPlan, note string, ifChanged bool) (sdd.Document, bool, error) {
+	cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+	if err != nil {
+		return sdd.Document{}, false, err
+	}
+	if len(cards) == 0 {
+		return sdd.Document{}, false, fmt.Errorf("%w: the %s tree is empty", sdd.ErrInvalid, treeName(key))
+	}
+	in := sdd.DocInput{Kind: key.Kind, Topic: key.Topic, ImplPlan: header, Body: Compile(nest(cards, 0)), Note: note}
+	latest, err := tx.LatestDoc(ctx, p.TenantID, s.ID, key)
+	switch {
+	case errors.Is(err, sdd.ErrNotFound):
+	case err != nil:
+		return sdd.Document{}, false, err
+	case ifChanged && latest.Body == in.Body:
+		return latest, false, nil
+	}
+	if key.Kind == sdd.DocImplPlan && header == nil {
+		if latest.ImplPlan == nil {
+			return sdd.Document{}, false, fmt.Errorf("%w: impl_plan header required", sdd.ErrInvalid)
+		}
+		in.ImplPlan = latest.ImplPlan
+	}
+	if err := in.Validate(); err != nil {
+		return sdd.Document{}, false, err
+	}
+	d, err := putDoc(ctx, tx, p, s, in)
+	return d, true, err
+}
+
+func treeName(k sdd.CardKey) string { return strings.TrimSpace(string(k.Kind) + " " + k.Topic) }
 
 func writableSpec(ctx context.Context, tx *store.Tx, t sdd.TenantID, ref string) (sdd.Spec, error) {
 	s, err := spec(ctx, tx, t, ref)

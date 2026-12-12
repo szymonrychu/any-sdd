@@ -6,6 +6,7 @@
 
 - Card store: migration 00002 adds the `cards` table (one tree per spec, kind and research topic) with the domain types, validation and store methods the card-tree authoring builds on.
 - Card engine: add (one root per tree), update, move (whole branch, same tree, no cycles, siblings renumbered), delete (whole branch) and outline read, each write recording a `card_changed` event, plus a pure compile of a card tree to markdown.
+- Card engine: split a card at a character offset, join a card into its previous sibling, add a nested subtree in one call (all or nothing, at most 500 nodes), and publish a tree as the next version of its document (an impl_plan reuses the latest header when none is given). Moving a spec to review publishes every card tree whose compiled body changed, and refuses the move when an impl_plan tree has no header.
 
 ## v0.1.2 - 2026-12-12
 

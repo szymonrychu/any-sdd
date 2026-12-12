@@ -93,6 +93,11 @@ func cardListOrdered(t *testing.T, s *store.Store) {
 		if err != nil || len(cs) != 0 {
 			t.Errorf("research tree without topic = %v %v, want empty", titles(cs), err)
 		}
+		keys, err := tx.CardKeys(ctx, tenantA, sp.ID)
+		want := []sdd.CardKey{{Kind: sdd.DocPlan}, {Kind: sdd.DocResearch, Topic: "t"}, {Kind: sdd.DocRetro}}
+		if err != nil || !slices.Equal(keys, want) {
+			t.Errorf("card keys = %v %v, want %v", keys, err, want)
+		}
 		return nil
 	})
 }

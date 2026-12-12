@@ -84,6 +84,20 @@ func (tx *Tx) InsertDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, in s
 
 // GetDoc returns one version of a document, the latest for version 0.
 func (tx *Tx) GetDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sdd.DocKind, version int) (sdd.Document, error) {
+	return tx.getDoc(ctx, t, id, kind, ` AND (? = 0 OR d.version = ?)`, version, version)
+}
+
+// LatestDoc returns the latest version a card tree publishes to: of k.Kind,
+// and with k.Topic for research. None is sdd.ErrNotFound.
+func (tx *Tx) LatestDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, k sdd.CardKey) (sdd.Document, error) {
+	if k.Kind != sdd.DocResearch {
+		return tx.GetDoc(ctx, t, id, k.Kind, 0)
+	}
+	return tx.getDoc(ctx, t, id, k.Kind, ` AND d.topic = ?`, k.Topic)
+}
+
+// getDoc returns the newest version of kind matching the where clause.
+func (tx *Tx) getDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sdd.DocKind, where string, args ...any) (sdd.Document, error) {
 	dt, err := tableOf(kind)
 	if err != nil {
 		return sdd.Document{}, err
@@ -91,8 +105,8 @@ func (tx *Tx) GetDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind sd
 	d := sdd.Document{DocMeta: sdd.DocMeta{Kind: kind}}
 	cols := ", d.body" + strings.Join(append([]string{""}, dt.extra...), ", d.")
 	dest := append(append(metaDest(&d.DocMeta), &d.Body), extras(&d)...)
-	err = tx.row(ctx, metaSelect(dt, cols)+` AND (? = 0 OR d.version = ?) ORDER BY d.version DESC LIMIT 1`,
-		t, id, version, version).Scan(dest...)
+	err = tx.row(ctx, metaSelect(dt, cols)+where+` ORDER BY d.version DESC LIMIT 1`,
+		append([]any{t, id}, args...)...).Scan(dest...)
 	return d, notFound(err, sdd.ErrNotFound)
 }
 

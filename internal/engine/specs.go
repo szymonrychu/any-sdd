@@ -133,6 +133,11 @@ func (e *Engine) UpdateSpec(ctx context.Context, p sdd.Principal, ref string, pa
 			if err := sdd.SpecTransition(s.Status, *patch.Status); err != nil {
 				return err
 			}
+			if *patch.Status == sdd.SpecReview {
+				if err := publishChanged(ctx, tx, p, s); err != nil {
+					return err
+				}
+			}
 			if err := setStatus(ctx, tx, p, s, *patch.Status); err != nil {
 				return err
 			}
@@ -141,6 +146,21 @@ func (e *Engine) UpdateSpec(ctx context.Context, p sdd.Principal, ref string, pa
 		return err
 	})
 	return s, err
+}
+
+// publishChanged publishes every non-empty card tree of s whose compiled body
+// differs from the latest version of its document; an error names the tree.
+func publishChanged(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
+	keys, err := tx.CardKeys(ctx, p.TenantID, s.ID)
+	if err != nil {
+		return err
+	}
+	for _, k := range keys {
+		if _, _, err := publish(ctx, tx, p, s, k, nil, "auto publish on review", true); err != nil {
+			return fmt.Errorf("publish the %s tree: %w", treeName(k), err)
+		}
+	}
+	return nil
 }
 
 // setStatus moves s from its read status to to and records spec_status; a
