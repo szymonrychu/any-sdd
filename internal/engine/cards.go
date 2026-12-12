@@ -361,12 +361,18 @@ func publish(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, key
 
 func treeName(k sdd.CardKey) string { return strings.TrimSpace(string(k.Kind) + " " + k.Topic) }
 
+// writableSpec resolves a writable spec and locks it for the rest of the
+// transaction, so concurrent card writes of one spec cannot both see the same
+// tree (two roots, colliding positions).
 func writableSpec(ctx context.Context, tx *store.Tx, t sdd.TenantID, ref string) (sdd.Spec, error) {
 	s, err := spec(ctx, tx, t, ref)
 	if err != nil {
 		return s, err
 	}
-	return s, writable(s)
+	if err := writable(s); err != nil {
+		return s, err
+	}
+	return s, tx.LockSpec(ctx, t, s.ID)
 }
 
 // cardOf resolves a writable spec and one of its cards; a card of another

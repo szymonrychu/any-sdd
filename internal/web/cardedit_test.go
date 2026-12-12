@@ -78,18 +78,26 @@ func TestCardEditorRefusalRerendersWithTypedValues(t *testing.T) {
 }
 
 func TestCardEditorRefusedSplitDoesNotSave(t *testing.T) {
-	for name, form := range map[string]url.Values{
-		"empty title": {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"1"}, "split_title": {""}},
-		"bad offset":  {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"x"}, "split_title": {"t"}},
-		"negative":    {"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"-1"}, "split_title": {"t"}},
+	for _, tc := range []struct {
+		name, id string
+		form     url.Values
+		msg      string
+	}{
+		{"empty title", "3", url.Values{"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"1"}, "split_title": {""}}, "needs a title"},
+		{"bad offset", "3", url.Values{"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"x"}, "split_title": {"t"}}, "whole number"},
+		{"negative", "3", url.Values{"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"-1"}, "split_title": {"t"}}, "whole number"},
+		{"offset past the body in runes", "3", url.Values{"title": {"a"}, "body": {"\u00e9\r\nc"}, "op": {"split"}, "at": {"4"}, "split_title": {"t"}}, "outside the body (0..3)"},
+		{"root card", "1", url.Values{"title": {"a"}, "body": {"b"}, "op": {"split"}, "at": {"1"}, "split_title": {"t"}}, "the root cannot get a sibling"},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+			form := tc.form
 			form.Set("csrf", "t")
-			resp, _ := post(t, start(t, f, local())+"/specs/alpha/outline/plan/cards/3/edit", form, "t")
+			resp, body := post(t, start(t, f, local())+"/specs/alpha/outline/plan/cards/"+tc.id+"/edit", form, "t")
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Fatalf("status %d", resp.StatusCode)
 			}
+			wantAll(t, body, tc.msg)
 			if len(f.calls) != 0 {
 				t.Errorf("calls %q, want none", f.calls)
 			}

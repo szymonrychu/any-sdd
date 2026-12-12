@@ -70,3 +70,13 @@ func (tx *Tx) SetSpecStatus(ctx context.Context, t sdd.TenantID, id sdd.SpecID, 
 		WHERE tenant_id = ? AND id = ? AND status = ?`, to, t, id, from)
 	return n == 1, err
 }
+
+// LockSpec serializes writes under spec id until the transaction ends: on
+// Postgres it locks the spec row; SQLite already has a single writer.
+func (tx *Tx) LockSpec(ctx context.Context, t sdd.TenantID, id sdd.SpecID) error {
+	if !tx.pg {
+		return nil
+	}
+	_, err := tx.exec(ctx, `SELECT id FROM specs WHERE tenant_id = ? AND id = ? FOR UPDATE`, t, id)
+	return err
+}

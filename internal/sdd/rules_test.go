@@ -129,6 +129,8 @@ func TestValidateInputs(t *testing.T) {
 		{"card title empty", CardInput{Kind: DocPlan}.Validate(), false},
 		{"card title 200", CardInput{Kind: DocPlan, Title: long(200)}.Validate(), true},
 		{"card title 201", CardInput{Kind: DocPlan, Title: long(201)}.Validate(), false},
+		{"card title with newline", CardInput{Kind: DocPlan, Title: "a\nb"}.Validate(), false},
+		{"card title with carriage return", CardPatch{Title: new("a\rb")}.Validate(), false},
 		{"card body too big", CardInput{Kind: DocPlan, Title: "t", Body: long(MaxBody + 1)}.Validate(), false},
 		{"card negative position", CardInput{Kind: DocPlan, Title: "t", Position: -1}.Validate(), false},
 		{"card patch empty", CardPatch{}.Validate(), false},

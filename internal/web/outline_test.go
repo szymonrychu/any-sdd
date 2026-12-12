@@ -195,6 +195,7 @@ func TestCardOpsCallServiceAndRedirect(t *testing.T) {
 		{"join selects the previous sibling", "join", url.Values{"id": {"3"}}, "join 3", "?card=7"},
 		{"delete selects the parent and keeps zoom", "delete", url.Values{"id": {"5"}, "zoom": {"2"}}, "delete 5", "?card=2&zoom=2"},
 		{"drop moves to parent and position", "move", url.Values{"id": {"6"}, "parent": {"3"}, "position": {"0"}, "zoom": {"2"}}, "move 6 to 3@0", "?card=6&zoom=2"},
+		{"drop as last child of the current parent clamps", "move", url.Values{"id": {"3"}, "parent": {"1"}, "position": {"3"}}, "move 3 to 1@2", "?card=3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

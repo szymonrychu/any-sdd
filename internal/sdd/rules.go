@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"unicode/utf8"
 )
 
@@ -123,7 +124,13 @@ func (k CardKey) Validate() error {
 	return runesBetween("topic", k.Topic, 1, 200)
 }
 
-func validTitle(title string) error { return runesBetween("title", title, 1, 200) }
+// validTitle also refuses line breaks: a title becomes a heading when compiled.
+func validTitle(title string) error {
+	if strings.ContainsAny(title, "\r\n") {
+		return invalid("title must be one line")
+	}
+	return runesBetween("title", title, 1, 200)
+}
 
 func validBody(body string) error {
 	if len(body) > MaxBody {

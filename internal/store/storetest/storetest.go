@@ -48,6 +48,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts
 		cases["ConcurrentEdgeInsertsRefuseCycle"] = concurrentEdgeInsertsRefuseCycle
+		cases["LockSpecSerializesCardWrites"] = lockSpecSerializesCardWrites
 	}
 	for name, fn := range cases {
 		t.Run(name, func(t *testing.T) { fn(t, open(t)) })
