@@ -132,7 +132,8 @@ type (
 	}
 	cardUpdateIn struct {
 		cardIn
-		sdd.CardPatch
+		Title *string `json:"title,omitempty" jsonschema:"new title, omit to keep"`
+		Body  *string `json:"body,omitempty" jsonschema:"new body, omit to keep"`
 	}
 	cardMoveIn struct {
 		cardIn
@@ -165,7 +166,8 @@ type (
 // cardTreeAddSchema is written by hand: the SDK cannot infer a schema for the
 // recursive sdd.CardNode.
 var cardTreeAddSchema = map[string]any{
-	"type": "object",
+	"type":                 "object",
+	"additionalProperties": false,
 	"properties": map[string]any{
 		"spec":     map[string]any{"type": "string", "description": "spec name or S-<id>"},
 		"kind":     map[string]any{"type": "string", "description": "plan, research or impl_plan"},
@@ -177,7 +179,8 @@ var cardTreeAddSchema = map[string]any{
 	"required": []string{"spec", "kind", "nodes"},
 	"$defs": map[string]any{
 		"node": map[string]any{
-			"type": "object",
+			"type":                 "object",
+			"additionalProperties": false,
 			"properties": map[string]any{
 				"title":    map[string]any{"type": "string"},
 				"body":     map[string]any{"type": "string"},
@@ -294,7 +297,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		return svc.AddCard(ctx, p, in.Spec, sdd.CardInput{Kind: in.Kind, Topic: in.Topic, Parent: in.Parent, Position: in.Position, Title: in.Title, Body: in.Body})
 	})
 	add(s, t, rw("card_update", "Change a card's title or body."), func(ctx context.Context, p sdd.Principal, in cardUpdateIn) (sdd.Card, error) {
-		return svc.UpdateCard(ctx, p, in.Spec, in.Card, in.CardPatch)
+		return svc.UpdateCard(ctx, p, in.Spec, in.Card, sdd.CardPatch{Title: in.Title, Body: in.Body})
 	})
 	add(s, t, rw("card_move", "Move a card with its branch to a parent and position."), func(ctx context.Context, p sdd.Principal, in cardMoveIn) (sdd.Card, error) {
 		return svc.MoveCard(ctx, p, in.Spec, in.Card, in.Parent, in.Position)

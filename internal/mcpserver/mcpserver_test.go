@@ -273,3 +273,68 @@ func TestCardTreeAddOutlinePublishRoundTrip(t *testing.T) {
 		t.Fatalf("publish got key %+v header %+v note %q", svc.pubKey, svc.pubHeader, svc.pubNote)
 	}
 }
+
+// recSvc records the arguments each card service call receives.
+type recSvc struct {
+	sdd.Service
+	got string
+}
+
+func (r *recSvc) rec(format string, a ...any) { r.got = fmt.Sprintf(format, a...) }
+
+func (r *recSvc) AddCard(_ context.Context, _ sdd.Principal, spec string, in sdd.CardInput) (sdd.Card, error) {
+	r.rec("%s %s %d %d %q %q", spec, in.Kind, in.Parent, in.Position, in.Title, in.Body)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) UpdateCard(_ context.Context, _ sdd.Principal, spec string, id int, p sdd.CardPatch) (sdd.Card, error) {
+	r.rec("%s %d title=%q body=%v", spec, id, *p.Title, p.Body)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) MoveCard(_ context.Context, _ sdd.Principal, spec string, id, parent, pos int) (sdd.Card, error) {
+	r.rec("%s %d %d %d", spec, id, parent, pos)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) DeleteCard(_ context.Context, _ sdd.Principal, spec string, id int) error {
+	r.rec("%s %d", spec, id)
+	return nil
+}
+
+func (r *recSvc) SplitCard(_ context.Context, _ sdd.Principal, spec string, id, at int, title string) (sdd.Card, error) {
+	r.rec("%s %d %d %q", spec, id, at, title)
+	return sdd.Card{}, nil
+}
+
+func (r *recSvc) JoinCard(_ context.Context, _ sdd.Principal, spec string, id int) (sdd.Card, error) {
+	r.rec("%s %d", spec, id)
+	return sdd.Card{}, nil
+}
+
+func TestCardToolsBindArguments(t *testing.T) {
+	tests := []struct {
+		tool string
+		args map[string]any
+		want string
+	}{
+		{"card_add", map[string]any{"spec": "S-1", "kind": "plan", "parent": 2, "position": 1, "title": "t", "body": "b"}, `S-1 plan 2 1 "t" "b"`},
+		{"card_update", map[string]any{"spec": "S-1", "card": 4, "title": "new"}, `S-1 4 title="new" body=<nil>`},
+		{"card_move", map[string]any{"spec": "S-1", "card": 4, "parent": 2, "position": 3}, "S-1 4 2 3"},
+		{"card_delete", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+		{"card_split", map[string]any{"spec": "S-1", "card": 4, "at": 7, "title": "tail"}, `S-1 4 7 "tail"`},
+		{"card_join", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.tool, func(t *testing.T) {
+			svc := &recSvc{}
+			res := call(t, connect(t, svc), tc.tool, tc.args)
+			if res.IsError {
+				t.Fatalf("%s: %v", tc.tool, res.Content[0].(*mcp.TextContent).Text)
+			}
+			if svc.got != tc.want {
+				t.Fatalf("%s bound %q, want %q", tc.tool, svc.got, tc.want)
+			}
+		})
+	}
+}
