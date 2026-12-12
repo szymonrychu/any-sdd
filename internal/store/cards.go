@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -80,10 +81,13 @@ func (tx *Tx) ShiftCards(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, k
 }
 
 // DeleteCards removes the cards with the given ids (at most 1000 per call)
-// and returns how many existed.
+// and returns how many existed; more is sdd.ErrInvalid.
 func (tx *Tx) DeleteCards(ctx context.Context, t sdd.TenantID, ids []int) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
+	}
+	if len(ids) > 1000 {
+		return 0, fmt.Errorf("%w: more than 1000 cards in one delete", sdd.ErrInvalid)
 	}
 	args := []any{t}
 	for _, id := range ids {

@@ -3,7 +3,7 @@ CREATE TABLE cards (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     tenant_id  TEXT NOT NULL,
     spec_id    INTEGER NOT NULL,
-    kind       TEXT NOT NULL CHECK (kind IN ('plan', 'research', 'impl_plan', 'retro')),
+    kind       TEXT NOT NULL,
     topic      TEXT NOT NULL DEFAULT '',
     parent_id  INTEGER NOT NULL DEFAULT 0,
     position   INTEGER NOT NULL DEFAULT 0,

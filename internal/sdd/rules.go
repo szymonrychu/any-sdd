@@ -123,14 +123,20 @@ func (k CardKey) Validate() error {
 	return runesBetween("topic", k.Topic, 1, 200)
 }
 
-func validCard(title, body string) error {
-	if err := runesBetween("title", title, 1, 200); err != nil {
-		return err
-	}
+func validTitle(title string) error { return runesBetween("title", title, 1, 200) }
+
+func validBody(body string) error {
 	if len(body) > MaxBody {
 		return invalid("body exceeds %d bytes", MaxBody)
 	}
 	return nil
+}
+
+func validCard(title, body string) error {
+	if err := validTitle(title); err != nil {
+		return err
+	}
+	return validBody(body)
 }
 
 // Validate checks the input.
@@ -150,12 +156,12 @@ func (p CardPatch) Validate() error {
 		return invalid("nothing to change")
 	}
 	if p.Title != nil {
-		if err := runesBetween("title", *p.Title, 1, 200); err != nil {
+		if err := validTitle(*p.Title); err != nil {
 			return err
 		}
 	}
-	if p.Body != nil && len(*p.Body) > MaxBody {
-		return invalid("body exceeds %d bytes", MaxBody)
+	if p.Body != nil {
+		return validBody(*p.Body)
 	}
 	return nil
 }

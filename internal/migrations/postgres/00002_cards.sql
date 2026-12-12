@@ -3,7 +3,7 @@ CREATE TABLE cards (
     id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     tenant_id  TEXT NOT NULL,
     spec_id    BIGINT NOT NULL,
-    kind       TEXT NOT NULL CHECK (kind IN ('plan', 'research', 'impl_plan', 'retro')),
+    kind       TEXT NOT NULL,
     topic      TEXT NOT NULL DEFAULT '',
     parent_id  BIGINT NOT NULL DEFAULT 0,
     position   BIGINT NOT NULL DEFAULT 0,
