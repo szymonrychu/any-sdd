@@ -29,5 +29,10 @@ pre { overflow-x: auto; padding: 0.5rem; border: 1px solid var(--line); }
 .ol-op input[type=text] { width: 8rem; }
 .ol-op input[type=number] { width: 4rem; }
 .ol-keys { font-size: 0.85em; }
+.ol-card[draggable=true] { cursor: grab; }
+.ol-card.ol-dragging { opacity: 0.5; }
+.ol-card.ol-drop-before { border-top: 4px solid var(--accent); }
+.ol-card.ol-drop-after { border-bottom: 4px solid var(--accent); }
+.ol-card.ol-drop-child { border-right: 8px solid var(--accent); }
 .ce-title { width: 100%; box-sizing: border-box; }
 .ce-body { width: 100%; box-sizing: border-box; min-height: 60vh; }

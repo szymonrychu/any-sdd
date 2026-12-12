@@ -30,9 +30,21 @@ func locate(roots []sdd.OutlineNode, parent, grand *sdd.OutlineNode, id int) (sp
 	return spot{}, false
 }
 
+// cardOpPage runs cardOp and shows a refused operation (a cycle, an invalid
+// place) with the service's own message.
+func (h *handler) cardOpPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	err := h.cardOp(p, w, r)
+	if code, msg, ok := formError(err); ok {
+		h.render(w, r, code, "error.html", map[string]any{"Title": "Card operation refused", "Subject": p.Subject, "Message": msg})
+		return nil
+	}
+	return err
+}
+
 // cardOp runs one button of the outline page (add-child, add-sibling,
-// up, down, indent, outdent, split, join, delete, add-root) and redirects back
-// to the page with the resulting card active.
+// up, down, indent, outdent, split, join, delete, add-root) or a drag and drop
+// move (parent and position fields) and redirects back to the page with the
+// resulting card active.
 func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	key, err := treeKey(r)
 	if err != nil {
@@ -63,7 +75,7 @@ func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request
 			return fmt.Errorf("%w: the root has no sibling", sdd.ErrInvalid)
 		}
 		c, err = add(at.parent.ID, at.idx+1)
-	case "up", "down", "indent", "outdent":
+	case "up", "down", "indent", "outdent", "move":
 		if at.parent == nil {
 			return fmt.Errorf("%w: the root cannot move", sdd.ErrInvalid)
 		}
@@ -79,6 +91,8 @@ func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request
 			}
 			prev := at.sibs[at.idx-1]
 			parent, pos = prev.ID, len(prev.Children)
+		case "move":
+			parent, pos = intParam(r, "parent"), intParam(r, "position")
 		case "outdent":
 			if at.grand == nil {
 				return fmt.Errorf("%w: already at the first level", sdd.ErrInvalid)

@@ -101,7 +101,8 @@ func TestOutlineDocPrefillsImplPlanHeader(t *testing.T) {
 
 type cardOpService struct {
 	outlineService
-	calls []string
+	calls   []string
+	moveErr error
 }
 
 func (f *cardOpService) rec(format string, a ...any) {
@@ -116,7 +117,7 @@ func (f *cardOpService) AddCard(_ context.Context, _ sdd.Principal, _ string, in
 
 func (f *cardOpService) MoveCard(_ context.Context, _ sdd.Principal, _ string, id, parent, position int) (sdd.Card, error) {
 	f.rec("move %d to %d@%d", id, parent, position)
-	return sdd.Card{ID: id}, nil
+	return sdd.Card{ID: id}, f.moveErr
 }
 
 func (f *cardOpService) DeleteCard(_ context.Context, _ sdd.Principal, _ string, id int) error {
@@ -193,6 +194,7 @@ func TestCardOpsCallServiceAndRedirect(t *testing.T) {
 		{"split", "split", url.Values{"id": {"3"}, "at": {"4"}, "title": {"tail"}}, "split 3 at 4 tail", "?card=3"},
 		{"join selects the previous sibling", "join", url.Values{"id": {"3"}}, "join 3", "?card=7"},
 		{"delete selects the parent and keeps zoom", "delete", url.Values{"id": {"5"}, "zoom": {"2"}}, "delete 5", "?card=2&zoom=2"},
+		{"drop moves to parent and position", "move", url.Values{"id": {"6"}, "parent": {"3"}, "position": {"0"}, "zoom": {"2"}}, "move 6 to 3@0", "?card=6&zoom=2"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -251,4 +253,22 @@ func TestOutlineKeyboardHooks(t *testing.T) {
 		t.Fatalf("outline.js status %d", resp.StatusCode)
 	}
 	wantAll(t, js, "form-up", "form-outdent", "link-edit")
+}
+
+func TestCardMoveIntoOwnBranchShowsConflict(t *testing.T) {
+	f := &cardOpService{outlineService: outlineService{tree: opTree()},
+		moveErr: fmt.Errorf("%w: card 2 cannot move under its own branch", sdd.ErrConflict)}
+	resp, body := post(t, start(t, f, local())+"/specs/alpha/outline/plan/card/move", url.Values{"id": {"2"}, "parent": {"5"}, "position": {"0"}}, "t")
+	if resp.StatusCode != http.StatusConflict {
+		t.Errorf("status %d, want 409", resp.StatusCode)
+	}
+	wantAll(t, body, `class="err"`, "card 2 cannot move under its own branch")
+}
+
+func TestOutlineDragHooks(t *testing.T) {
+	base := start(t, &outlineService{tree: opTree()}, local())
+	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
+	wantAll(t, body, `id="form-move"`, `action="/specs/alpha/outline/plan/card/move"`, `name="parent"`, `name="position"`,
+		`id="card-1" data-id="1" data-parent="0" data-position="0" data-children-count="3">`,
+		`id="card-2" data-id="2" data-parent="1" data-position="0" data-children-count="2" draggable="true"`)
 }
