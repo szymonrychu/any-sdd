@@ -9,6 +9,7 @@
 - Card engine: split a card at a character offset, join a card into its previous sibling, add a nested subtree in one call (all or nothing, at most 500 nodes), and publish a tree as the next version of its document (an impl_plan reuses the latest header when none is given). Moving a spec to review publishes every card tree whose compiled body changed, and refuses the move when an impl_plan tree has no header.
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
 - Plan authoring: `doc_put` (engine, so API, CLI, MCP and web) refuses kind `plan` with an invalid-input error; the plan is written as cards and published with `outline_publish`. The bundled skill, the local CLI quickstart and the concepts page teach that method. No import of existing hand-written plans.
+- Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
 - Card MCP tools: `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add` (nested subtree in one call), `outline_get` and `outline_publish`; the server now serves 24 tools.
 - CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
 

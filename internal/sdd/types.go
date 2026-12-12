@@ -254,6 +254,19 @@ type OutlineNode struct {
 	Children []OutlineNode `json:"children"`
 }
 
+// WalkCards visits the tree depth first with the heading level of each card:
+// depth plus one, capped at h6.
+func WalkCards(nodes []OutlineNode, visit func(level int, n OutlineNode)) {
+	var walk func([]OutlineNode, int)
+	walk = func(ns []OutlineNode, depth int) {
+		for _, n := range ns {
+			visit(min(depth+1, 6), n)
+			walk(n.Children, depth+1)
+		}
+	}
+	walk(nodes, 0)
+}
+
 // Approval is one approval decision on a spec.
 type Approval struct {
 	ID       int64           `json:"id"`

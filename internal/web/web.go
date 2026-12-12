@@ -62,7 +62,7 @@ type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
 func New(o Options) http.Handler {
-	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerTasks, registerGraph)
+	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph)
 }
 
 // build mounts the given areas; tests add their own.
@@ -71,9 +71,10 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 		o.Log = slog.Default()
 	}
 	h := &handler{o: o, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
-		"specURL": specURL,
-		"edgeCtx": func(root map[string]any, l any) map[string]any { return map[string]any{"Root": root, "Link": l} },
-		"docURL":  docURL,
+		"specURL":  specURL,
+		"edgeCtx":  func(root map[string]any, l any) map[string]any { return map[string]any{"Root": root, "Link": l} },
+		"docURL":   docURL,
+		"markdown": renderMarkdown,
 	}).ParseFS(templateFS, "templates/*.html"))}
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {
