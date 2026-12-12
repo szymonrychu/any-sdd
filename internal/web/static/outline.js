@@ -78,6 +78,97 @@
     if (did) { e.preventDefault(); }
   });
 
+  // Drag and drop: a dragged card takes its branch along. The upper half of a
+  // target places it before the target, the lower half after it and the right
+  // third makes it the target's last child. The drop submits the hidden move
+  // form; the server refuses a move into the card's own branch as well.
+  var DROPS = ["ol-drop-before", "ol-drop-after", "ol-drop-child"];
+  var dragged = null;
+  var moving = [];
+
+  function branch(card) {
+    var ids = [card.dataset.id];
+    for (var i = 0; i < ids.length; i++) {
+      cards().forEach(function (c) { if (c.dataset.parent === ids[i]) { ids.push(c.dataset.id); } });
+    }
+    return ids;
+  }
+
+  function clearDrops() {
+    cards().forEach(function (c) { c.classList.remove.apply(c.classList, DROPS); });
+  }
+
+  function zone(card, e) {
+    var r = card.getBoundingClientRect();
+    if (card.dataset.parent === "0" || e.clientX > r.left + r.width * 2 / 3) { return "child"; }
+    return e.clientY < r.top + r.height / 2 ? "before" : "after";
+  }
+
+  function target(e) {
+    var card = e.target.closest && e.target.closest(".ol-card");
+    if (!card || !dragged || moving.indexOf(card.dataset.id) >= 0) { return null; }
+    return card;
+  }
+
+  // place returns the new parent and position; positions count the siblings
+  // without the dragged card, so a move down its own list shifts by one.
+  function place(card, where) {
+    if (where === "child") { return [card.dataset.id, Number(card.dataset.childrenCount)]; }
+    var pos = Number(card.dataset.position) + (where === "after" ? 1 : 0);
+    if (dragged.dataset.parent === card.dataset.parent && Number(dragged.dataset.position) < pos) { pos--; }
+    return [card.dataset.parent, pos];
+  }
+
+  outline.addEventListener("dragstart", function (e) {
+    var card = e.target;
+    if (!card.classList || !card.classList.contains("ol-card")) { return; }
+    dragged = card;
+    moving = branch(card);
+    card.classList.add("ol-dragging");
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", card.dataset.id);
+  });
+
+  outline.addEventListener("dragover", function (e) {
+    var card = target(e);
+    clearDrops();
+    if (!card) { return; }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    card.classList.add("ol-drop-" + zone(card, e));
+  });
+
+  outline.addEventListener("drop", function (e) {
+    var card = target(e);
+    clearDrops();
+    var form = document.getElementById("form-move");
+    if (!card || !form) { return; }
+    e.preventDefault();
+    var to = place(card, zone(card, e));
+    form.querySelector("[name=id]").value = dragged.dataset.id;
+    form.querySelector("[name=parent]").value = to[0];
+    form.querySelector("[name=position]").value = to[1];
+    form.requestSubmit();
+  });
+
+  outline.addEventListener("dragend", function () {
+    clearDrops();
+    if (dragged) { dragged.classList.remove("ol-dragging"); }
+    dragged = null;
+    moving = [];
+  });
+
+  // A draggable card would swallow text selection in its own form fields, so
+  // dragging pauses while one of them has focus.
+  outline.addEventListener("focusin", function (e) {
+    var card = e.target.closest(".ol-card");
+    if (card && card.draggable && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) { card.draggable = false; card.dataset.paused = "1"; }
+  });
+  outline.addEventListener("focusout", function (e) {
+    var card = e.target.closest(".ol-card");
+    if (card && card.dataset.paused) { card.draggable = true; delete card.dataset.paused; }
+  });
+
   // Focus the active card after load so shortcuts work without a click and
   // chained presses keep working across page loads.
   (function focusActive() {

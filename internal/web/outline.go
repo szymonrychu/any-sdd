@@ -14,7 +14,7 @@ import (
 // registerOutline adds the document view of a card tree and its publish form.
 func registerOutline(page pageRegistrar) {
 	page("GET /specs/{spec}/outline/{kind}", (*handler).outlinePage)
-	page("POST /specs/{spec}/outline/{kind}/card/{op}", (*handler).cardOp)
+	page("POST /specs/{spec}/outline/{kind}/card/{op}", (*handler).cardOpPage)
 	page("GET /specs/{spec}/outline/{kind}/doc", (*handler).outlineDoc)
 	page("POST /specs/{spec}/outline/{kind}/publish", (*handler).outlinePublish)
 }
@@ -99,10 +99,12 @@ func (h *handler) outlinePublish(p sdd.Principal, w http.ResponseWriter, r *http
 }
 
 // outCard is one card on the outline page; State is "active", "trail" (an
-// ancestor of the active card), "child" (a child of it) or empty.
+// ancestor of the active card), "child" (a child of it) or empty; Kids counts
+// its children.
 type outCard struct {
 	sdd.Card
 	State string
+	Kids  int
 	Href  string
 	Zoom  string
 }
@@ -181,7 +183,7 @@ func buildColumns(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (c
 		for _, g := range level {
 			og := outGroup{Label: g.label}
 			for _, n := range g.nodes {
-				c := outCard{Card: n.Card, Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID)}
+				c := outCard{Card: n.Card, Kids: len(n.Children), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID)}
 				switch {
 				case n.ID == active:
 					c.State = "active"

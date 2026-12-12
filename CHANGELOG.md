@@ -11,6 +11,7 @@
 - Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
 - Web: an outline page per card tree (`/specs/{spec}/outline/{kind}`) lays cards out in columns by depth with the active card, its trail and its children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
 - Web: keyboard shortcuts on the outline page (`static/outline.js`): arrows navigate, Enter edits, Ctrl+arrows move among siblings or indent and outdent, Tab and Shift+Tab indent and outdent; each key submits the matching button form.
+- Web: drag and drop on the outline page: drag a card (its branch comes along) onto the upper or lower half of another card to place it before or after, or onto its right third to make it the last child; the drop posts a move with parent and position, and a refused move (into its own branch) shows the service message.
 
 ## v0.1.1 - 2026-12-09
 
