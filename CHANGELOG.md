@@ -8,6 +8,7 @@
 - Card engine: add (one root per tree), update, move (whole branch, same tree, no cycles, siblings renumbered), delete (whole branch) and outline read, each write recording a `card_changed` event, plus a pure compile of a card tree to markdown.
 - Card engine: split a card at a character offset, join a card into its previous sibling, add a nested subtree in one call (all or nothing, at most 500 nodes), and publish a tree as the next version of its document (an impl_plan reuses the latest header when none is given). Moving a spec to review publishes every card tree whose compiled body changed, and refuses the move when an impl_plan tree has no header.
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
+- CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
 
 ## v0.1.2 - 2026-12-12
 
