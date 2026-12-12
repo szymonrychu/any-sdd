@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- `examples/with-any-rag/compose.yaml` starts on fresh volumes: a `data-init` job hands both named volumes to uid 65532 before the non-root services start (they failed with "unable to open database file"). `ANY_SDD_IMAGE` and `ANY_RAG_IMAGE` pick other images.
+
+### Added
+
+- `mise run smoke:compose` (`scripts/smoke-compose-rag.sh`) runs the with-any-rag example, creates one spec and finds it with an any-rag search; CI runs it in release-dry-run with the snapshot image.
+
 ## v0.1.1 - 2026-12-09
 
 Final review fixes: correctness, Windows paths, scale.
