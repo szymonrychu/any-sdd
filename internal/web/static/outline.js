@@ -19,7 +19,9 @@
 
   function go(card) {
     var link = card && card.querySelector("h2 a");
-    if (link) { link.click(); }
+    if (!link) { return false; }
+    link.click();
+    return true;
   }
 
   function siblings(card) {
@@ -30,49 +32,49 @@
   function navigate(card, key) {
     var sib = siblings(card);
     var i = sib.indexOf(card);
-    if (key === "ArrowUp") { go(sib[i - 1]); }
-    if (key === "ArrowDown") { go(sib[i + 1]); }
+    if (key === "ArrowUp") { return go(sib[i - 1]); }
+    if (key === "ArrowDown") { return go(sib[i + 1]); }
     if (key === "ArrowLeft") {
-      go(cards().filter(function (c) { return c.dataset.id === card.dataset.parent; })[0]);
+      return go(cards().filter(function (c) { return c.dataset.id === card.dataset.parent; })[0]);
     }
-    if (key === "ArrowRight") {
-      go(cards().filter(function (c) { return c.dataset.parent === card.dataset.id; })
-        .sort(function (a, b) { return Number(a.dataset.position) - Number(b.dataset.position); })[0]);
-    }
+    return go(cards().filter(function (c) { return c.dataset.parent === card.dataset.id; })
+      .sort(function (a, b) { return Number(a.dataset.position) - Number(b.dataset.position); })[0]);
   }
 
   function submit(id) {
     var form = document.getElementById(id);
-    if (form) { form.requestSubmit(); }
+    if (!form) { return false; }
+    form.requestSubmit();
+    return true;
   }
 
   // edit opens whatever edit control the page exposes: a link with id
   // link-edit, else the inline edit form.
   function edit() {
     var link = document.getElementById("link-edit");
-    if (link) { link.click(); return; }
+    if (link) { link.click(); return true; }
     var field = document.querySelector("#form-edit input[name=title]");
-    if (field) { field.focus(); }
+    if (!field) { return false; }
+    field.focus();
+    return true;
   }
 
+  // Shortcuts act only while the active card itself holds focus (it is
+  // tabindex=0), so Tab keeps moving focus normally everywhere else.
   document.addEventListener("keydown", function (e) {
-    if (e.defaultPrevented || e.altKey || e.metaKey) { return; }
-    var t = e.target;
-    if (t && t.matches && t.matches("input, textarea, select, button, [contenteditable]")) { return; }
+    if (e.defaultPrevented || e.altKey || e.metaKey || e.repeat || e.isComposing) { return; }
     var card = active();
-    if (!card) { return; }
-    var handled = true;
+    if (!card || e.target !== card) { return; }
+    var did = false;
     if (e.key === "Enter" && !e.ctrlKey && !e.shiftKey) {
-      edit();
-    } else if (e.key === "Tab") {
-      submit(e.shiftKey ? "form-outdent" : "form-indent");
+      did = edit();
+    } else if (e.key === "Tab" && !e.ctrlKey) {
+      did = submit(e.shiftKey ? "form-outdent" : "form-indent");
     } else if (e.key in MOVES && e.ctrlKey) {
-      submit(MOVES[e.key]);
+      did = submit(MOVES[e.key]);
     } else if (e.key in MOVES && !e.ctrlKey && !e.shiftKey) {
-      navigate(card, e.key);
-    } else {
-      handled = false;
+      did = navigate(card, e.key);
     }
-    if (handled) { e.preventDefault(); }
+    if (did) { e.preventDefault(); }
   });
 })();

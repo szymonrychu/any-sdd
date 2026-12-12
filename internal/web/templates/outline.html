@@ -11,7 +11,7 @@
 <div class="outline" id="outline" data-active="{{.Active.ID}}">
 {{range $n, $col := .Cols}}<div class="ol-col" data-depth="{{$n}}">
 {{range .}}<div class="ol-group"><p class="ol-label">{{.Label}}</p>
-{{range .Cards}}<article class="ol-card {{.State}}" id="card-{{.ID}}" data-id="{{.ID}}" data-parent="{{.Parent}}" data-position="{{.Position}}"{{if eq .State "active"}} aria-current="true"{{end}}>
+{{range .Cards}}<article class="ol-card {{.State}}" id="card-{{.ID}}" data-id="{{.ID}}" data-parent="{{.Parent}}" data-position="{{.Position}}"{{if eq .State "active"}} aria-current="true" tabindex="0"{{end}}>
 <h2><a href="{{$.Base}}{{.Href}}">{{.Title}}</a></h2>
 <div class="ol-body">{{markdown .Body}}</div>
 <p class="muted"><a href="{{$.Base}}{{.Zoom}}">zoom</a></p>
