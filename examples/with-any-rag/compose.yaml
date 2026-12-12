@@ -1,21 +1,40 @@
 # Both services side by side. any-rag runs without OIDC here, so any-sdd sends
 # no token; with OIDC, serve any-rag over https and set ANY_SDD_RAG__TOKEN.
+#
+# ANY_SDD_IMAGE and ANY_RAG_IMAGE pick other images (a local build, a pinned
+# version); pin them to X.Y.Z tags for reproducible runs.
 services:
+  # Named volumes are created root-owned and both images run as non-root
+  # (uid 65532), so one short job hands them over before either service starts.
+  data-init:
+    image: busybox:1.37
+    command: ["chown", "65532:65532", "/sdd", "/rag"]
+    volumes:
+      - sdd-data:/sdd
+      - rag-data:/rag
+
   any-sdd:
-    image: ghcr.io/szymonrychu/any-sdd:latest
+    image: ${ANY_SDD_IMAGE:-ghcr.io/szymonrychu/any-sdd:latest}
     command: ["serve", "--config", "/etc/any-sdd.yaml", "--insecure"]
     volumes:
       - ./any-sdd.yaml:/etc/any-sdd.yaml:ro
       - sdd-data:/data
     ports: ["127.0.0.1:8080:8080"]
-    depends_on: [any-rag]
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+      any-rag:
+        condition: service_started
   any-rag:
-    image: ghcr.io/szymonrychu/any-rag:latest
+    image: ${ANY_RAG_IMAGE:-ghcr.io/szymonrychu/any-rag:latest}
     command: ["serve", "--config", "/etc/any-rag.yaml", "--insecure"]
     volumes:
       - ./any-rag.yaml:/etc/any-rag.yaml:ro
       - rag-data:/data
     ports: ["127.0.0.1:8081:8080"]
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
 volumes:
   sdd-data:
   rag-data:

@@ -145,6 +145,12 @@ jobs:
           go build -o "$RUNNER_TEMP/any-sdd" ./cmd/any-sdd
           trap '[ $? = 0 ] || docker logs any-sdd 2>&1 | tail -n 40; docker stop any-sdd >/dev/null 2>&1 || true' EXIT
           scripts/docs-quickstart.sh "$RUNNER_TEMP/any-sdd" docs/quickstart/service.md
+      # examples/with-any-rag end to end: the snapshot any-sdd image next to the
+      # published any-rag, one spec pushed by the worker and found by search.
+      - name: Compose smoke test with any-rag
+        run: |
+          version=$(jq -r .version dist/metadata.json)
+          ANY_SDD_IMAGE="ghcr.io/szymonrychu/any-sdd:${version}-amd64" mise run smoke:compose
       # The release config relies on goreleaser dropping empty tags entries: no
       # floating tags must still succeed and must not render them.
       - name: Snapshot without floating tags
