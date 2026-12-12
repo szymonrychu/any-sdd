@@ -24,12 +24,19 @@ func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd
 		if err := writable(s); err != nil {
 			return err
 		}
-		if d, err = tx.InsertDoc(ctx, p.TenantID, s.ID, in, p.Subject); err != nil {
-			return err
-		}
-		return event(ctx, tx, p, s, sdd.EvDocPut, map[string]string{"kind": string(in.Kind), "version": strconv.Itoa(d.Version)})
+		d, err = putDoc(ctx, tx, p, s, in)
+		return err
 	})
 	return d, err
+}
+
+// putDoc stores the next version of a validated document and records doc_put.
+func putDoc(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in sdd.DocInput) (sdd.Document, error) {
+	d, err := tx.InsertDoc(ctx, p.TenantID, s.ID, in, p.Subject)
+	if err != nil {
+		return d, err
+	}
+	return d, event(ctx, tx, p, s, sdd.EvDocPut, map[string]string{"kind": string(in.Kind), "version": strconv.Itoa(d.Version)})
 }
 
 // GetDoc returns one version of a document, the latest for version 0.

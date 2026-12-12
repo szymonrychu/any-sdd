@@ -43,6 +43,13 @@ func (tx *Tx) ListCards(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, k 
 		ORDER BY c.parent_id, c.position, c.id`, t, spec, k.Kind, k.Topic)
 }
 
+// CardKeys returns the key of every non-empty tree of a spec, ordered by kind then topic.
+func (tx *Tx) CardKeys(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) ([]sdd.CardKey, error) {
+	return collect(ctx, tx, func(r scanner) (k sdd.CardKey, err error) {
+		return k, r.Scan(&k.Kind, &k.Topic)
+	}, `SELECT DISTINCT kind, topic FROM cards WHERE tenant_id = ? AND spec_id = ? ORDER BY kind, topic`, t, spec)
+}
+
 // UpdateCardFields sets the non-nil fields; a missing card is sdd.ErrNotFound.
 func (tx *Tx) UpdateCardFields(ctx context.Context, t sdd.TenantID, id int, p sdd.CardPatch) error {
 	q, args := `UPDATE cards SET updated_at = {now}`, []any{}
