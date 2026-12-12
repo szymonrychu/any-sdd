@@ -3,6 +3,11 @@ replicaCount: 2
 image:
   tag: 0.1.0
 insecure: false
+imagePullSecrets:
+  - name: regcred
+global:
+  imagePullSecrets:
+    - name: regcred
 config:
   server:
     public_url: https://any-sdd.example.com
