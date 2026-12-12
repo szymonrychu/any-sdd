@@ -10,6 +10,14 @@
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
 - CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
 
+## v0.1.2 - 2026-12-12
+
+Chart: pull secrets for private registries.
+
+### Added
+
+- Chart value `imagePullSecrets` (default `[]`) rendered into the Deployment pod spec; `values.schema.json` accepts `imagePullSecrets` and `global`, so a helmfile that sets `global.imagePullSecrets` on every release installs the chart.
+
 ## v0.1.1 - 2026-12-09
 
 Final review fixes: correctness, Windows paths, scale.
