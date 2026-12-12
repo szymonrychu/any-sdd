@@ -109,6 +109,7 @@ func (f *cardOpService) rec(format string, a ...any) {
 }
 
 func (f *cardOpService) AddCard(_ context.Context, _ sdd.Principal, _ string, in sdd.CardInput) (sdd.Card, error) {
+	f.key = sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
 	f.rec("add %d@%d %s", in.Parent, in.Position, in.Title)
 	return sdd.Card{ID: 99}, nil
 }
@@ -206,6 +207,18 @@ func TestCardOpsCallServiceAndRedirect(t *testing.T) {
 				t.Errorf("calls %v, want %q", f.calls, tc.call)
 			}
 		})
+	}
+}
+
+func TestCardOpTakesTopicFromPostBody(t *testing.T) {
+	f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+	form := url.Values{"id": {"2"}, "title": {"x"}, "topic": {"a b"}, "csrf": {"t"}}
+	resp := postDoc(t, start(t, f, local())+"/specs/alpha/outline/research/card/add-child", form, "t")
+	if resp.StatusCode != http.StatusSeeOther || !strings.Contains(resp.Header.Get("Location"), "topic=a+b") && !strings.Contains(resp.Header.Get("Location"), "topic=a%20b") {
+		t.Fatalf("status %d location %q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if want := (sdd.CardKey{Kind: sdd.DocResearch, Topic: "a b"}); f.key != want {
+		t.Errorf("key %+v, want %+v", f.key, want)
 	}
 }
 
