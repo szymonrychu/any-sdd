@@ -33,12 +33,10 @@ func newOutlineCmd() *cobra.Command {
 		Short: "Print the card tree: indented ids and titles",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, err := kindArg(args[1])
+			key, err := cardKey(cmd, args[1])
 			if err != nil {
 				return err
 			}
-			key := sdd.CardKey{Kind: kind}
-			key.Topic, _ = cmd.Flags().GetString("topic")
 			return serve(cmd, func(ctx context.Context, svc sdd.Service, p sdd.Principal) (result, error) {
 				nodes, err := svc.Outline(ctx, p, args[0], key)
 				if err != nil {
@@ -55,12 +53,10 @@ func newOutlineCmd() *cobra.Command {
 		Short: "Compile the card tree into the next version of the document",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, err := kindArg(args[1])
+			key, err := cardKey(cmd, args[1])
 			if err != nil {
 				return err
 			}
-			key := sdd.CardKey{Kind: kind}
-			key.Topic, _ = cmd.Flags().GetString("topic")
 			note, _ := cmd.Flags().GetString("note")
 			var header *sdd.ImplPlan
 			if f, _ := cmd.Flags().GetString("impl-plan-file"); f != "" {

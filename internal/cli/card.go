@@ -45,9 +45,20 @@ func addBodyFlags(cmd *cobra.Command) {
 	cmd.MarkFlagsMutuallyExclusive("body", "file")
 }
 
-func addPlaceFlags(cmd *cobra.Command) {
-	cmd.Flags().Int("parent", 0, "parent card id (0 adds the root)")
+func addPlaceFlags(cmd *cobra.Command, parentHelp string) {
+	cmd.Flags().Int("parent", 0, parentHelp)
 	cmd.Flags().Int("position", 0, "0-based position among siblings (default: last)")
+}
+
+// cardKey builds the CardKey from a kind argument and --topic.
+func cardKey(cmd *cobra.Command, kindName string) (sdd.CardKey, error) {
+	kind, err := kindArg(kindName)
+	if err != nil {
+		return sdd.CardKey{}, err
+	}
+	key := sdd.CardKey{Kind: kind}
+	key.Topic, _ = cmd.Flags().GetString("topic")
+	return key, nil
 }
 
 func cardLine(c sdd.Card, verb string) (result, error) {
@@ -86,7 +97,7 @@ func newCardCmd() *cobra.Command {
 	add.Flags().String("topic", "", "research topic")
 	add.Flags().String("title", "", "card title (required)")
 	_ = add.MarkFlagRequired("title")
-	addPlaceFlags(add)
+	addPlaceFlags(add, "parent card id (0 adds the root)")
 	addBodyFlags(add)
 
 	update := &cobra.Command{
@@ -97,6 +108,9 @@ func newCardCmd() *cobra.Command {
 			id, err := atoi(args[1])
 			if err != nil {
 				return err
+			}
+			if !cmd.Flags().Changed("title") && !cmd.Flags().Changed("body") && !cmd.Flags().Changed("file") {
+				return usagef("give at least one of --title, --body, --file")
 			}
 			var patch sdd.CardPatch
 			if cmd.Flags().Changed("title") {
@@ -141,7 +155,7 @@ func newCardCmd() *cobra.Command {
 			})
 		},
 	}
-	addPlaceFlags(move)
+	addPlaceFlags(move, "new parent card id")
 	_ = move.MarkFlagRequired("parent")
 
 	del := &cobra.Command{
@@ -210,7 +224,7 @@ func newCardCmd() *cobra.Command {
 		Short: "Add a nested subtree from a JSON file of {title, body, children} nodes",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			kind, err := kindArg(args[1])
+			key, err := cardKey(cmd, args[1])
 			if err != nil {
 				return err
 			}
@@ -226,8 +240,6 @@ func newCardCmd() *cobra.Command {
 			if err := json.Unmarshal(raw, &nodes); err != nil {
 				return usagef("--file: %v", err)
 			}
-			key := sdd.CardKey{Kind: kind}
-			key.Topic, _ = cmd.Flags().GetString("topic")
 			parent, _ := cmd.Flags().GetInt("parent")
 			return serve(cmd, func(ctx context.Context, svc sdd.Service, p sdd.Principal) (result, error) {
 				cs, err := svc.AddCardTree(ctx, p, args[0], key, parent, positionFlag(cmd), nodes)
@@ -240,7 +252,7 @@ func newCardCmd() *cobra.Command {
 	}
 	tree.Flags().String("topic", "", "research topic")
 	tree.Flags().String("file", "", "JSON array of nodes, - for stdin (required)")
-	addPlaceFlags(tree)
+	addPlaceFlags(tree, "parent card id (0 adds the root)")
 
 	cmd.AddCommand(add, update, move, del, split, join, tree)
 	return cmd

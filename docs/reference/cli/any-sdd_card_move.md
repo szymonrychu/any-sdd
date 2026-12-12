@@ -10,7 +10,7 @@ any-sdd card move <spec> <id> [flags]
 
 ```
   -h, --help           help for move
-      --parent int     parent card id (0 adds the root)
+      --parent int     new parent card id
       --position int   0-based position among siblings (default: last)
 ```
 

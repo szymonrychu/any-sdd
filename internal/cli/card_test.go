@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/szymonrychu/any-sdd/internal/cli"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
@@ -36,5 +37,28 @@ func TestCardEditsShowInOutlineAndPublish(t *testing.T) {
 	}
 	if out := s.mustRun("doc", "get", "alpha", "plan"); !strings.Contains(out, "# Root") || !strings.Contains(out, "### Leaf") {
 		t.Fatalf("doc %q", out)
+	}
+}
+
+func TestCardUsageErrors(t *testing.T) {
+	cases := []struct {
+		name  string
+		stdin string
+		args  []string
+	}{
+		{"non-numeric id", "", []string{"card", "delete", "alpha", "x"}},
+		{"body with file", "", []string{"card", "add", "alpha", "plan", "--title", "T", "--body", "b", "--file", "-"}},
+		{"tree without file", "", []string{"card", "tree", "alpha", "plan"}},
+		{"tree bad json", "not json", []string{"card", "tree", "alpha", "plan", "--file", "-"}},
+		{"update nothing", "", []string{"card", "update", "alpha", "1"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSession(t, "")
+			s.stdin = c.stdin
+			if _, err := s.run(c.args...); cli.ExitCode(err) != cli.ExitUsage {
+				t.Fatalf("err %v", err)
+			}
+		})
 	}
 }
