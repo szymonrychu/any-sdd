@@ -19,7 +19,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `POST /api/v1/specs/{spec}/cards/tree` | add nested `nodes` (`{title,body,children}`) under `parent` at `position` in one call (`kind`, `topic` pick the tree); returns the new cards depth first | 201 |
 | `PATCH`, `DELETE /api/v1/specs/{spec}/cards/{id}` | change `title`, `body`; delete the card and its subtree | 200, 204 |
 | `POST /api/v1/specs/{spec}/cards/{id}/move` | move the branch `{parent,position}` | 200 |
-| `POST /api/v1/specs/{spec}/cards/{id}/split` | cut the body at byte offset `at`; the tail becomes the next sibling titled `title` (returned) | 200 |
+| `POST /api/v1/specs/{spec}/cards/{id}/split` | cut the body at rune offset `at`; the tail becomes the next sibling titled `title` (returned) | 200 |
 | `POST /api/v1/specs/{spec}/cards/{id}/join` | merge into the previous sibling (returned) | 200 |
 | `GET /api/v1/specs/{spec}/outline/{kind}?topic=` | the card tree as nested nodes (`[]` when empty) | 200 |
 | `POST /api/v1/specs/{spec}/outline/{kind}/publish` | compile the tree to the next document version `{topic,impl_plan,note}`; returns the document | 201 |
