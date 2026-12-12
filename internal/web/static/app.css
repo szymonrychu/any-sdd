@@ -15,3 +15,17 @@ progress { width: 10rem; }
 .err { color: #cf222e; }
 #graph { height: 24rem; border: 1px solid var(--line); }
 pre { overflow-x: auto; padding: 0.5rem; border: 1px solid var(--line); }
+.outline { display: flex; gap: 1rem; overflow-x: auto; align-items: flex-start; padding-bottom: 1rem; }
+.ol-col { flex: 0 0 18rem; display: flex; flex-direction: column; gap: 1rem; }
+.ol-label { margin: 0 0 0.25rem; color: var(--muted); font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.05em; }
+.ol-card { border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 0.4rem; padding: 0.4rem 0.7rem; margin-bottom: 0.5rem; }
+.ol-card h2 { font-size: 1em; margin: 0.2rem 0; }
+.ol-card.trail { border-left-color: var(--muted); }
+.ol-card.child { border-left-color: var(--accent); }
+.ol-card.active { border-color: var(--accent); border-left-width: 6px; box-shadow: 0 0 0 2px var(--accent); }
+.ol-body { overflow-wrap: anywhere; }
+.ol-ops { display: flex; flex-wrap: wrap; gap: 0.4rem; border-top: 1px dashed var(--line); padding-top: 0.4rem; }
+.ol-edit { flex: 1 0 100%; }
+.ol-edit textarea { width: 100%; box-sizing: border-box; }
+.ol-op input[type=text] { width: 8rem; }
+.ol-op input[type=number] { width: 4rem; }
