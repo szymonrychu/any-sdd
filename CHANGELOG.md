@@ -7,6 +7,14 @@
 - Card store: migration 00002 adds the `cards` table (one tree per spec, kind and research topic) with the domain types, validation and store methods the card-tree authoring builds on.
 - Card engine: add (one root per tree), update, move (whole branch, same tree, no cycles, siblings renumbered), delete (whole branch) and outline read, each write recording a `card_changed` event, plus a pure compile of a card tree to markdown.
 
+## v0.1.2 - 2026-12-12
+
+Chart: pull secrets for private registries.
+
+### Added
+
+- Chart value `imagePullSecrets` (default `[]`) rendered into the Deployment pod spec; `values.schema.json` accepts `imagePullSecrets` and `global`, so a helmfile that sets `global.imagePullSecrets` on every release installs the chart.
+
 ## v0.1.1 - 2026-12-09
 
 Final review fixes: correctness, Windows paths, scale.

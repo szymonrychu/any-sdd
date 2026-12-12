@@ -164,10 +164,12 @@ func cardDeleteMany(t *testing.T, s *store.Store) {
 	key := sdd.CardKey{Kind: sdd.DocPlan}
 	root := addCard(t, s, tenantA, sp.ID, sdd.CardInput{Kind: sdd.DocPlan, Title: "root"})
 	a := addCard(t, s, tenantA, sp.ID, sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Title: "a"})
-	ids := []int{a.ID, root.ID}
+	// Padding sits between the real ids so the second one lands in a later chunk.
+	ids := []int{a.ID}
 	for i := 0; i < 2500; i++ {
 		ids = append(ids, 1_000_000+i)
 	}
+	ids = append(ids, root.ID)
 	write(t, s, func(tx *store.Tx) error {
 		if n, err := tx.DeleteCards(ctx, tenantA, ids); n != 2 || err != nil {
 			t.Errorf("delete many: %d %v, want 2", n, err)
