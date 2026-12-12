@@ -29,7 +29,7 @@ func (f *docService) GetDoc(_ context.Context, _ sdd.Principal, spec string, kin
 	if version == 0 {
 		version = 3
 	}
-	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script>"}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script> [x](javascript:alert(1))"}
 	switch kind {
 	case sdd.DocResearch:
 		d.Topic = "cache <i>design</i>"
@@ -143,10 +143,29 @@ func TestUnknownKindIs404(t *testing.T) {
 	}
 }
 
-func TestBodyIsEscaped(t *testing.T) {
-	_, body := get(t, start(t, &docService{}, local())+"/specs/alpha/docs/plan")
-	if strings.Contains(body, "<script>x") || !strings.Contains(body, "&lt;script&gt;x&lt;/script&gt;") {
-		t.Errorf("body not escaped:\n%s", body)
+func TestBodyIsRenderedAsSafeMarkdown(t *testing.T) {
+	f := &docService{}
+	base := start(t, f, local())
+	_, body := get(t, base+"/specs/alpha/docs/plan")
+	if strings.Contains(body, "<script>x") {
+		t.Errorf("raw html passed through:\n%s", body)
+	}
+	if strings.Contains(body, "javascript:") {
+		t.Errorf("javascript: link passed through:\n%s", body)
+	}
+	if !strings.Contains(body, "<p>body v3") {
+		t.Errorf("body not rendered as markdown:\n%s", body)
+	}
+}
+
+func TestPlanPageHasNoWriteLink(t *testing.T) {
+	base := start(t, &docService{}, local())
+	for kind, want := range map[string]bool{"plan": false, "research": true, "retro": true} {
+		_, body := get(t, base+"/specs/alpha/docs/"+kind)
+		if got := strings.Contains(body, "/docs/"+kind+"/edit"); got != want {
+			t.Errorf("%s page write link = %v, want %v", kind, got, want)
+		}
+		wantAll(t, body, "/specs/alpha/outline/"+kind+"/doc")
 	}
 }
 
