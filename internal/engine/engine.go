@@ -82,6 +82,10 @@ func (e *Engine) access(t sdd.TenantID) sdd.Access {
 			a = tc.Access
 		}
 	}
+	return accessOf(a)
+}
+
+func accessOf(a config.Access) sdd.Access {
 	return sdd.Access{Readers: a.Readers, Writers: a.Writers, Approvers: a.Approvers, Admins: a.Admins}
 }
 
