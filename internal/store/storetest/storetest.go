@@ -43,6 +43,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"CardListOrdered":             cardListOrdered,
 		"CardReposition":              cardReposition,
 		"CardDelete":                  cardDelete,
+		"CardDeleteMany":              cardDeleteMany,
 	}
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts

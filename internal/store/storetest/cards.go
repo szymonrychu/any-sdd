@@ -157,3 +157,27 @@ func cardDelete(t *testing.T, s *store.Store) {
 		return nil
 	})
 }
+
+func cardDeleteMany(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "delmany")
+	key := sdd.CardKey{Kind: sdd.DocPlan}
+	root := addCard(t, s, tenantA, sp.ID, sdd.CardInput{Kind: sdd.DocPlan, Title: "root"})
+	a := addCard(t, s, tenantA, sp.ID, sdd.CardInput{Kind: sdd.DocPlan, Parent: root.ID, Title: "a"})
+	ids := []int{a.ID, root.ID}
+	for i := 0; i < 2500; i++ {
+		ids = append(ids, 1_000_000+i)
+	}
+	write(t, s, func(tx *store.Tx) error {
+		if n, err := tx.DeleteCards(ctx, tenantA, ids); n != 2 || err != nil {
+			t.Errorf("delete many: %d %v, want 2", n, err)
+		}
+		return nil
+	})
+	read(t, s, func(tx *store.Tx) error {
+		if cs, _ := tx.ListCards(ctx, tenantA, sp.ID, key); len(cs) != 0 {
+			t.Errorf("after delete = %v, want none", titles(cs))
+		}
+		return nil
+	})
+}

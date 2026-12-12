@@ -2,8 +2,7 @@ package store
 
 import (
 	"context"
-	"fmt"
-	"strings"
+	"slices"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -80,18 +79,21 @@ func (tx *Tx) ShiftCards(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, k
 	return err
 }
 
-// DeleteCards removes the cards with the given ids (at most 1000 per call)
-// and returns how many existed; more is sdd.ErrInvalid.
+// DeleteCards removes the cards with the given ids and returns how many
+// existed. Any number of ids is accepted; they are deleted in chunks of
+// refsPerQuery.
 func (tx *Tx) DeleteCards(ctx context.Context, t sdd.TenantID, ids []int) (int64, error) {
-	if len(ids) == 0 {
-		return 0, nil
+	var total int64
+	for chunk := range slices.Chunk(ids, refsPerQuery) {
+		args := []any{t}
+		for _, id := range chunk {
+			args = append(args, id)
+		}
+		n, err := tx.exec(ctx, `DELETE FROM cards WHERE tenant_id = ? AND id IN (`+marks(len(chunk))+`)`, args...)
+		if err != nil {
+			return total, err
+		}
+		total += n
 	}
-	if len(ids) > 1000 {
-		return 0, fmt.Errorf("%w: more than 1000 cards in one delete", sdd.ErrInvalid)
-	}
-	args := []any{t}
-	for _, id := range ids {
-		args = append(args, id)
-	}
-	return tx.exec(ctx, `DELETE FROM cards WHERE tenant_id = ? AND id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)`, args...)
+	return total, nil
 }
