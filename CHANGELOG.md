@@ -9,6 +9,15 @@
 - Card engine: split a card at a character offset, join a card into its previous sibling, add a nested subtree in one call (all or nothing, at most 500 nodes), and publish a tree as the next version of its document (an impl_plan reuses the latest header when none is given). Moving a spec to review publishes every card tree whose compiled body changed, and refuses the move when an impl_plan tree has no header.
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
 - Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
+- CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
+
+## v0.1.2 - 2026-12-12
+
+Chart: pull secrets for private registries.
+
+### Added
+
+- Chart value `imagePullSecrets` (default `[]`) rendered into the Deployment pod spec; `values.schema.json` accepts `imagePullSecrets` and `global`, so a helmfile that sets `global.imagePullSecrets` on every release installs the chart.
 
 ## v0.1.1 - 2026-12-09
 

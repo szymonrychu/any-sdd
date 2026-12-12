@@ -11,6 +11,11 @@
         "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}
       }
     },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}
+    },
+    "global": {"type": "object"},
     "replicaCount": {"type": "integer", "minimum": 1},
     "insecure": {"type": "boolean"},
     "config": {"type": "object"},

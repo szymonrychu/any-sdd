@@ -18,6 +18,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 
 * [any-sdd approvals](any-sdd_approvals.md)	 - List the approvals of a spec, newest first
 * [any-sdd approve](any-sdd_approve.md)	 - Approve or reject a spec in review
+* [any-sdd card](any-sdd_card.md)	 - Edit the cards of a document tree
 * [any-sdd config](any-sdd_config.md)	 - Inspect the effective configuration
 * [any-sdd doc](any-sdd_doc.md)	 - Put, read and list the versioned documents of a spec
 * [any-sdd edge](any-sdd_edge.md)	 - Add or remove edges between specs and tasks
@@ -27,6 +28,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd logout](any-sdd_logout.md)	 - Forget the cached token of the remote instance
 * [any-sdd mcp](any-sdd_mcp.md)	 - Run the MCP server over stdio (proxies to the remote when remote.url is set)
 * [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
+* [any-sdd outline](any-sdd_outline.md)	 - Read and publish a document's card tree
 * [any-sdd rag](any-sdd_rag.md)	 - Push specs and tasks to any-rag
 * [any-sdd serve](any-sdd_serve.md)	 - Run the HTTP service (API, MCP and web UI, per server.roles)
 * [any-sdd skills](any-sdd_skills.md)	 - Show or install the any-sdd agent skill
