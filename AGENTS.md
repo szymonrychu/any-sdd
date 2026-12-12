@@ -13,6 +13,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/sdd`: the `Service` interface (the one seam every frontend uses) and domain types
 - `internal/engine`: local `Service` implementation
 - `internal/migrations`: goose migrations for SQLite and Postgres
+- `internal/backup`: the admin backup archive format (copied from any-rag)
 - `internal/store`: persistence (SQLite and Postgres)
 - `internal/api`: HTTP API over sdd.Service (routes, health, readiness, server lifecycle)
 - `internal/auth`: OIDC bearer verifier and tenants from groups
@@ -23,7 +24,7 @@ All packages are under `internal/` except `cmd/`. Packages marked (planned) arri
 - `internal/web`: web UI
 - `internal/version`: build info injected via ldflags
 
-Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`, except the `migrate` CLI command, which imports it only to open and migrate. The one other exception is `cli`, which imports `engine` only in data.go's `openService` (local mode) and serve.go, like any-rag.
+Dependency direction: `cli`, `api`, `mcpserver` and `web` depend on `sdd` (plus `config` and `auth`); `engine` and `client` implement `sdd.Service`. Nothing outside `engine` imports `store`, except the `migrate` CLI command, which imports it only to open and migrate. The one other exception is `cli`, which imports `engine` only in data.go's `openService` (local mode), serve.go and admin.go (the admin backup commands, local only, like any-rag's).
 
 ## Commands
 
