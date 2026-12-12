@@ -2,20 +2,24 @@
 
 ## Unreleased
 
+## v0.2.0 - 2026-12-12
+
+Card trees: plans, requirements, designs and research are authored as trees of cards and published as document versions.
+
 ### Added
 
-- Card store: migration 00002 adds the `cards` table (one tree per spec, kind and research topic) with the domain types, validation and store methods the card-tree authoring builds on.
-- Card engine: add (one root per tree), update, move (whole branch, same tree, no cycles, siblings renumbered), delete (whole branch) and outline read, each write recording a `card_changed` event, plus a pure compile of a card tree to markdown.
-- Card engine: split a card at a character offset, join a card into its previous sibling, add a nested subtree in one call (all or nothing, at most 500 nodes), and publish a tree as the next version of its document (an impl_plan reuses the latest header when none is given). Moving a spec to review publishes every card tree whose compiled body changed, and refuses the move when an impl_plan tree has no header.
-- Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
-- Plan authoring: `doc_put` (engine, so API, CLI, MCP and web) refuses kind `plan` with an invalid-input error; the plan is written as cards and published with `outline_publish`. The bundled skill, the local CLI quickstart and the concepts page teach that method. No import of existing hand-written plans.
-- Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
-- Web: an outline page per card tree (`/specs/{spec}/outline/{kind}`) lays cards out in columns by depth with the active card, its trail and its children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
-- Web: keyboard shortcuts on the outline page (`static/outline.js`): arrows navigate, Enter edits, Ctrl+arrows move among siblings or indent and outdent, Tab and Shift+Tab indent and outdent; each key submits the matching button form.
-- Web: drag and drop on the outline page: drag a card (its branch comes along) onto the upper or lower half of another card to place it before or after, or onto its right third to make it the last child; the drop posts a move with parent and position, and a refused move (into its own branch) shows the service message.
-- Web: the outline page's edit button opens a full-screen single-card editor (`/specs/{spec}/outline/{kind}/cards/{id}/edit`): title, a large body textarea, save, and split at the cursor (a small static script fills the offset; without it the offset is typed). Refusals re-render the form with the message.
-- Card MCP tools: `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add` (nested subtree in one call), `outline_get` and `outline_publish`; the server now serves 24 tools.
-- CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
+- Card trees for every kind (one tree per spec and kind, per topic for research): migration 00002 adds the `cards` table; the engine adds, updates, moves (whole branch, same tree, no cycles), deletes (whole branch), splits at a character offset, joins into the previous sibling, adds a nested subtree in one call (all or nothing, at most 500 nodes) and reads the outline, each write recording a `card_changed` event.
+- Publish: a tree compiles to markdown and is published explicitly as the next version of its document (an impl_plan reuses the latest header when none is given), and automatically when a spec moves to review (every tree whose compiled body changed; refused when an impl_plan tree has no header).
+- Card API, remote client, CLI (`card add|update|move|delete|split|join|tree`, `outline get|publish`) and MCP tools (`card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add`, `outline_get`, `outline_publish`; the server serves 24 tools); HTTP routes `/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`.
+- Web outline page per card tree (`/specs/{spec}/outline/{kind}`): cards in columns by depth with the active card, its trail and children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
+- Web keyboard shortcuts on the outline page: arrows navigate, Enter edits, Ctrl+arrows move among siblings or indent and outdent, Tab and Shift+Tab indent and outdent.
+- Web drag and drop: drag a card with its branch onto the upper or lower half of another card to place it before or after, or onto its right third to make it the last child; a refused move shows the service message.
+- Web full-screen card editor (`/specs/{spec}/outline/{kind}/cards/{id}/edit`): title, large body textarea, save, and split at the cursor.
+- Web documents render with goldmark (raw HTML dropped); a per-tree document view links each card heading to its card and publishes the tree.
+
+### Changed
+
+- Breaking: `doc_put` (API, CLI, MCP, web) refuses kind `plan` with an invalid-input error; write the plan as cards and publish it with `outline_publish`. Existing hand-written plans are not imported and there is no backward compatibility. The bundled skill, quickstart and concepts page teach the card method, and the web plan page no longer offers a manual new version.
 
 ### Fixed
 
