@@ -10,6 +10,7 @@
 - Card API: `sdd.Service`, the HTTP API (`/specs/{spec}/cards`, `/cards/tree`, `/outline/{kind}`, `/outline/{kind}/publish`) and the remote client gain card add, update, move, delete, split, join, tree add, outline and publish.
 - Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
 - Web: an outline page per card tree (`/specs/{spec}/outline/{kind}`) lays cards out in columns by depth with the active card, its trail and its children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
+- Web: the outline page's edit button opens a full-screen single-card editor (`/specs/{spec}/outline/{kind}/cards/{id}/edit`): title, a large body textarea, save, and split at the cursor (a small static script fills the offset; without it the offset is typed). Refusals re-render the form with the message.
 
 ## v0.1.1 - 2026-12-09
 
