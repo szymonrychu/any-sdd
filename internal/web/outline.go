@@ -38,7 +38,7 @@ func flattenCards(tree []sdd.OutlineNode) []docCard {
 
 func treeKey(r *http.Request) (sdd.CardKey, error) {
 	kind, err := docKind(r)
-	return sdd.CardKey{Kind: kind, Topic: r.URL.Query().Get("topic")}, err
+	return sdd.CardKey{Kind: kind, Topic: r.FormValue("topic")}, err
 }
 
 func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
