@@ -1,12 +1,12 @@
 # Concepts
 
-**Spec.** The unit of work, `S-<n>` with a unique lowercase name (`notes-page`), a title and free labels. Its plan document is the spec itself: what, why, scope and design. A spec has a status, documents, tasks, approvals and a history.
+**Spec.** The unit of work, `S-<n>` with a unique lowercase name (`notes-page`), a title and free labels. Its plan document is the spec itself: what, why, scope and design, authored as a tree of cards and published. A spec has a status, documents, tasks, approvals and a history.
 
 **Documents.** Four kinds per spec, each an append-only series of versions (1, 2, ...; the latest wins, earlier ones stay readable with `doc get --version`):
 
 | Kind | Holds | Extra field |
 |---|---|---|
-| `plan` | the spec itself | none |
+| `plan` | the spec itself, authored only through cards (`doc_put` refuses it) | none |
 | `research` | findings that back the plan | `topic` |
 | `impl_plan` | the implementation plan | header: goal, architecture, tech_stack, constraints, review_focus |
 | `retro` | what was learned | none |

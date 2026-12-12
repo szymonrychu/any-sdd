@@ -59,7 +59,8 @@ func inReview(t *testing.T, e *engine.Engine, name string) {
 	t.Helper()
 	ctx := t.Context()
 	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: name, Title: "T"}))
-	must(e.PutDoc(ctx, writer, name, sdd.DocInput{Kind: sdd.DocPlan, Body: "v1"}))
+	must(e.AddCard(ctx, writer, name, sdd.CardInput{Kind: sdd.DocPlan, Title: "Plan"}))
+	must(e.PublishOutline(ctx, writer, name, sdd.CardKey{Kind: sdd.DocPlan}, nil, ""))
 	must(e.UpdateSpec(ctx, writer, name, status(sdd.SpecReview)))
 }
 
@@ -90,7 +91,7 @@ func TestAccessDeniedPerRole(t *testing.T) {
 			}
 			_, err := e.GetSpec(ctx, c.p, "s")
 			check(c.read, err)
-			_, err = e.PutDoc(ctx, c.p, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "b"})
+			_, err = e.PutDoc(ctx, c.p, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "b"})
 			check(c.write, err)
 			_, err = e.Approve(ctx, c.p, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove})
 			check(c.approved, err)
@@ -124,7 +125,7 @@ func TestSpecLifecycleDraftReviewApprove(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()
 	inReview(t, e, "s")
-	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "v2"}))
+	must(e.PublishOutline(ctx, writer, "s", sdd.CardKey{Kind: sdd.DocPlan}, nil, "v2"))
 	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "r"}))
 	a := must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove, Note: "ok"}))
 	if a.Versions[sdd.DocPlan] != 2 || a.Versions[sdd.DocResearch] != 1 || len(a.Versions) != 2 || a.By != approver.Subject {
@@ -159,11 +160,11 @@ func TestDocVersionsIncrementPerKind(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()
 	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "T"}))
-	for _, k := range []sdd.DocKind{sdd.DocPlan, sdd.DocPlan, sdd.DocRetro} {
+	for _, k := range []sdd.DocKind{sdd.DocResearch, sdd.DocResearch, sdd.DocRetro} {
 		must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: k, Body: string(k)}))
 	}
-	if d := must(e.GetDoc(ctx, writer, "s", sdd.DocPlan, 0)); d.Version != 2 {
-		t.Fatalf("latest plan version = %d", d.Version)
+	if d := must(e.GetDoc(ctx, writer, "s", sdd.DocResearch, 0)); d.Version != 2 {
+		t.Fatalf("latest research version = %d", d.Version)
 	}
 	if ms := must(e.ListDocs(ctx, writer, "s", sdd.DocRetro)); len(ms) != 1 || ms[0].Version != 1 {
 		t.Fatalf("retro versions = %+v", ms)
@@ -175,8 +176,20 @@ func TestPutDocOnArchivedConflicts(t *testing.T) {
 	ctx := t.Context()
 	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "T"}))
 	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecArchived)))
-	_, err := e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "b"})
+	_, err := e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "b"})
 	wantErr(t, err, sdd.ErrConflict)
+}
+
+func TestPutDocRefusesPlan(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "T"}))
+	_, err := e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "b"})
+	wantErr(t, err, sdd.ErrInvalid)
+	if ms := must(e.ListDocs(ctx, writer, "s", sdd.DocPlan)); len(ms) != 0 {
+		t.Fatalf("plan versions after refusal = %+v", ms)
+	}
+	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "r"}))
 }
 
 func TestEventsRecordedForEachWrite(t *testing.T) {
@@ -198,6 +211,7 @@ func TestEventsRecordedForEachWrite(t *testing.T) {
 	}
 	want := []string{
 		`spec_created u-a null`,
+		`card_changed u-a {"card":"1","kind":"plan","op":"add","topic":""}`,
 		`doc_put u-a {"kind":"plan","version":"1"}`,
 		`spec_status u-a {"from":"draft","to":"review"}`,
 		`spec_updated u-a null`,

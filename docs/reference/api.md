@@ -1,6 +1,6 @@
 # HTTP API
 
-Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.issuer` every client is the local principal; with it send `Authorization: Bearer <token>` and, when the token grants several tenants, `X-Any-Sdd-Tenant`. `{spec}` is a spec name (or `S-<n>`), `{kind}` one of `plan`, `research`, `impl_plan`, `retro`, `{id}` a task id (`T-<n>` or `<n>`) on task routes and a card id (`<n>`) on card routes. The CLI and MCP tools take the same inputs; the field names are in the [CLI reference](cli/any-sdd.md).
+Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.issuer` every client is the local principal; with it send `Authorization: Bearer <token>` and, when the token grants several tenants, `X-Any-Sdd-Tenant`. `{spec}` is a spec name (or `S-<n>`), `{kind}` one of `plan`, `research`, `impl_plan`, `retro` (`plan` is read-only here: it is published from its card tree), `{id}` a task id (`T-<n>` or `<n>`) on task routes and a card id (`<n>`) on card routes. The CLI and MCP tools take the same inputs; the field names are in the [CLI reference](cli/any-sdd.md).
 
 | Route | Purpose | Success |
 |---|---|---|
@@ -11,7 +11,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `GET /api/v1/specs/{spec}` | spec with documents, progress, blockers, approval | 200 |
 | `PATCH /api/v1/specs/{spec}` | change `title`, `labels`, `status` | 200 |
 | `GET /api/v1/specs/{spec}/docs/{kind}?version=` | read a document (latest by default) | 200 |
-| `POST /api/v1/specs/{spec}/docs/{kind}` | store the next version `{body,note,topic,impl_plan}` | 201 |
+| `POST /api/v1/specs/{spec}/docs/{kind}` | store the next version `{body,note,topic,impl_plan}` for `research`, `impl_plan`, `retro`; `plan` returns 400 (publish it with the outline publish route) | 201 |
 | `GET /api/v1/specs/{spec}/docs/{kind}/versions` | list versions | 200 |
 | `GET`, `POST /api/v1/specs/{spec}/approvals` | list; approve or reject `{verdict,note}` | 200, 201 |
 | `GET /api/v1/specs/{spec}/graph` | nodes, edges, rollup and Mermaid | 200 |

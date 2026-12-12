@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -9,12 +10,16 @@ import (
 )
 
 // PutDoc stores the next version of a document; an archived spec is sdd.ErrConflict.
+// The plan is authored through cards, so kind plan is sdd.ErrInvalid.
 func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd.DocInput) (d sdd.Document, err error) {
 	if err = e.allow(p, sdd.RoleWrite); err != nil {
 		return d, err
 	}
 	if err = in.Validate(); err != nil {
 		return d, err
+	}
+	if in.Kind == sdd.DocPlan {
+		return d, fmt.Errorf("%w: plan is authored through cards; use outline_publish", sdd.ErrInvalid)
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
 		s, err := spec(ctx, tx, p.TenantID, ref)
