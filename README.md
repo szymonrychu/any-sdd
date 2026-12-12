@@ -25,7 +25,7 @@ Full walk-throughs: [local CLI](docs/quickstart/local-cli.md), [MCP over stdio](
 ## Documentation
 
 - [Concepts](docs/concepts.md): specs, documents, statuses, approvals, tasks, edges, progress, history, tenants
-- Guides: [agents](docs/guides/agents.md), [OIDC and tenants](docs/guides/oidc-and-tenants.md), [web UI](docs/running/web-ui.md), [pushing to any-rag](docs/guides/rag.md), [operations](docs/guides/operations.md); configs in [examples](examples)
+- Guides: [agents](docs/guides/agents.md), [OIDC and tenants](docs/guides/oidc-and-tenants.md), [web UI](docs/running/web-ui.md), [pushing to any-rag](docs/guides/rag.md), [operations](docs/guides/operations.md), [admin backup](docs/guides/admin-backup.md); configs in [examples](examples)
 - [Configuration reference](docs/reference/config.md) and [JSON schema](docs/reference/config.schema.json)
 - [CLI reference](docs/reference/cli/any-sdd.md), [HTTP API](docs/reference/api.md)
 

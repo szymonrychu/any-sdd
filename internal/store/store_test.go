@@ -87,3 +87,107 @@ func TestOpenSQLiteFromDataDirWithURLCharacters(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestBackupMovesBetweenDialects copies SQLite to Postgres and back: every row
+// survives both hops unchanged (SQLite timestamps carry milliseconds, which
+// Postgres keeps exactly).
+func TestBackupMovesBetweenDialects(t *testing.T) {
+	url := os.Getenv("ANY_SDD_TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("ANY_SDD_TEST_POSTGRES_URL not set; the Postgres suite runs in CI")
+	}
+	sqliteDB := func() *store.Store {
+		return open(t, config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "a.db")})
+	}
+	src := sqliteDB()
+	storetest.Fill(t, src)
+	want := storetest.Dump(t, src)
+
+	db, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err := db.Exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+		t.Fatal(err)
+	}
+	pg := open(t, config.Database{Driver: "postgres", URL: url})
+	if err := storetest.Load(t, pg, want, false); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Equal(t, storetest.Dump(t, pg), want)
+
+	dst := sqliteDB()
+	if err := storetest.Load(t, dst, storetest.Dump(t, pg), false); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Equal(t, storetest.Dump(t, dst), want)
+}
+
+// TestBackupCoversEverySchemaColumn fails when a migration adds a column the
+// backup does not carry.
+func TestBackupCoversEverySchemaColumn(t *testing.T) {
+	want := map[string]bool{}
+	for _, tb := range store.BackupTables {
+		for _, c := range tb.Columns {
+			want[tb.Name+"."+c.Name] = true
+		}
+	}
+	check := func(t *testing.T, db *sql.DB, q string) {
+		t.Helper()
+		rows, err := db.Query(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = rows.Close() }()
+		got := map[string]bool{}
+		for rows.Next() {
+			var col string
+			if err := rows.Scan(&col); err != nil {
+				t.Fatal(err)
+			}
+			got[col] = true
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
+		for c := range got {
+			if !want[c] {
+				t.Errorf("schema column %s is not backed up", c)
+			}
+		}
+		for c := range want {
+			if !got[c] {
+				t.Errorf("backed-up column %s is not in the schema", c)
+			}
+		}
+	}
+	t.Run("sqlite", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "a.db")
+		open(t, config.Database{Driver: "sqlite", URL: "file:" + path})
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		check(t, db, `SELECT m.name || '.' || p.name FROM sqlite_master m, pragma_table_info(m.name) p
+			WHERE m.type = 'table' AND m.name NOT IN ('sqlite_sequence', 'goose_db_version')`)
+	})
+	t.Run("postgres", func(t *testing.T) {
+		url := os.Getenv("ANY_SDD_TEST_POSTGRES_URL")
+		if url == "" {
+			t.Skip("ANY_SDD_TEST_POSTGRES_URL not set; the Postgres suite runs in CI")
+		}
+		db, err := sql.Open("pgx", url)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = db.Close() }()
+		if _, err := db.Exec("DROP SCHEMA public CASCADE; CREATE SCHEMA public"); err != nil {
+			t.Fatal(err)
+		}
+		open(t, config.Database{Driver: "postgres", URL: url})
+		check(t, db, `SELECT table_name || '.' || column_name FROM information_schema.columns
+			WHERE table_schema = 'public' AND table_name <> 'goose_db_version'`)
+	})
+}

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `any-sdd admin export --out <file>` and `any-sdd admin import <file> [--replace]`: a full backup of every tenant (specs, document versions, approvals, tasks, edges, history, RAG cursor, ids kept) as a portable `.tar.gz`, restorable into SQLite or Postgres from either. Local only, admin of every tenant. Same archive layout as any-rag's admin backup. See the [admin backup guide](docs/guides/admin-backup.md).
+
 ## v0.1.1 - 2026-12-09
 
 Final review fixes: correctness, Windows paths, scale.
