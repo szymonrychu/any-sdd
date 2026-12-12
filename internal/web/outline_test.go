@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -96,4 +97,134 @@ func TestOutlineDocPrefillsImplPlanHeader(t *testing.T) {
 	base := start(t, &outlineService{}, local())
 	_, body := get(t, base+"/specs/alpha/outline/impl_plan/doc")
 	wantAll(t, body, `value="ship it"`, "c1\nc2</textarea>", `action="/specs/alpha/outline/impl_plan/publish"`, `name="csrf"`)
+}
+
+type cardOpService struct {
+	outlineService
+	calls []string
+}
+
+func (f *cardOpService) rec(format string, a ...any) {
+	f.calls = append(f.calls, fmt.Sprintf(format, a...))
+}
+
+func (f *cardOpService) AddCard(_ context.Context, _ sdd.Principal, _ string, in sdd.CardInput) (sdd.Card, error) {
+	f.rec("add %d@%d %s", in.Parent, in.Position, in.Title)
+	return sdd.Card{ID: 99}, nil
+}
+
+func (f *cardOpService) MoveCard(_ context.Context, _ sdd.Principal, _ string, id, parent, position int) (sdd.Card, error) {
+	f.rec("move %d to %d@%d", id, parent, position)
+	return sdd.Card{ID: id}, nil
+}
+
+func (f *cardOpService) DeleteCard(_ context.Context, _ sdd.Principal, _ string, id int) error {
+	f.rec("delete %d", id)
+	return nil
+}
+
+func (f *cardOpService) SplitCard(_ context.Context, _ sdd.Principal, _ string, id, at int, title string) (sdd.Card, error) {
+	f.rec("split %d at %d %s", id, at, title)
+	return sdd.Card{ID: 98}, nil
+}
+
+func (f *cardOpService) JoinCard(_ context.Context, _ sdd.Principal, _ string, id int) (sdd.Card, error) {
+	f.rec("join %d", id)
+	return sdd.Card{ID: 7}, nil
+}
+
+func (f *cardOpService) UpdateCard(_ context.Context, _ sdd.Principal, _ string, id int, patch sdd.CardPatch) (sdd.Card, error) {
+	f.rec("update %d %s/%s", id, *patch.Title, *patch.Body)
+	return sdd.Card{ID: id}, nil
+}
+
+// tree: 1 root; children 2 (child 5, 6), 3, 4.
+func opTree() []sdd.OutlineNode {
+	n := func(id int, kids ...sdd.OutlineNode) sdd.OutlineNode {
+		return node(id, fmt.Sprintf("T%d", id), "", kids...)
+	}
+	tree := []sdd.OutlineNode{n(1, n(2, n(5), n(6)), n(3), n(4))}
+	var fix func(ns []sdd.OutlineNode, parent int)
+	fix = func(ns []sdd.OutlineNode, parent int) {
+		for i := range ns {
+			ns[i].Parent, ns[i].Position = parent, i
+			fix(ns[i].Children, ns[i].ID)
+		}
+	}
+	fix(tree, 0)
+	return tree
+}
+
+func TestOutlineColumnsTrailAndZoom(t *testing.T) {
+	base := start(t, &outlineService{tree: opTree()}, local())
+	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
+	wantAll(t, body, `data-depth="0"`, `data-depth="2"`, `class="ol-card trail" id="card-1"`, `class="ol-card trail" id="card-2"`,
+		`class="ol-card active" id="card-5" data-id="5" data-parent="2" data-position="0"`, `under T2`, `id="form-indent"`, "delete branch")
+	_, body = get(t, base+"/specs/alpha/outline/plan?card=2")
+	wantAll(t, body, `class="ol-card child" id="card-5"`, `class="ol-card child" id="card-6"`)
+	_, body = get(t, base+"/specs/alpha/outline/plan?zoom=2")
+	wantAll(t, body, `id="card-2"`, `id="card-5"`, `name="zoom" value="2"`)
+	for _, gone := range []string{`id="card-1"`, `id="card-3"`} {
+		if strings.Contains(body, gone) {
+			t.Errorf("zoom shows %s", gone)
+		}
+	}
+}
+
+func TestOutlineEmptyTreeOffersRootForm(t *testing.T) {
+	_, body := get(t, start(t, &outlineService{}, local())+"/specs/alpha/outline/plan")
+	wantAll(t, body, `action="/specs/alpha/outline/plan/card/add-root"`, "Add root card")
+}
+
+func TestCardOpsCallServiceAndRedirect(t *testing.T) {
+	tests := []struct {
+		name, op string
+		form     url.Values
+		call     string
+		loc      string
+	}{
+		{"add child appends", "add-child", url.Values{"id": {"2"}, "title": {"x"}}, "add 2@1073741824 x", "?card=99"},
+		{"add sibling after", "add-sibling", url.Values{"id": {"3"}, "title": {"x"}}, "add 1@2 x", "?card=99"},
+		{"move up", "up", url.Values{"id": {"3"}}, "move 3 to 1@0", "?card=3"},
+		{"move down", "down", url.Values{"id": {"3"}}, "move 3 to 1@2", "?card=3"},
+		{"indent under previous sibling as last child", "indent", url.Values{"id": {"3"}}, "move 3 to 2@2", "?card=3"},
+		{"outdent right after the parent", "outdent", url.Values{"id": {"5"}}, "move 5 to 1@1", "?card=5"},
+		{"split", "split", url.Values{"id": {"3"}, "at": {"4"}, "title": {"tail"}}, "split 3 at 4 tail", "?card=3"},
+		{"join selects the previous sibling", "join", url.Values{"id": {"3"}}, "join 3", "?card=7"},
+		{"delete selects the parent and keeps zoom", "delete", url.Values{"id": {"5"}, "zoom": {"2"}}, "delete 5", "?card=2&zoom=2"},
+		{"edit", "edit", url.Values{"id": {"3"}, "title": {"a"}, "body": {"b"}}, "update 3 a/b", "?card=3"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+			tc.form.Set("csrf", "t")
+			resp := postDoc(t, start(t, f, local())+"/specs/alpha/outline/plan/card/"+tc.op, tc.form, "t")
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan"+tc.loc {
+				t.Fatalf("status %d location %q", resp.StatusCode, resp.Header.Get("Location"))
+			}
+			if len(f.calls) != 1 || f.calls[0] != tc.call {
+				t.Errorf("calls %v, want %q", f.calls, tc.call)
+			}
+		})
+	}
+}
+
+func TestCardOpsRefuseImpossibleMoves(t *testing.T) {
+	for _, tc := range []struct{ op, id string }{{"indent", "2"}, {"up", "2"}, {"down", "4"}, {"outdent", "2"}, {"up", "1"}} {
+		t.Run(tc.op+tc.id, func(t *testing.T) {
+			f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+			resp := postDoc(t, start(t, f, local())+"/specs/alpha/outline/plan/card/"+tc.op, url.Values{"id": {tc.id}, "csrf": {"t"}}, "t")
+			if resp.StatusCode != http.StatusBadRequest || len(f.calls) != 0 {
+				t.Errorf("status %d calls %v", resp.StatusCode, f.calls)
+			}
+		})
+	}
+}
+
+func TestCardOpNeedsCSRF(t *testing.T) {
+	f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+	resp := postDoc(t, start(t, f, local())+"/specs/alpha/outline/plan/card/delete", url.Values{"id": {"3"}}, "t")
+	if resp.StatusCode == http.StatusSeeOther || len(f.calls) != 0 {
+		t.Errorf("status %d calls %v", resp.StatusCode, f.calls)
+	}
 }
