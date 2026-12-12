@@ -11,18 +11,13 @@ import (
 // line separates cards.
 func Compile(tree []sdd.OutlineNode) string {
 	var parts []string
-	var walk func([]sdd.OutlineNode, int)
-	walk = func(nodes []sdd.OutlineNode, depth int) {
-		for _, n := range nodes {
-			part := strings.Repeat("#", min(depth+1, 6)) + " " + n.Title
-			if body := strings.TrimRight(n.Body, "\n"); body != "" {
-				part += "\n\n" + body
-			}
-			parts = append(parts, part)
-			walk(n.Children, depth+1)
+	sdd.WalkCards(tree, func(level int, n sdd.OutlineNode) {
+		part := strings.Repeat("#", level) + " " + n.Title
+		if body := strings.TrimRight(n.Body, "\n"); body != "" {
+			part += "\n\n" + body
 		}
-	}
-	walk(tree, 0)
+		parts = append(parts, part)
+	})
 	if len(parts) == 0 {
 		return ""
 	}

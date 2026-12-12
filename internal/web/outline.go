@@ -25,13 +25,12 @@ type docCard struct {
 	Body  template.HTML
 }
 
-// flattenCards lists the tree depth first with the heading level of each card
-// (depth plus one, capped at h6, as the compile function does).
-func flattenCards(nodes []sdd.OutlineNode, depth int, out []docCard) []docCard {
-	for _, n := range nodes {
-		out = append(out, docCard{ID: n.ID, Level: min(depth+1, 6), Title: n.Title, Body: renderMarkdown(n.Body)})
-		out = flattenCards(n.Children, depth+1, out)
-	}
+// flattenCards lists the tree depth first with the heading level of each card.
+func flattenCards(tree []sdd.OutlineNode) []docCard {
+	var out []docCard
+	sdd.WalkCards(tree, func(level int, n sdd.OutlineNode) {
+		out = append(out, docCard{ID: n.ID, Level: level, Title: n.Title, Body: renderMarkdown(n.Body)})
+	})
 	return out
 }
 
@@ -63,7 +62,7 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	}
 	h.render(w, r, http.StatusOK, "outlinedoc.html", map[string]any{
 		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
-		"TopicQuery": url.QueryEscape(key.Topic), "Cards": flattenCards(tree, 0, nil),
+		"TopicQuery": url.QueryEscape(key.Topic), "Cards": flattenCards(tree),
 		"Plan": ip, "Constraints": strings.Join(ip.Constraints, "\n"), "ReviewFocus": strings.Join(ip.ReviewFocus, "\n"),
 	})
 	return nil

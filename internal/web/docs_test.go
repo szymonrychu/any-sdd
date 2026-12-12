@@ -29,7 +29,7 @@ func (f *docService) GetDoc(_ context.Context, _ sdd.Principal, spec string, kin
 	if version == 0 {
 		version = 3
 	}
-	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script>"}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script> [x](javascript:alert(1))"}
 	switch kind {
 	case sdd.DocResearch:
 		d.Topic = "cache <i>design</i>"
@@ -149,6 +149,9 @@ func TestBodyIsRenderedAsSafeMarkdown(t *testing.T) {
 	_, body := get(t, base+"/specs/alpha/docs/plan")
 	if strings.Contains(body, "<script>x") {
 		t.Errorf("raw html passed through:\n%s", body)
+	}
+	if strings.Contains(body, "javascript:") {
+		t.Errorf("javascript: link passed through:\n%s", body)
 	}
 	if !strings.Contains(body, "<p>body v3") {
 		t.Errorf("body not rendered as markdown:\n%s", body)
