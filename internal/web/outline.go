@@ -15,6 +15,8 @@ import (
 func registerOutline(page pageRegistrar) {
 	page("GET /specs/{spec}/outline/{kind}", (*handler).outlinePage)
 	page("POST /specs/{spec}/outline/{kind}/card/{op}", (*handler).cardOp)
+	page("GET /specs/{spec}/outline/{kind}/cards/{id}/edit", (*handler).cardEditForm)
+	page("POST /specs/{spec}/outline/{kind}/cards/{id}/edit", (*handler).cardEditPost)
 	page("GET /specs/{spec}/outline/{kind}/doc", (*handler).outlineDoc)
 	page("POST /specs/{spec}/outline/{kind}/publish", (*handler).outlinePublish)
 }
@@ -239,8 +241,9 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
 		"Topic": key.Topic, "Cols": cols, "Active": act, "Empty": len(tree) == 0, "Zoom": zoom, "IsRoot": isRoot,
 		"Ops": outOps, "Base": specURL(spec) + "/outline/" + string(key.Kind),
-		"DocHref": specURL(spec) + "/outline/" + string(key.Kind) + "/doc" + outlineQuery(key, 0, 0),
-		"Unzoom":  outlineQuery(key, active, 0),
+		"DocHref":   specURL(spec) + "/outline/" + string(key.Kind) + "/doc" + outlineQuery(key, 0, 0),
+		"Unzoom":    outlineQuery(key, active, 0),
+		"EditQuery": outlineQuery(key, 0, zoom),
 	})
 	return nil
 }

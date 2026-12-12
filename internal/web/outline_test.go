@@ -193,7 +193,6 @@ func TestCardOpsCallServiceAndRedirect(t *testing.T) {
 		{"split", "split", url.Values{"id": {"3"}, "at": {"4"}, "title": {"tail"}}, "split 3 at 4 tail", "?card=3"},
 		{"join selects the previous sibling", "join", url.Values{"id": {"3"}}, "join 3", "?card=7"},
 		{"delete selects the parent and keeps zoom", "delete", url.Values{"id": {"5"}, "zoom": {"2"}}, "delete 5", "?card=2&zoom=2"},
-		{"edit", "edit", url.Values{"id": {"3"}, "title": {"a"}, "body": {"b"}}, "update 3 a/b", "?card=3"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

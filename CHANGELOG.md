@@ -12,8 +12,13 @@
 - Web: document pages render markdown with goldmark (raw HTML dropped), a per-tree document view (`/specs/{spec}/outline/{kind}/doc`) links each card heading to its card and publishes the tree (impl_plan header prefilled); the plan page no longer offers a manual new version.
 - Web: an outline page per card tree (`/specs/{spec}/outline/{kind}`) lays cards out in columns by depth with the active card, its trail and its children highlighted, zoom on one branch, and a button per operation (add child or sibling, edit, move up or down, indent, outdent, split, join, delete branch); the spec page links to each kind's outline.
 - Web: keyboard shortcuts on the outline page (`static/outline.js`): arrows navigate, Enter edits, Ctrl+arrows move among siblings or indent and outdent, Tab and Shift+Tab indent and outdent; each key submits the matching button form.
+- Web: the outline page's edit button opens a full-screen single-card editor (`/specs/{spec}/outline/{kind}/cards/{id}/edit`): title, a large body textarea, save, and split at the cursor (a small static script fills the offset; without it the offset is typed). Refusals re-render the form with the message.
 - Card MCP tools: `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_tree_add` (nested subtree in one call), `outline_get` and `outline_publish`; the server now serves 24 tools.
 - CLI: `card add|update|move|delete|split|join|tree` and `outline get|publish` author and publish card trees from the command line.
+
+### Fixed
+
+- Chart: pods set `enableServiceLinks: false`, so Kubernetes no longer injects `ANY_SDD_*` service-link variables that the config loader warned about on every start.
 
 ## v0.1.2 - 2026-12-12
 

@@ -16,12 +16,7 @@
 <div class="ol-body">{{markdown .Body}}</div>
 <p class="muted"><a href="{{$.Base}}{{.Zoom}}">zoom</a></p>
 {{if eq .State "active"}}<div class="ol-ops" id="ol-ops">
-<form method="post" action="{{$.Base}}/card/edit" id="form-edit" class="ol-edit">
-<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="topic" value="{{$.Topic}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="zoom" value="{{$.Zoom}}">
-<p><label>Title <input type="text" name="title" value="{{.Title}}" required maxlength="200"></label></p>
-<p><label>Body<br><textarea name="body" rows="6" cols="40">{{.Body}}</textarea></label></p>
-<button type="submit">edit</button>
-</form>
+<p class="ol-edit"><a href="{{$.Base}}/cards/{{.ID}}/edit{{$.EditQuery}}" id="link-edit">edit</a></p>
 {{range $.Ops}}{{if or (not $.IsRoot) (eq .Name "add-child") (eq .Name "delete")}}<form method="post" action="{{$.Base}}/card/{{.Name}}" id="form-{{.Name}}" class="ol-op">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="topic" value="{{$.Topic}}"><input type="hidden" name="id" value="{{$.Active.ID}}"><input type="hidden" name="zoom" value="{{$.Zoom}}">
 {{if eq .Input "title"}}<input type="text" name="title" placeholder="title" required maxlength="200" aria-label="new card title">{{else if eq .Input "at"}}<input type="number" name="at" min="0" value="0" aria-label="split offset"><input type="text" name="title" placeholder="new card title" required maxlength="200" aria-label="new card title">{{end}}
