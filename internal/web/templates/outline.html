@@ -1,7 +1,9 @@
 {{template "head" .}}
 <h1>{{.Spec}} {{.Kind}} outline</h1>
 {{with .Topic}}<p class="muted">Topic: {{.}}</p>{{end}}
+<script src="/static/outline.js" defer></script>
 <p><a href="{{.DocHref}}">Document view</a>{{if .Zoom}} <a href="{{.Base}}{{.Unzoom}}">Show whole tree</a>{{end}}</p>
+{{if not .Empty}}<p class="muted ol-keys" id="ol-keys">Keys: arrows move between cards (up and down siblings, left parent, right first child), Enter edit, Ctrl+up and Ctrl+down move among siblings, Ctrl+left and Shift+Tab outdent, Ctrl+right and Tab indent.</p>{{end}}
 {{if .Empty}}<form method="post" action="{{.Base}}/card/add-root" id="form-add-root">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}">
 <p><label>Root card title <input type="text" name="title" required maxlength="200"></label> <button type="submit">Add root card</button></p>

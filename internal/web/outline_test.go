@@ -228,3 +228,15 @@ func TestCardOpNeedsCSRF(t *testing.T) {
 		t.Errorf("status %d calls %v", resp.StatusCode, f.calls)
 	}
 }
+
+func TestOutlineKeyboardHooks(t *testing.T) {
+	base := start(t, &outlineService{tree: opTree()}, local())
+	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
+	wantAll(t, body, `<script src="/static/outline.js"`, `id="outline"`, `aria-current="true"`, `id="form-edit"`,
+		`id="form-up"`, `id="form-down"`, `id="form-indent"`, `id="form-outdent"`, `id="ol-keys"`)
+	resp, js := get(t, base+"/static/outline.js")
+	if resp.StatusCode != 200 {
+		t.Fatalf("outline.js status %d", resp.StatusCode)
+	}
+	wantAll(t, js, "form-up", "form-outdent", "link-edit")
+}
