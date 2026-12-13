@@ -62,6 +62,13 @@ app.kubernetes.io/instance: {{ .Release.Name }}
       name: {{ . }}
       key: {{ $.Values.secretEnv.ragToken.key }}
 {{- end }}
+{{- with .Values.secretEnv.ragClientSecret.secretName }}
+- name: ANY_SDD_RAG__CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ . }}
+      key: {{ $.Values.secretEnv.ragClientSecret.key }}
+{{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}
 {{- end }}

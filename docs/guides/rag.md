@@ -8,6 +8,7 @@ any-sdd renders specs to Markdown and uploads them to any-rag, so agents can sea
 |---|---|
 | `rag.url` | any-rag base URL (http or https); required for the worker role and `rag push` |
 | `rag.token` | bearer token; set it as `ANY_SDD_RAG__TOKEN`, never in a file; refused with an `http` `rag.url` other than loopback |
+| `rag.token_url`, `rag.client_id`, `rag.client_secret` | OAuth client credentials grant against an OIDC any-rag, in place of `rag.token`: the token is fetched and refreshed automatically. Set the secret as `ANY_SDD_RAG__CLIENT_SECRET`, never in a file. Setting both `rag.token` and `rag.client_secret` is an error; `rag.token_url` and an any-rag `rag.url` must be https unless loopback |
 | `rag.collection` | target collection, default `sdd`; create it in any-rag first |
 | `rag.interval` | pause between worker passes, default `30s`, at least `1s` |
 

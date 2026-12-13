@@ -214,6 +214,18 @@
           "type": "string",
           "description": "Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback."
         },
+        "token_url": {
+          "type": "string",
+          "description": "OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token."
+        },
+        "client_id": {
+          "type": "string",
+          "description": "OAuth client id for the client credentials grant."
+        },
+        "client_secret": {
+          "type": "string",
+          "description": "OAuth client secret; normally set through ANY_SDD_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback."
+        },
         "collection": {
           "type": "string",
           "description": "any-rag collection the rendered documents are uploaded to."

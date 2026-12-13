@@ -120,10 +120,13 @@ type UI struct {
 
 // RAG configures pushing rendered specs and tasks into an any-rag instance.
 type RAG struct {
-	URL        string        `koanf:"url" yaml:"url"`               // Base URL of the any-rag instance; required by the worker role and rag push.
-	Token      string        `koanf:"token" yaml:"token"`           // Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback.
-	Collection string        `koanf:"collection" yaml:"collection"` // any-rag collection the rendered documents are uploaded to.
-	Interval   time.Duration `koanf:"interval" yaml:"interval"`     // Pause between worker pushes, at least 1s.
+	URL          string        `koanf:"url" yaml:"url"`                     // Base URL of the any-rag instance; required by the worker role and rag push.
+	Token        string        `koanf:"token" yaml:"token"`                 // Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback.
+	TokenURL     string        `koanf:"token_url" yaml:"token_url"`         // OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token.
+	ClientID     string        `koanf:"client_id" yaml:"client_id"`         // OAuth client id for the client credentials grant.
+	ClientSecret string        `koanf:"client_secret" yaml:"client_secret"` // OAuth client secret; normally set through ANY_SDD_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback.
+	Collection   string        `koanf:"collection" yaml:"collection"`       // any-rag collection the rendered documents are uploaded to.
+	Interval     time.Duration `koanf:"interval" yaml:"interval"`           // Pause between worker pushes, at least 1s.
 }
 
 // Default returns the configuration used when nothing else is set.

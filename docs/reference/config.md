@@ -38,5 +38,8 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. |
 | `rag.url` | `ANY_SDD_RAG__URL` | string |  | Base URL of the any-rag instance; required by the worker role and rag push. |
 | `rag.token` | `ANY_SDD_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback. |
+| `rag.token_url` | `ANY_SDD_RAG__TOKEN_URL` | string |  | OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token. |
+| `rag.client_id` | `ANY_SDD_RAG__CLIENT_ID` | string |  | OAuth client id for the client credentials grant. |
+| `rag.client_secret` | `ANY_SDD_RAG__CLIENT_SECRET` | string |  | OAuth client secret; normally set through ANY_SDD_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback. |
 | `rag.collection` | `ANY_SDD_RAG__COLLECTION` | string | `sdd` | any-rag collection the rendered documents are uploaded to. |
 | `rag.interval` | `ANY_SDD_RAG__INTERVAL` | duration | `30s` | Pause between worker pushes, at least 1s. |

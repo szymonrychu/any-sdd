@@ -39,9 +39,10 @@ func TestRedactedMasksSecrets(t *testing.T) {
 	cfg.Remote.Token = "remote-bearer"
 	cfg.RAG.URL = "https://k:ragpass@rag.example.com/p#frag"
 	cfg.RAG.Token = "rag-bearer"
+	cfg.RAG.ClientSecret = "rag-client-secret"
 
 	out := cfg.Redacted().String()
-	for _, leaked := range []string{"dbpass", "hunter3", "session-secret", "rempass", "remote-bearer", "ragpass", "rag-bearer", "frag"} {
+	for _, leaked := range []string{"dbpass", "hunter3", "session-secret", "rempass", "remote-bearer", "ragpass", "rag-bearer", "rag-client-secret", "frag"} {
 		if strings.Contains(out, leaked) {
 			t.Errorf("redacted output leaks %q:\n%s", leaked, out)
 		}

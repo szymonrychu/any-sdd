@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -113,7 +111,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}, log, mcpserver.Options{Instructions: skills.Text()})
 	}
 	if cfg.Server.Has(config.RoleWorker) {
-		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: &http.Client{Timeout: 30 * time.Second},
+		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
 			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log}
 		var principals []sdd.Principal
 		for _, t := range e.Tenants() {

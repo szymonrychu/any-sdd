@@ -32,3 +32,5 @@ ingress:
   tls:
     - secretName: any-sdd-tls
       hosts: [any-sdd.example.com]
+  ragClientSecret:
+    secretName: any-sdd-rag
