@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.3.0 - 2026-12-13
+
+### Fixed
+
+- Protected resource metadata advertises `scopes_supported` (`openid profile offline_access`), `/mcp` has its own path-suffixed metadata document (`/.well-known/oauth-protected-resource/mcp`, resource `<public_url>/mcp`) named by its 401, and every 401 challenge carries the scope, so MCP connectors such as Claude's can log in.
+
+### Added
+
+- `rag.token_url`, `rag.client_id` and `rag.client_secret` (`ANY_SDD_RAG__CLIENT_SECRET`): the rag push fetches and refreshes an OAuth client credentials token for an OIDC any-rag; exclusive with `rag.token`.
+- Chart `secretEnv.ragClientSecret` renders `ANY_SDD_RAG__CLIENT_SECRET` from a secret.
+
 ## v0.2.1 - 2026-12-12
 
 ### Fixed
