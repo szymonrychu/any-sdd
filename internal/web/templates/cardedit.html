@@ -7,7 +7,7 @@
 <p><label>Title <input type="text" name="title" value="{{.CardTitle}}" required maxlength="200" class="ce-title"></label></p>
 <p><label>Body<br><textarea name="body" id="ce-body" class="ce-body" rows="24">
 {{.Body}}</textarea></label></p>
-<p><button type="submit" name="op" value="save">Save</button></p>
+<p><button type="submit" name="op" value="save" class="primary">Save</button></p>
 <fieldset><legend>Split</legend>
 <p class="muted">Saves, then cuts the body at the offset (characters from the start); the rest becomes a new card after this one. Clicking Split with the cursor in the body fills the offset.</p>
 <p><label>Offset <input type="number" name="at" id="ce-at" min="0" value="0"></label>
