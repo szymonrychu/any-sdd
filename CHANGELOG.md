@@ -16,6 +16,7 @@
 
 - `mise run smoke:compose` (`scripts/smoke-compose-rag.sh`) runs the with-any-rag example, creates one spec and finds it with an any-rag search; CI runs it in release-dry-run with the snapshot image.
 - Split a card at its Markdown headings: MCP `card_explode`, `POST /api/v1/specs/{spec}/cards/{id}/explode` and a "Split by headings" button in the web card editor. Headings (down to a chosen level) become child cards nested by level, appended after the card's existing children; the card keeps its title and the text before the first heading; headings inside fenced code stay in the body. Fixes a document pasted or migrated into one card.
+- `any-sdd admin export --out <file>` and `any-sdd admin import <file> [--replace]`: a full backup of every tenant (specs, document versions, approvals, tasks, cards, comments, decisions, edges, history, RAG cursor, ids kept) as a portable `.tar.gz`, restorable into SQLite or Postgres from either. Local only, admin of every tenant. Same archive layout as any-rag's admin backup. See the [admin backup guide](docs/guides/admin-backup.md).
 
 ## v0.5.0 - 2026-12-13
 
