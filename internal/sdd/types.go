@@ -33,6 +33,27 @@ type Principal struct {
 	AllGroups bool     `json:"-"` // set only by the local principal loader from "*"
 }
 
+// SubjectError is a sentinel (ErrNotFound or ErrExists) naming the entity the
+// caller asked for, such as "spec S-9". The subject comes from the caller's own
+// input, so frontends may show it where they hide other wrapped detail.
+type SubjectError struct {
+	Err     error
+	Subject string
+}
+
+func (e *SubjectError) Error() string { return e.Err.Error() + ": " + e.Subject }
+func (e *SubjectError) Unwrap() error { return e.Err }
+
+// NotFound is ErrNotFound naming the missing entity.
+func NotFound(format string, args ...any) error {
+	return &SubjectError{Err: ErrNotFound, Subject: fmt.Sprintf(format, args...)}
+}
+
+// Exists is ErrExists naming the taken entity.
+func Exists(format string, args ...any) error {
+	return &SubjectError{Err: ErrExists, Subject: fmt.Sprintf(format, args...)}
+}
+
 // Sentinel errors; wrap with fmt.Errorf("%w: detail", ErrX) and test with errors.Is.
 var (
 	ErrNotFound        = errors.New("not found")

@@ -47,7 +47,7 @@ func SpecTransition(from, to SpecStatus) error {
 	if slices.Contains(specManual[from], to) {
 		return nil
 	}
-	return conflict("spec cannot go from %s to %s", from, to)
+	return conflict("spec cannot go from %s to %s; allowed from %s: %s", from, to, from, joinStatuses(specManual[from]))
 }
 
 // TaskTransition returns nil when a task may move from to to.
@@ -58,7 +58,19 @@ func TaskTransition(from, to TaskStatus) error {
 	if slices.Contains(taskAllowed[from], to) {
 		return nil
 	}
-	return conflict("task cannot go from %s to %s", from, to)
+	return conflict("task cannot go from %s to %s; allowed from %s: %s", from, to, from, joinStatuses(taskAllowed[from]))
+}
+
+// joinStatuses lists the next statuses of a transition table row.
+func joinStatuses[S ~string](next []S) string {
+	if len(next) == 0 {
+		return "none"
+	}
+	out := make([]string, len(next))
+	for i, n := range next {
+		out[i] = string(n)
+	}
+	return strings.Join(out, ", ")
 }
 
 // ValidName checks a spec name.

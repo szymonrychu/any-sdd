@@ -33,7 +33,7 @@ func (tx *Tx) InsertCard(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, i
 // GetCard returns the card with id, else sdd.ErrNotFound.
 func (tx *Tx) GetCard(ctx context.Context, t sdd.TenantID, id int) (sdd.Card, error) {
 	c, err := scanCard(tx.row(ctx, cardSelect+` AND c.id = ?`, t, id))
-	return c, notFound(err, sdd.ErrNotFound)
+	return c, notFound(err, sdd.NotFound("card %d", id))
 }
 
 // ListCards returns every card of one tree, ordered by parent then position;

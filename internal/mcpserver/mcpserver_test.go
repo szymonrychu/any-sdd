@@ -25,6 +25,14 @@ type fakeSvc struct {
 	putDoc    func(spec string, in sdd.DocInput) (sdd.Document, error)
 	getSpec   func() (sdd.SpecView, error)
 	listSpecs func() ([]sdd.Spec, error)
+	graph     func() (sdd.Graph, error)
+	history   func() ([]sdd.Event, error)
+}
+
+func (f fakeSvc) Graph(context.Context, sdd.Principal, string) (sdd.Graph, error) { return f.graph() }
+
+func (f fakeSvc) History(context.Context, sdd.Principal, sdd.HistoryFilter) ([]sdd.Event, error) {
+	return f.history()
 }
 
 func (f fakeSvc) PutDoc(_ context.Context, _ sdd.Principal, spec string, in sdd.DocInput) (sdd.Document, error) {
@@ -167,6 +175,69 @@ func TestToolErrorsArePublicMessages(t *testing.T) {
 				t.Errorf("message leaks internals: %q", text)
 			}
 		})
+	}
+}
+
+// Structured output is validated against the declared schema, so these fail
+// when the schema does not match the JSON the domain types encode to.
+func TestRefsAndNilMapsPassOutputValidation(t *testing.T) {
+	spec := sdd.Ref{Type: sdd.NodeSpec, ID: 3}
+	task := sdd.Ref{Type: sdd.NodeTask, ID: 7}
+	cs := connect(t, fakeSvc{
+		graph: func() (sdd.Graph, error) {
+			return sdd.Graph{Spec: "s", Nodes: []sdd.Node{{Ref: spec, Title: "s"}, {Ref: task, Title: "t"}},
+				Edges: []sdd.Edge{{From: task, Relation: sdd.RelDependsOn, To: spec}}}, nil
+		},
+		history: func() ([]sdd.Event, error) {
+			return []sdd.Event{{Seq: 1, Spec: "s", Entity: task, Kind: "task_created"}}, nil
+		},
+		getSpec: func() (sdd.SpecView, error) { return sdd.SpecView{Spec: sdd.Spec{Name: "s"}}, nil },
+	})
+	for tool, args := range map[string]map[string]any{
+		"graph":    {"spec": "s"},
+		"history":  {"spec": "s"},
+		"spec_get": {"spec": "s"},
+	} {
+		res := call(t, cs, tool, args)
+		if res.IsError {
+			t.Errorf("%s: %v", tool, res.Content[0].(*mcp.TextContent).Text)
+			continue
+		}
+		raw, _ := json.Marshal(res.StructuredContent)
+		if tool != "spec_get" && !strings.Contains(string(raw), `"T-7"`) {
+			t.Errorf("%s output = %s, want ref T-7", tool, raw)
+		}
+	}
+}
+
+func TestMissingEntityIsNamed(t *testing.T) {
+	cs := connect(t, fakeSvc{getSpec: func() (sdd.SpecView, error) {
+		return sdd.SpecView{}, fmt.Errorf("lookup: %w", sdd.NotFound("spec %s", "nope"))
+	}})
+	res := call(t, cs, "spec_get", map[string]any{"spec": "nope"})
+	if text := res.Content[0].(*mcp.TextContent).Text; !res.IsError || text != "not found: spec nope" {
+		t.Errorf("result = %v %q, want the error naming the spec", res.IsError, text)
+	}
+}
+
+func TestEnumArgumentsAreDeclaredAndChecked(t *testing.T) {
+	cs := connect(t, fakeSvc{})
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "task_update" {
+			continue
+		}
+		raw, _ := json.Marshal(tool.InputSchema)
+		if !strings.Contains(string(raw), `"enum":["todo","in_progress","review","done","dropped"]`) {
+			t.Errorf("task_update schema = %s, want the status enum", raw)
+		}
+	}
+	got := call(t, cs, "task_update", map[string]any{"task": "T-1", "status": "doing"})
+	if !got.IsError || !strings.Contains(got.Content[0].(*mcp.TextContent).Text, "status") {
+		t.Errorf("result = %+v, want a validation error naming status", got)
 	}
 }
 

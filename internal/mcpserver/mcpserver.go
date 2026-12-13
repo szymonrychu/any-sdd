@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"reflect"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -116,7 +118,7 @@ type (
 	// cardKeyIn names one card tree of a spec.
 	cardKeyIn struct {
 		specIn
-		Kind  sdd.DocKind `json:"kind" jsonschema:"plan, research or impl_plan"`
+		Kind  sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
 		Topic string      `json:"topic,omitempty" jsonschema:"research only"`
 	}
 	cardAddIn struct {
@@ -170,7 +172,7 @@ var cardTreeAddSchema = map[string]any{
 	"additionalProperties": false,
 	"properties": map[string]any{
 		"spec":     map[string]any{"type": "string", "description": "spec name or S-<id>"},
-		"kind":     map[string]any{"type": "string", "description": "plan, research or impl_plan"},
+		"kind":     map[string]any{"type": "string", "enum": []string{"plan", "research", "impl_plan", "retro"}},
 		"topic":    map[string]any{"type": "string", "description": "research only"},
 		"parent":   map[string]any{"type": "integer", "description": "parent card id, 0 for the root"},
 		"position": map[string]any{"type": "integer", "description": "0-based among siblings"},
@@ -219,7 +221,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, ro("spec_get", "Get a spec with its latest documents, progress, blockers and approval."), func(ctx context.Context, p sdd.Principal, in specIn) (sdd.SpecView, error) {
 		return svc.GetSpec(ctx, p, in.Spec)
 	})
-	add(s, t, rw("spec_update", "Change a spec's title, labels or status (guarded transitions)."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
+	add(s, t, rw("spec_update", "Change a spec's title, labels or status. Manual transitions: draft->review|archived, review->draft|archived, approved->in_progress|archived, in_progress->done|archived, done->in_progress|archived. review->approved only via approve; the first started task moves approved to in_progress."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
 		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
 	})
 	add(s, t, rw("doc_put", "Store a new version of a spec document: research (topic), impl_plan (impl_plan header required) or retro. A plan is refused: author it with the card tools and outline_publish."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
@@ -253,7 +255,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.GetTask(ctx, p, id)
 	})
-	add(s, t, rw("task_update", "Change a task's title, body, assignee or status (guarded transitions)."), func(ctx context.Context, p sdd.Principal, in taskPatchIn) (sdd.Task, error) {
+	add(s, t, rw("task_update", "Change a task's title, body, assignee or status, one step at a time: todo->in_progress|dropped, in_progress->review|todo|dropped, review->done|in_progress, dropped->todo. Read the status first; an illegal move is a conflict naming the allowed next statuses."), func(ctx context.Context, p sdd.Principal, in taskPatchIn) (sdd.Task, error) {
 		id, err := taskID(in.Task)
 		if err != nil {
 			return sdd.Task{}, err
@@ -311,7 +313,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, rw("card_join", "Join a card into its previous sibling."), func(ctx context.Context, p sdd.Principal, in cardIn) (sdd.Card, error) {
 		return svc.JoinCard(ctx, p, in.Spec, in.Card)
 	})
-	treeAdd := rw("card_tree_add", "Add a nested subtree of cards in one call, all or nothing.")
+	treeAdd := rw("card_tree_add", "Add a nested subtree of cards (at most 500 nodes) in one call, all or nothing. Returns the added cards in depth-first order.")
 	treeAdd.InputSchema = cardTreeAddSchema
 	add(s, t, treeAdd, func(ctx context.Context, p sdd.Principal, in cardTreeAddIn) (listOut[sdd.Card], error) {
 		v, err := svc.AddCardTree(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic}, in.Parent, in.Position, in.Nodes)
@@ -336,6 +338,12 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 // error into a tool error with a fixed public message (store errors wrap ids
 // and SQL text that must not reach the client).
 func add[In, Out any](s *mcp.Server, t tools, tool *mcp.Tool, f func(context.Context, sdd.Principal, In) (Out, error)) {
+	if tool.InputSchema == nil {
+		tool.InputSchema = schemaFor[In](inputTypes)
+	}
+	if tool.OutputSchema == nil && reflect.TypeFor[Out]() != reflect.TypeFor[any]() {
+		tool.OutputSchema = schemaFor[Out](outputTypes)
+	}
 	mcp.AddTool(s, tool, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Out, error) {
 		var out Out
 		p, err := t.principal(ctx)
@@ -368,11 +376,58 @@ func (t tools) public(tool string, err error) error {
 			if m.detail {
 				return err
 			}
+			if se := (*sdd.SubjectError)(nil); errors.As(err, &se) {
+				return errors.New(m.msg + ": " + se.Subject)
+			}
 			return errors.New(m.msg)
 		}
 	}
 	t.log.Error("tool call failed", "tool", tool, "error", err)
 	return errors.New("internal error")
+}
+
+// enum is a string schema limited to vals.
+func enum[T ~string](vals ...T) *jsonschema.Schema {
+	e := make([]any, len(vals))
+	for i, v := range vals {
+		e[i] = string(v)
+	}
+	return &jsonschema.Schema{Type: "string", Enum: e}
+}
+
+// nullableObject is the schema of a Go map, which encodes as null when nil.
+func nullableObject(values string) *jsonschema.Schema {
+	return &jsonschema.Schema{Types: []string{"null", "object"}, AdditionalProperties: &jsonschema.Schema{Type: values}}
+}
+
+// inputTypes lists the allowed values of every enumerated argument, so a
+// client sees them in the schema instead of learning them from errors.
+var inputTypes = map[reflect.Type]*jsonschema.Schema{
+	reflect.TypeFor[sdd.SpecStatus](): enum(sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived),
+	reflect.TypeFor[sdd.TaskStatus](): enum(sdd.TaskTodo, sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone, sdd.TaskDropped),
+	reflect.TypeFor[sdd.DocKind]():    enum(sdd.DocKinds...),
+	reflect.TypeFor[sdd.TaskKind]():   enum(sdd.KindTask, sdd.KindBlocker),
+	reflect.TypeFor[sdd.Relation]():   enum(sdd.RelPartOf, sdd.RelDependsOn),
+	reflect.TypeFor[sdd.Verdict]():    enum(sdd.VerdictApprove, sdd.VerdictReject),
+}
+
+// outputTypes matches the JSON the domain types really encode to: a Ref is
+// its "S-<id>" or "T-<id>" text and a nil map is null.
+var outputTypes = map[reflect.Type]*jsonschema.Schema{
+	reflect.TypeFor[sdd.Ref]():                {Type: "string", Pattern: `^[ST]-[0-9]+$`},
+	reflect.TypeFor[map[string]string]():      nullableObject("string"),
+	reflect.TypeFor[map[sdd.TaskStatus]int](): nullableObject("integer"),
+	reflect.TypeFor[map[sdd.DocKind]int]():    nullableObject("integer"),
+}
+
+// schemaFor infers the schema of T with the given type overrides; the types
+// are fixed at build time, so a failure is a programming error.
+func schemaFor[T any](types map[reflect.Type]*jsonschema.Schema) *jsonschema.Schema {
+	s, err := jsonschema.For[T](&jsonschema.ForOptions{TypeSchemas: types})
+	if err != nil {
+		panic(fmt.Sprintf("schema for %s: %v", reflect.TypeFor[T](), err))
+	}
+	return s
 }
 
 // list wraps v, a nil slice becoming an empty array.
