@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.5.0 - 2026-12-13
+
+Decisions and comments, outline_import and task_tree_create with idempotent external_ref imports and task labels, and graph and history fixes.
+
 ### Added
 
 - Decisions: a question with 2 to 10 options, a recommended and a chosen option, on a spec or a task. MCP `decision_add` (open, or already `chosen` for an import), `decision_decide` (choose or change), `decision_list` (`open` filter); HTTP `POST/GET /api/v1/decisions`, `POST /api/v1/decisions/{id}/decide`. Each add and choice records a `decision` event naming the chosen option.
