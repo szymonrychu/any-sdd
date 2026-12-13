@@ -37,7 +37,10 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) 
 	}
 	add("index", "index", renderIndex(v, g))
 	for _, d := range docs {
-		base := docFile[d.Kind]
+		base, ok := docFile[d.Kind]
+		if !ok {
+			base = string(d.Kind) // custom kind; sdd.ValidDocKind keeps it off the names above
+		}
 		if d.Topic != "" {
 			base += "-" + slug(d.Topic)
 		}

@@ -85,10 +85,10 @@ func TestDocPutFromStdinAndGetLatest(t *testing.T) {
 		s.stdin = body
 		s.mustRun("doc", "put", "alpha", "retro", "--file", "-")
 	}
-	if out := s.mustRun("doc", "get", "alpha", "retro"); out != "second\n" {
+	if out := s.mustRun("doc", "get", "alpha", "retro"); out != "# Retro\n\nsecond\n" {
 		t.Fatalf("latest %q", out)
 	}
-	if out := s.mustRun("doc", "get", "alpha", "retro", "--version", "1"); out != "first\n" {
+	if out := s.mustRun("doc", "get", "alpha", "retro", "--version", "1"); out != "# Retro\n\nfirst\n" {
 		t.Fatalf("v1 %q", out)
 	}
 	if out := s.mustRun("doc", "versions", "alpha", "retro"); !strings.HasPrefix(out, "v2") || !strings.Contains(out, "v1") {
@@ -96,12 +96,20 @@ func TestDocPutFromStdinAndGetLatest(t *testing.T) {
 	}
 }
 
-func TestDocPutPlanIsRefused(t *testing.T) {
+func TestDocPutBuildsCardsAndOutlineImport(t *testing.T) {
 	s := newSession(t, "")
 	s.mustRun("spec", "create", "alpha", "--title", "A")
-	s.stdin = "plan"
-	if _, err := s.run("doc", "put", "alpha", "plan", "--file", "-"); err == nil || !strings.Contains(err.Error(), "outline_publish") {
-		t.Fatalf("err %v", err)
+	s.stdin = "# Runbook\n\n## Deploy\n\nx\n"
+	s.mustRun("doc", "put", "alpha", "runbook", "--file", "-")
+	if out := s.mustRun("outline", "get", "alpha", "runbook"); !strings.Contains(out, "Runbook") || !strings.Contains(out, "Deploy") {
+		t.Fatalf("outline %q", out)
+	}
+	if _, err := s.run("outline", "import", "alpha", "runbook", "--from-document"); err == nil || !strings.Contains(err.Error(), "replace") {
+		t.Fatalf("import over a tree: %v", err)
+	}
+	s.stdin = "# Other\n"
+	if out := s.mustRun("outline", "import", "alpha", "runbook", "--file", "-", "--replace"); out != "imported 1 cards\n" {
+		t.Fatalf("import %q", out)
 	}
 }
 

@@ -82,6 +82,43 @@ func newOutlineCmd() *cobra.Command {
 	publish.Flags().String("note", "", "note describing the change")
 	publish.Flags().String("impl-plan-file", "", "impl_plan header JSON file (default: the latest version's header)")
 
-	cmd.AddCommand(get, publish)
+	imp := &cobra.Command{
+		Use:   "import <spec> <kind>",
+		Short: "Build the card tree from markdown headings (--file, - for stdin) or from the latest document (--from-document)",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			key, err := cardKey(cmd, args[1])
+			if err != nil {
+				return err
+			}
+			in := sdd.OutlineImport{CardKey: key}
+			in.Title, _ = cmd.Flags().GetString("title")
+			in.SplitLevel, _ = cmd.Flags().GetInt("split-level")
+			in.Replace, _ = cmd.Flags().GetBool("replace")
+			in.FromDocument, _ = cmd.Flags().GetBool("from-document")
+			if f, _ := cmd.Flags().GetString("file"); f != "" {
+				raw, err := readInput(cmd, f)
+				if err != nil {
+					return err
+				}
+				in.Markdown = string(raw)
+			}
+			return serve(cmd, func(ctx context.Context, svc sdd.Service, p sdd.Principal) (result, error) {
+				cards, err := svc.ImportOutline(ctx, p, args[0], in)
+				if err != nil {
+					return result{}, err
+				}
+				return line(cards, "imported %d cards\n", len(cards))
+			})
+		},
+	}
+	imp.Flags().String("topic", "", "research topic")
+	imp.Flags().String("file", "", "markdown file, - for stdin")
+	imp.Flags().Bool("from-document", false, "import the latest published version of this kind")
+	imp.Flags().String("title", "", "root card title when the markdown has no single top heading")
+	imp.Flags().Int("split-level", 0, "deepest heading level that becomes a card (1 to 6, default 6)")
+	imp.Flags().Bool("replace", false, "replace a tree that already has cards")
+
+	cmd.AddCommand(get, publish, imp)
 	return cmd
 }

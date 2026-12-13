@@ -12,10 +12,10 @@ Documents are append-only versions: publishing never overwrites, `doc_get` witho
 
 ## Authoring with cards
 
-Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree of cards (title and body). `card_add`, `outline_get` and `outline_publish` take `kind`, and `topic` for research. `doc_put` is refused for `plan` and still accepted for research, impl_plan and retro as a one-shot document.
+Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`, or a custom kind you name such as `adr` or `runbook`: lowercase, 2 to 40 of a-z 0-9 - _) is a tree of cards (title and body). `card_add`, `outline_get` and `outline_publish` take `kind`, and `topic` for research. `doc_put` takes any kind and splits the body at its headings into that kind's card tree (replacing it), storing the compiled tree as the next version; use it to hand in a finished document in one call.
 
 1. One root idea: `card_add` with the kind and no parent. A tree has exactly one root.
-2. Break it down: add children under it with `card_add` (parent, position). To draft a whole breakdown in one call use `card_tree_add`: a nested list of `{title, body, children}` nodes, all or nothing. To start from existing markdown, `outline_import` turns its headings into cards (nested by level, text below a heading is its body); never paste a whole document into one card. A card that already holds a whole document is split at its headings with `card_explode` (it keeps its title and the text before the first heading).
+2. Break it down: add children under it with `card_add` (parent, position). To draft a whole breakdown in one call use `card_tree_add`: a nested list of `{title, body, children}` nodes, all or nothing. To start from existing markdown, `outline_import` turns its headings into cards (nested by level, text below a heading is its body); with `from_document` it imports the latest published version of the kind instead. Never paste a whole document into one card. A card that already holds a whole document is split at its headings with `card_explode` (it keeps its title and the text before the first heading).
 3. Each card holds one thought. If a card holds two, `card_split` it at an offset; if two cards are one thought, `card_join` the later into the previous sibling. `card_move` re-parents a card with its branch, `card_update` edits it, `card_delete` drops a branch.
 4. `outline_get` returns the nested cards, not markdown; publish compiles them. Read it and fix what reads badly.
 5. `outline_publish` compiles the tree to the next document version (an impl_plan takes the header here, or reuses the latest). Then move the spec to `review`.
@@ -46,7 +46,7 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree o
 
 When a plan, research or task list already exists elsewhere (another tracker, a markdown file):
 
-1. `spec_create` with `external_ref` (the source id or URL), then `outline_import` each document into its kind (plan, research with a topic, impl_plan, retro) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
+1. `spec_create` with `external_ref` (the source id or URL), then `outline_import` (or `doc_put`) each document into its kind (plan, research with a topic, impl_plan, retro, or a custom kind for anything else) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
 2. Cut the work into tasks with one `task_tree_create`, keeping the source's breakdown and dependencies. Give every task its source `external_ref`, its `labels` and its current `status` (set directly, recorded as imported).
    Then bring each source decision in with `decision_add` (with `chosen` when it was already taken) and each source comment with `comment_add`, on the spec or task it belongs to.
 3. `external_ref` makes the import idempotent: re-running a create returns the existing spec or task, so a failed or partial import is safe to run again. Leave the spec in `review`: only a human approves. Tasks may already be in progress while the spec is in review.

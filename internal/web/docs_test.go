@@ -147,14 +147,14 @@ func TestDocPostWithoutCSRFRejected(t *testing.T) {
 	}
 }
 
-func TestUnknownKindIs404(t *testing.T) {
+func TestInvalidKindIs404(t *testing.T) {
 	base := start(t, &docService{}, local())
-	for _, p := range []string{"/docs/nope", "/docs/nope/versions", "/docs/nope/edit"} {
+	for _, p := range []string{"/docs/NotAKind", "/docs/NotAKind/versions", "/docs/NotAKind/edit"} {
 		if resp, _ := get(t, base+"/specs/alpha"+p); resp.StatusCode != http.StatusNotFound {
 			t.Errorf("GET %s = %d, want 404", p, resp.StatusCode)
 		}
 	}
-	if resp := postDoc(t, base+"/specs/alpha/docs/nope", url.Values{"csrf": {"t"}}, "t"); resp.StatusCode != http.StatusNotFound {
+	if resp := postDoc(t, base+"/specs/alpha/docs/NotAKind", url.Values{"csrf": {"t"}}, "t"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("POST unknown kind = %d, want 404", resp.StatusCode)
 	}
 }

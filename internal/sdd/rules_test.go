@@ -163,3 +163,15 @@ func TestValidateInputs(t *testing.T) {
 		}
 	}
 }
+
+func TestValidDocKind(t *testing.T) {
+	for k, ok := range map[DocKind]bool{
+		"plan": true, "impl_plan": true, "adr": true, "run-book_2": true,
+		"": false, "a": false, "Adr": false, "2adr": false, "adr/x": false, "index": false, "tasks": false,
+		"impl-plan": false, "research-x": false, DocKind(strings.Repeat("a", 41)): false,
+	} {
+		if err := ValidDocKind(k); (err == nil) != ok {
+			t.Errorf("ValidDocKind(%q) = %v, want ok %v", k, err, ok)
+		}
+	}
+}

@@ -23,5 +23,6 @@ Read and publish a document's card tree
 
 * [any-sdd](any-sdd.md)	 - Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd outline get](any-sdd_outline_get.md)	 - Print the card tree: indented ids and titles
+* [any-sdd outline import](any-sdd_outline_import.md)	 - Build the card tree from markdown headings (--file, - for stdin) or from the latest document (--from-document)
 * [any-sdd outline publish](any-sdd_outline_publish.md)	 - Compile the card tree into the next version of the document
 

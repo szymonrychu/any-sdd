@@ -41,6 +41,7 @@ func TestRenderFileSet(t *testing.T) {
 		{DocMeta: meta(sdd.DocImplPlan, 1), Body: "Impl body.\n", ImplPlan: &sdd.ImplPlan{
 			Goal: "Ship it", Architecture: "One binary", TechStack: "Go", Constraints: []string{"no cgo"}, ReviewFocus: []string{"access"}}},
 		{DocMeta: meta(sdd.DocRetro, 1), Body: "Retro body.\n"},
+		{DocMeta: meta("adr", 3), Body: "ADR body.\n"},
 	}
 	v := sdd.SpecView{Spec: spec, Progress: sdd.Progress{Done: 1, Total: 3, Percent: 33},
 		Approval: &sdd.Approval{Verdict: sdd.VerdictApprove, By: "bob", At: at, Note: "good"}}
@@ -65,7 +66,7 @@ func TestRenderFileSet(t *testing.T) {
 			t.Errorf("%s differs from %s (run with -update to rewrite)\ngot:\n%s", f.Path, name, got)
 		}
 	}
-	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/tasks.md"
+	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/adr.md specs/alpha/tasks.md"
 	if strings.Join(paths, " ") != wantPaths {
 		t.Errorf("paths %v", paths)
 	}

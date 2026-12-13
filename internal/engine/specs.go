@@ -102,6 +102,9 @@ func (e *Engine) GetSpec(ctx context.Context, p sdd.Principal, ref string) (v sd
 		if v.Docs, err = tx.LatestDocs(ctx, p.TenantID, v.Spec.ID); err != nil {
 			return err
 		}
+		if v.Trees, err = tx.CardKeys(ctx, p.TenantID, v.Spec.ID); err != nil {
+			return err
+		}
 		tr, err := loadTree(ctx, tx, p.TenantID, v.Spec)
 		if err != nil {
 			return err

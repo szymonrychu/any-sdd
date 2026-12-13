@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -17,10 +16,10 @@ import (
 // kindArg parses a document kind argument.
 func kindArg(s string) (sdd.DocKind, error) {
 	k := sdd.DocKind(s)
-	if slices.Contains(sdd.DocKinds, k) {
-		return k, nil
+	if err := sdd.ValidDocKind(k); err != nil {
+		return "", usagef("%v", err)
 	}
-	return "", usagef("%q: want one of %v", s, sdd.DocKinds)
+	return k, nil
 }
 
 // readInput reads a file, or stdin for "-".
@@ -35,7 +34,7 @@ func newDocCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "doc", Short: "Put, read and list the versioned documents of a spec"}
 	put := &cobra.Command{
 		Use:   "put <spec> <kind>",
-		Short: "Store the next version of a document (research, impl_plan, retro; the plan is authored through cards)",
+		Short: "Store the next version of a document of any kind (plan, research, impl_plan, retro or a custom name); its headings rebuild the kind's card tree",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			kind, err := kindArg(args[1])

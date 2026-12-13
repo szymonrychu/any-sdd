@@ -2,11 +2,19 @@
 
 ## Unreleased
 
+### Added
+
+- Custom document kinds: a spec can hold any document kind besides plan, research, impl_plan and retro (`adr`, `runbook`, `threat-model`: 2 to 40 lowercase letters, digits, `-` or `_`, starting with a letter; `index`, `tasks`, `spec`, `specs`, `impl-plan` and `research-*` are reserved). Each is a versioned document and a card tree, through MCP, the HTTP API, the CLI and the web UI, and is pushed to any-rag as `specs/<name>/<kind>.md`. Stored in the new `custom_docs` table (migration 00005, included in admin export and import). `spec_get` lists the card trees (`trees`), published or not.
+- Import a document into cards: `outline_import` takes `from_document` to split the latest published version of the kind at its headings (for documents stored before `doc_put` built cards), and is now one transaction in the engine. HTTP `POST /api/v1/specs/{spec}/outline/{kind}/import`, CLI `any-sdd outline import`.
+- Web: the spec page lists every research topic and custom kind with its editor, and has a "New document kind" field. An empty card tree offers "Convert latest document into cards" (when a version exists) and a Markdown paste box.
+
 ### Changed
 
 - The spec list filters by several statuses at once: a checkbox chip per status plus `blocked` (an unfinished spec with an unsatisfied depends_on). With no status chosen it shows draft, review, approved, in_progress and anything blocked; done and archived are hidden and the page says how many specs the filter hides. The choice is kept in the URL (`/specs?filtered=1&status=done&status=archived`), so filtered views are linkable; `filtered=1` with nothing checked lists every spec.
 - Each spec on the list and on its page has a small status icon left of its name, a distinct shape per status and for blocked (which wins over the stored status), with a tooltip and aria-label.
 - `ListSpecs` (API `GET /api/v1/specs`, MCP `spec_list`) sets `blocked` on each spec.
+- `doc_put` (MCP, HTTP and `doc put`) accepts every kind, `plan` included, and splits the body at its Markdown headings (down to `split_level`) into the kind's card tree, replacing the tree; the stored version is that tree compiled, so cards and the latest version agree. A body without a single top heading gets a root card titled with the spec title (plan), the topic (research) or the kind.
+- MCP `kind` arguments are a pattern instead of an enum, so custom kinds validate.
 
 ## v0.6.0 - 2026-12-13
 

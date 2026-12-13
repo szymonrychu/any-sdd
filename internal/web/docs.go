@@ -3,7 +3,6 @@ package web
 import (
 	"errors"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -21,7 +20,7 @@ func registerDocs(page pageRegistrar) {
 // docKind returns the kind in the path, or ErrNotFound for an unknown one.
 func docKind(r *http.Request) (sdd.DocKind, error) {
 	k := sdd.DocKind(r.PathValue("kind"))
-	if !slices.Contains(sdd.DocKinds, k) {
+	if sdd.ValidDocKind(k) != nil {
 		return "", sdd.ErrNotFound
 	}
 	return k, nil

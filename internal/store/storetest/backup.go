@@ -33,6 +33,8 @@ func Fill(t *testing.T, s *store.Store) {
 				{Kind: sdd.DocImplPlan, Body: "i", ImplPlan: &sdd.ImplPlan{Goal: "g", Constraints: []string{"c1"}, ReviewFocus: []string{"f"}}},
 				{Kind: sdd.DocRetro, Body: "retro"},
 				{Kind: sdd.DocPlan, Body: "plan v2"},
+				{Kind: "adr", Body: "adr v1"},
+				{Kind: "adr", Body: "adr v2"},
 			} {
 				if _, err := tx.InsertDoc(ctx, tenant, sp.ID, in, "alice"); err != nil {
 					return err

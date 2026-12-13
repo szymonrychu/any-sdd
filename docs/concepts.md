@@ -2,14 +2,15 @@
 
 **Spec.** The unit of work, `S-<n>` with a unique lowercase name (`notes-page`), a title and free labels. Its plan document is the spec itself: what, why, scope and design, authored as a tree of cards and published. A spec has a status, documents, tasks, approvals and a history.
 
-**Documents.** Four kinds per spec, each an append-only series of versions (1, 2, ...; the latest wins, earlier ones stay readable with `doc get --version`):
+**Documents.** Four built-in kinds per spec, plus any custom kind an agent or person names (`adr`, `runbook`, `threat-model`: 2 to 40 lowercase letters, digits, `-` or `_`, starting with a letter; `index`, `tasks`, `spec`, `specs`, `impl-plan` and `research-*` are reserved). Each kind is an append-only series of versions (1, 2, ...; the latest wins, earlier ones stay readable with `doc get --version`) and a card tree that publishes to it. `doc_put` (and `doc put`) splits the body at its Markdown headings into the kind's card tree, replacing it, and stores that tree compiled; `outline_import` (`outline import`) builds a tree from Markdown or, with `from_document`, from the latest version.
 
 | Kind | Holds | Extra field |
 |---|---|---|
-| `plan` | the spec itself, authored only through cards (`doc_put` refuses it) | none |
+| `plan` | the spec itself | none |
 | `research` | findings that back the plan | `topic` |
 | `impl_plan` | the implementation plan | header: goal, architecture, tech_stack, constraints, review_focus |
 | `retro` | what was learned | none |
+| custom | anything else the spec needs | none |
 
 **Spec statuses.** `draft`, `review`, `approved`, `in_progress`, `done`, `archived`. Changes are guarded: a status moves only from the state it was read in.
 

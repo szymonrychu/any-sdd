@@ -105,20 +105,7 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 		return err
 	}
 	v.Spec.Blocked = len(v.BlockedBy) > 0
-	type docRow struct {
-		Kind sdd.DocKind
-		Meta *sdd.DocMeta
-	}
-	var docs []docRow
-	for _, k := range []sdd.DocKind{sdd.DocPlan, sdd.DocImplPlan, sdd.DocRetro, sdd.DocResearch} {
-		row := docRow{Kind: k}
-		for i := range v.Docs {
-			if v.Docs[i].Kind == k {
-				row.Meta = &v.Docs[i]
-			}
-		}
-		docs = append(docs, row)
-	}
+	docs := docRows(v)
 	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status)})
 	return nil
 }
