@@ -103,6 +103,9 @@ func (c Config) Validate() error {
 	} else if u, err := url.Parse(c.RAG.URL); c.RAG.Token != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
 		p.add("rag.token: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
+	if c.RAG.ClientSecret == "" && (c.RAG.TokenURL != "" || c.RAG.ClientID != "") {
+		p.add("rag.client_secret: required when rag.token_url or rag.client_id is set")
+	}
 	if c.RAG.ClientSecret != "" {
 		if c.RAG.Token != "" {
 			p.add("rag.client_secret: set either rag.token or rag.client_secret, not both")

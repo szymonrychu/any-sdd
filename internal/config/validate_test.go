@@ -27,6 +27,8 @@ func TestValidateRejects(t *testing.T) {
 		{"bad rag url", "rag: {url: 'rag.example.com'}", "rag.url"},
 		{"rag token over cleartext", "rag: {url: 'http://rag.example.com', token: t}", "rag.token"},
 		{"rag token and client secret", "rag: {url: 'https://rag.example.com', token: t, client_secret: s, token_url: 'https://idp.example.com/token', client_id: c}", "rag.client_secret"},
+		{"token url without client secret", "rag: {url: 'https://rag.example.com', token_url: 'https://idp.example.com/token', client_id: c}", "rag.client_secret"},
+		{"client id without client secret", "rag: {url: 'https://rag.example.com', client_id: c}", "rag.client_secret"},
 		{"client secret without token url", "rag: {url: 'https://rag.example.com', client_secret: s, client_id: c}", "rag.token_url"},
 		{"client secret without client id", "rag: {url: 'https://rag.example.com', client_secret: s, token_url: 'https://idp.example.com/token'}", "rag.client_id"},
 		{"cleartext token url", "rag: {url: 'https://rag.example.com', client_secret: s, client_id: c, token_url: 'http://auth.example/token'}", "rag.token_url"},
