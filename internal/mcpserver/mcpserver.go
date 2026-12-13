@@ -183,6 +183,30 @@ type (
 		ImplPlan *implPlanIn `json:"impl_plan,omitempty" jsonschema:"impl_plan only, reuses the latest header when absent"`
 		Note     string      `json:"note,omitempty"`
 	}
+	targetIn struct {
+		Target string `json:"target" jsonschema:"spec name, S-<id> or task T-<id>"`
+	}
+	commentAddIn struct {
+		targetIn
+		Body string `json:"body"`
+	}
+	decisionAddIn struct {
+		targetIn
+		Question    string   `json:"question"`
+		Options     []string `json:"options" jsonschema:"2 to 10 options"`
+		Recommended *int     `json:"recommended,omitempty" jsonschema:"index of the recommended option, absent for none"`
+		Chosen      *int     `json:"chosen,omitempty" jsonschema:"index of the chosen option when the decision is already taken (an import); absent leaves it open"`
+		Note        string   `json:"note,omitempty"`
+	}
+	decideIn struct {
+		Decision int64  `json:"decision" jsonschema:"decision id"`
+		Chosen   int    `json:"chosen" jsonschema:"index of the chosen option"`
+		Note     string `json:"note,omitempty"`
+	}
+	decisionListIn struct {
+		specIn
+		Open *bool `json:"open,omitempty" jsonschema:"true for open decisions only, false for decided only"`
+	}
 	// listOut wraps a list: structured tool output must be an object.
 	listOut[T any] struct {
 		Items []T `json:"items"`
@@ -436,6 +460,30 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 			return outlineImportOut{}, err
 		}
 		return outlineImportOut{Root: cards[0].ID, Cards: len(cards)}, nil
+	})
+	add(s, t, rw("comment_add", "Append a comment to a spec or task (append-only; never paste comments into a body)."), func(ctx context.Context, p sdd.Principal, in commentAddIn) (sdd.Comment, error) {
+		return svc.AddComment(ctx, p, in.Target, in.Body)
+	})
+	add(s, t, ro("comment_list", "List the comments on a spec or task, oldest first."), func(ctx context.Context, p sdd.Principal, in targetIn) (listOut[sdd.Comment], error) {
+		v, err := svc.ListComments(ctx, p, in.Target)
+		return list(v), err
+	})
+	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision)."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
+		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note}
+		if in.Recommended != nil {
+			di.Recommended = *in.Recommended
+		}
+		if in.Chosen != nil {
+			di.Chosen = *in.Chosen
+		}
+		return svc.AddDecision(ctx, p, in.Target, di)
+	})
+	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it). Update the plan if the choice differs from what it assumed."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
+		return svc.Decide(ctx, p, in.Decision, in.Chosen, in.Note)
+	})
+	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
+		v, err := svc.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: in.Spec, Open: in.Open})
+		return list(v), err
 	})
 	// Out is any: the SDK cannot infer a schema for the recursive OutlineNode.
 	add(s, t, ro("outline_get", "Get a card tree as nested cards in position order."), func(ctx context.Context, p sdd.Principal, in cardKeyIn) (any, error) {

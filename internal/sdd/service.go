@@ -44,6 +44,17 @@ type Service interface {
 	Outline(ctx context.Context, p Principal, spec string, key CardKey) ([]OutlineNode, error)
 	// PublishOutline compiles the tree of key into the next document version.
 	PublishOutline(ctx context.Context, p Principal, spec string, key CardKey, header *ImplPlan, note string) (Document, error)
+	// AddComment appends a comment to target: a spec (name or S-<id>) or a task (T-<id>).
+	AddComment(ctx context.Context, p Principal, target string, body string) (Comment, error)
+	// ListComments returns the comments of target, oldest first; a spec's
+	// list holds only the comments on the spec itself.
+	ListComments(ctx context.Context, p Principal, target string) ([]Comment, error)
+	// AddDecision records a decision on target (spec or task).
+	AddDecision(ctx context.Context, p Principal, target string, in DecisionInput) (Decision, error)
+	// Decide sets the chosen option of decision id (again to change it).
+	Decide(ctx context.Context, p Principal, id int64, chosen int, note string) (Decision, error)
+	// ListDecisions returns the decisions of a spec and its tasks, oldest first.
+	ListDecisions(ctx context.Context, p Principal, f DecisionFilter) ([]Decision, error)
 	// History returns events in ascending seq.
 	History(ctx context.Context, p Principal, f HistoryFilter) ([]Event, error)
 }

@@ -26,6 +26,11 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree o
 - Put a task under a parent deliverable with `part_of` (task to task, same spec). Progress counts the leaf tasks: done over non-dropped.
 - `assignee` is free text and tasks take `labels`; filter `task_list` by either. Tasks carry `part_of`, `depends_on` and `blocked_by`; `task_list` with `brief` omits bodies, so list brief and `task_get` the one you work on.
 
+## Decisions and comments
+
+- A design choice is a decision, not prose: `decision_add` on the spec or a task with the question, 2 to 10 options and the recommended one. It stays open until someone calls `decision_decide`; `decision_list` with `open` true shows what still needs an answer. When a decision lands on an option the plan did not assume, update the plan cards and publish.
+- Remarks, findings and hand-off notes go in `comment_add` (append-only) on the spec or task, never into a task body. `comment_list` reads them back.
+
 ## Blockers and dependencies
 
 - A blocker is a task of kind `blocker`: something outside the work that must resolve first.
@@ -43,4 +48,5 @@ When a plan, research or task list already exists elsewhere (another tracker, a 
 
 1. `spec_create` with `external_ref` (the source id or URL), then `outline_import` each document into its kind (plan, research with a topic, impl_plan, retro) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
 2. Cut the work into tasks with one `task_tree_create`, keeping the source's breakdown and dependencies. Give every task its source `external_ref`, its `labels` and its current `status` (set directly, recorded as imported).
+   Then bring each source decision in with `decision_add` (with `chosen` when it was already taken) and each source comment with `comment_add`, on the spec or task it belongs to.
 3. `external_ref` makes the import idempotent: re-running a create returns the existing spec or task, so a failed or partial import is safe to run again. Leave the spec in `review`: only a human approves. Tasks may already be in progress while the spec is in review.

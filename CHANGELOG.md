@@ -4,6 +4,10 @@
 
 ### Added
 
+- Decisions: a question with 2 to 10 options, a recommended and a chosen option, on a spec or a task. MCP `decision_add` (open, or already `chosen` for an import), `decision_decide` (choose or change), `decision_list` (`open` filter); HTTP `POST/GET /api/v1/decisions`, `POST /api/v1/decisions/{id}/decide`. Each add and choice records a `decision` event naming the chosen option.
+- Comments: append-only remarks on a spec or a task. MCP `comment_add` / `comment_list`; HTTP `POST/GET /api/v1/comments`. Each add records a `comment_added` event.
+- Migration 00004 adds the `comments` and `decisions` tables.
+
 - Import support: specs and tasks take `external_ref` (id or URL in the source system, unique per tenant). A create holding a ref that exists returns the existing spec or task instead of a new one, so imports can be re-run; a task ref held by another spec is a conflict. `spec_list` filters by `external_ref`.
 - Tasks have `labels` (set on create, `task_update`, `task_tree_create`; `task_list` filters by `label`).
 - `task_create` and `task_tree_create` take an initial `status` for imported tasks, set directly and recorded as a `task_status` event with `imported: true`.

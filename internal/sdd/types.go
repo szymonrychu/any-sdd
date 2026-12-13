@@ -433,6 +433,8 @@ const (
 	EvTaskStatus  EventKind = "task_status"
 	EvEdgeAdded   EventKind = "edge_added"
 	EvEdgeRemoved EventKind = "edge_removed"
+	EvComment     EventKind = "comment_added"
+	EvDecision    EventKind = "decision"
 )
 
 // Event is one history entry.

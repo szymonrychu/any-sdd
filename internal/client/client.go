@@ -376,6 +376,38 @@ func (s *Service) PublishOutline(ctx context.Context, _ sdd.Principal, spec stri
 	return v, s.call(ctx, http.MethodPost, outlinePath(spec, key.Kind)+"/publish", nil, in, &v)
 }
 
+// AddComment implements sdd.Service.
+func (s *Service) AddComment(ctx context.Context, _ sdd.Principal, target, body string) (v sdd.Comment, err error) {
+	return v, s.call(ctx, http.MethodPost, "/comments", nil, map[string]any{"target": target, "body": body}, &v)
+}
+
+// ListComments implements sdd.Service.
+func (s *Service) ListComments(ctx context.Context, _ sdd.Principal, target string) (v []sdd.Comment, err error) {
+	return v, s.call(ctx, http.MethodGet, "/comments", url.Values{"target": {target}}, nil, &v)
+}
+
+// AddDecision implements sdd.Service.
+func (s *Service) AddDecision(ctx context.Context, _ sdd.Principal, target string, in sdd.DecisionInput) (v sdd.Decision, err error) {
+	body := map[string]any{"target": target, "question": in.Question, "options": in.Options,
+		"recommended": in.Recommended, "chosen": in.Chosen, "note": in.Note}
+	return v, s.call(ctx, http.MethodPost, "/decisions", nil, body, &v)
+}
+
+// Decide implements sdd.Service.
+func (s *Service) Decide(ctx context.Context, _ sdd.Principal, id int64, chosen int, note string) (v sdd.Decision, err error) {
+	path := "/decisions/" + strconv.FormatInt(id, 10) + "/decide"
+	return v, s.call(ctx, http.MethodPost, path, nil, map[string]any{"chosen": chosen, "note": note}, &v)
+}
+
+// ListDecisions implements sdd.Service.
+func (s *Service) ListDecisions(ctx context.Context, _ sdd.Principal, f sdd.DecisionFilter) (v []sdd.Decision, err error) {
+	q := url.Values{"spec": {f.Spec}}
+	if f.Open != nil {
+		q.Set("open", strconv.FormatBool(*f.Open))
+	}
+	return v, s.call(ctx, http.MethodGet, "/decisions", q, nil, &v)
+}
+
 // History implements sdd.Service.
 func (s *Service) History(ctx context.Context, _ sdd.Principal, f sdd.HistoryFilter) (v []sdd.Event, err error) {
 	q := url.Values{}

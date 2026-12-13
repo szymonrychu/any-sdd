@@ -129,10 +129,10 @@ func TestToolsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get"}
+	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list"}
 	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
 		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
-		"outline_import", "task_tree_create"}
+		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
@@ -480,5 +480,36 @@ func TestTaskListBriefDropsBodiesKeepsLinks(t *testing.T) {
 	raw, _ := json.Marshal(res.StructuredContent)
 	if res.IsError || strings.Contains(string(raw), "long body") || !strings.Contains(string(raw), `"part_of":"T-1"`) || !strings.Contains(string(raw), `"depends_on":["S-4"]`) {
 		t.Errorf("task_list brief = %s", raw)
+	}
+}
+
+type notesSvc struct {
+	sdd.Service
+	got sdd.DecisionInput
+}
+
+func (n *notesSvc) AddDecision(_ context.Context, _ sdd.Principal, _ string, in sdd.DecisionInput) (sdd.Decision, error) {
+	n.got = in
+	task := sdd.Ref{Type: sdd.NodeTask, ID: 2}
+	return sdd.Decision{ID: 1, Spec: "s", Task: &task, Question: in.Question, Options: in.Options, Recommended: in.Recommended, Chosen: in.Chosen}, nil
+}
+
+func (n *notesSvc) ListComments(context.Context, sdd.Principal, string) ([]sdd.Comment, error) {
+	return []sdd.Comment{{ID: 1, Spec: "s", Body: "on the spec"}}, nil
+}
+
+func TestDecisionAddDefaultsToOpenWithoutRecommendation(t *testing.T) {
+	svc := &notesSvc{}
+	cs := connect(t, svc)
+	res := call(t, cs, "decision_add", map[string]any{"target": "T-2", "question": "Which?", "options": []string{"a", "b"}})
+	if res.IsError || svc.got.Recommended != -1 || svc.got.Chosen != -1 {
+		t.Fatalf("result %+v input %+v", res, svc.got)
+	}
+	call(t, cs, "decision_add", map[string]any{"target": "T-2", "question": "Which?", "options": []string{"a", "b"}, "recommended": 0, "chosen": 1})
+	if svc.got.Recommended != 0 || svc.got.Chosen != 1 {
+		t.Errorf("input %+v, want recommended 0 chosen 1", svc.got)
+	}
+	if res := call(t, cs, "comment_list", map[string]any{"target": "s"}); res.IsError {
+		t.Errorf("comment_list: %v", res.Content[0].(*mcp.TextContent).Text)
 	}
 }
