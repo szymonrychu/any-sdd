@@ -167,6 +167,20 @@ func (s *Server) routes() {
 		}
 		return svc.JoinCard(r.Context(), p, r.PathValue("spec"), id)
 	})
+	h("POST /api/v1/specs/{spec}/cards/{id}/explode", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := cardID(r)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			SplitLevel int `json:"split_level"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		v, err := svc.ExplodeCard(r.Context(), p, r.PathValue("spec"), id, in.SplitLevel)
+		return nonNil(v), err
+	})
 	h("GET /api/v1/specs/{spec}/outline/{kind}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		v, err := svc.Outline(r.Context(), p, r.PathValue("spec"), sdd.CardKey{Kind: sdd.DocKind(r.PathValue("kind")), Topic: r.URL.Query().Get("topic")})
 		return nonNil(v), err

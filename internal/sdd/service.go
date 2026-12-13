@@ -36,6 +36,9 @@ type Service interface {
 	// SplitCard cuts the body at rune offset at; the tail becomes the new
 	// next sibling, which is returned.
 	SplitCard(ctx context.Context, p Principal, spec string, id, at int, title string) (Card, error)
+	// ExplodeCard turns the headings in the card's body (up to splitLevel, 0
+	// for all) into child cards and returns them depth first.
+	ExplodeCard(ctx context.Context, p Principal, spec string, id, splitLevel int) ([]Card, error)
 	// JoinCard merges the card into its previous sibling, which is returned.
 	JoinCard(ctx context.Context, p Principal, spec string, id int) (Card, error)
 	// AddCardTree adds nodes depth first under parent and returns the new cards.

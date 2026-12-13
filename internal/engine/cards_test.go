@@ -402,3 +402,49 @@ func TestReviewRefusedWithoutImplPlanHeader(t *testing.T) {
 		t.Fatalf("after refusal: status %s, docs %v, want draft and none", v.Spec.Status, v.Docs)
 	}
 }
+
+// A plan pasted as one card, like a migrated document, splits at its headings.
+func TestExplodeCardSplitsBodyAtHeadings(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	body := "Research first.\n\n## Goal\n\nShip.\n\n## Phases\n\n```mermaid\n# not a heading\n```\n\n### Phase 1\n\nVAP.\n\n#### 1a\n\nWarn then Deny.\n"
+	must(e.UpdateCard(ctx, writer, "s", ids["b"], sdd.CardPatch{Body: &body}))
+	added := must(e.ExplodeCard(ctx, writer, "s", ids["b"], 3))
+	if len(added) != 3 {
+		t.Fatalf("added = %+v", added)
+	}
+	if got, want := shape(t, e, planKey), "root(a(a1) b(Goal Phases(Phase 1)) c)"; got != want {
+		t.Errorf("shape = %s, want %s", got, want)
+	}
+	b := must(e.Outline(ctx, writer, "s", planKey))[0].Children[1]
+	if b.Body != "Research first." || b.Children[1].Children[0].Body != "VAP.\n\n#### 1a\n\nWarn then Deny." {
+		t.Errorf("bodies: b %q phase 1 %q", b.Body, b.Children[1].Children[0].Body)
+	}
+	_, err := e.ExplodeCard(ctx, writer, "s", ids["c"], 0)
+	wantErr(t, err, sdd.ErrInvalid)
+}
+
+// Exploding a card that already has children appends the new cards after them.
+func TestExplodeCardAppendsAfterChildrenAndRecordsEvent(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	setBody(t, e, ids["a"], "Intro.\n\n## X\n\nx body\n\n## Y\n\ny body\n")
+	added := must(e.ExplodeCard(ctx, writer, "s", ids["a"], 0))
+	if len(added) != 2 || added[0].Title != "X" || added[1].Title != "Y" {
+		t.Fatalf("added = %+v", added)
+	}
+	if got, want := shape(t, e, planKey), "root(a(a1 X Y) b c)"; got != want {
+		t.Errorf("shape = %s, want %s", got, want)
+	}
+	var ops []string
+	for _, ev := range must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "s"})) {
+		if ev.Kind == sdd.EvCardChanged && ev.Detail["op"] == "explode" {
+			ops = append(ops, ev.Detail["card"]+" "+ev.Detail["kind"])
+		}
+	}
+	if want := []string{fmt.Sprint(ids["a"]) + " plan"}; fmt.Sprint(ops) != fmt.Sprint(want) {
+		t.Errorf("explode events = %q, want %q", ops, want)
+	}
+}

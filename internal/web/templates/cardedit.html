@@ -14,6 +14,11 @@
 <label>New card title <input type="text" name="split_title" maxlength="200"></label>
 <button type="submit" name="op" value="split" id="ce-split">Split</button></p>
 </fieldset>
+<fieldset><legend>Split by headings</legend>
+<p class="muted">Saves, then turns every Markdown heading in the body (up to the chosen level) into a child card, nested by level. This card keeps its title and the text before the first heading.</p>
+<p><label>Down to level <select name="split_level"><option value="0">all</option><option value="2">##</option><option value="3">###</option><option value="4">####</option></select></label>
+<button type="submit" name="op" value="explode" id="ce-explode">Split by headings</button></p>
+</fieldset>
 </form>
 <script src="/static/cardedit.js" defer></script>
 {{template "foot" .}}

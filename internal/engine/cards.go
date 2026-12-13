@@ -204,6 +204,61 @@ func (e *Engine) SplitCard(ctx context.Context, p sdd.Principal, ref string, id,
 	return c, err
 }
 
+// ExplodeCard turns the headings in a card's body (up to splitLevel, 0 for
+// all) into child cards, nested by level and appended after its existing
+// children; the card keeps its title and the text before the first heading.
+// A body without headings is sdd.ErrInvalid. It returns the new cards depth
+// first.
+func (e *Engine) ExplodeCard(ctx context.Context, p sdd.Principal, ref string, id, splitLevel int) (out []sdd.Card, err error) {
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, old, err := cardOf(ctx, tx, p.TenantID, ref, id)
+		if err != nil {
+			return err
+		}
+		pre, nodes, err := sdd.ParseSections(old.Body, splitLevel)
+		if err != nil {
+			return err
+		}
+		if len(nodes) == 0 {
+			return fmt.Errorf("%w: card %d has no headings to split at", sdd.ErrInvalid, id)
+		}
+		if err := sdd.ValidateCardTree(nodes); err != nil {
+			return err
+		}
+		key := sdd.CardKey{Kind: old.Kind, Topic: old.Topic}
+		cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+		if err != nil {
+			return err
+		}
+		if err := tx.UpdateCardFields(ctx, p.TenantID, id, sdd.CardPatch{Body: &pre}); err != nil {
+			return err
+		}
+		var insert func(parent, position int, nodes []sdd.CardNode) error
+		insert = func(parent, position int, nodes []sdd.CardNode) error {
+			for i, n := range nodes {
+				in := sdd.CardInput{Kind: key.Kind, Topic: key.Topic, Parent: parent, Position: position + i, Title: n.Title, Body: n.Body}
+				c, err := tx.InsertCard(ctx, p.TenantID, s.ID, in, p.Subject)
+				if err != nil {
+					return err
+				}
+				out = append(out, c)
+				if err := insert(c.ID, 0, n.Children); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		if err := insert(id, len(children(cards, id, 0)), nodes); err != nil {
+			return err
+		}
+		return cardEvent(ctx, tx, p, s, "explode", old)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // JoinCard merges a card into its previous sibling: the sibling body gets a
 // blank line, the card's title line, a blank line and the card's body; the
 // card's children are appended to the sibling's children and the card is

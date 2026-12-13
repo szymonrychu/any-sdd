@@ -132,7 +132,7 @@ func TestToolsListed(t *testing.T) {
 	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list"}
 	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
 		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
-		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide"}
+		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide", "card_explode"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
@@ -389,6 +389,11 @@ func (r *recSvc) JoinCard(_ context.Context, _ sdd.Principal, spec string, id in
 	return sdd.Card{}, nil
 }
 
+func (r *recSvc) ExplodeCard(_ context.Context, _ sdd.Principal, spec string, id, splitLevel int) ([]sdd.Card, error) {
+	r.rec("%s %d %d", spec, id, splitLevel)
+	return nil, nil
+}
+
 func TestCardToolsBindArguments(t *testing.T) {
 	tests := []struct {
 		tool string
@@ -401,6 +406,7 @@ func TestCardToolsBindArguments(t *testing.T) {
 		{"card_delete", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
 		{"card_split", map[string]any{"spec": "S-1", "card": 4, "at": 7, "title": "tail"}, `S-1 4 7 "tail"`},
 		{"card_join", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+		{"card_explode", map[string]any{"spec": "S-1", "card": 4, "split_level": 2}, "S-1 4 2"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.tool, func(t *testing.T) {

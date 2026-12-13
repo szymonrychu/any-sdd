@@ -130,6 +130,11 @@ func (f *cardOpService) SplitCard(_ context.Context, _ sdd.Principal, _ string, 
 	return sdd.Card{ID: 98}, nil
 }
 
+func (f *cardOpService) ExplodeCard(_ context.Context, _ sdd.Principal, _ string, id, level int) ([]sdd.Card, error) {
+	f.rec("explode %d level %d", id, level)
+	return []sdd.Card{{ID: 97}}, nil
+}
+
 func (f *cardOpService) JoinCard(_ context.Context, _ sdd.Principal, _ string, id int) (sdd.Card, error) {
 	f.rec("join %d", id)
 	return sdd.Card{ID: 7}, nil

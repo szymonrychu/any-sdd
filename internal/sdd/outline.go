@@ -21,11 +21,28 @@ var (
 // titled title, holding the text before the first heading; an empty title is
 // then sdd.ErrInvalid.
 func ParseOutline(markdown, title string, splitLevel int) (CardNode, error) {
+	pre, top, err := ParseSections(markdown, splitLevel)
+	if err != nil {
+		return CardNode{}, err
+	}
+	if len(top) == 1 && pre == "" {
+		return top[0], nil
+	}
+	if strings.TrimSpace(title) == "" {
+		return CardNode{}, invalid("the markdown has %d top-level headings and %d characters before the first; pass title for the root card", len(top), len(pre))
+	}
+	return CardNode{Title: title, Body: pre, Children: top}, nil
+}
+
+// ParseSections splits markdown at its headings like ParseOutline and returns
+// the text before the first heading and the top-level sections as cards. It
+// is how one card holding a whole document is exploded into a subtree.
+func ParseSections(markdown string, splitLevel int) (string, []CardNode, error) {
 	if splitLevel == 0 {
 		splitLevel = 6
 	}
 	if splitLevel < 1 || splitLevel > 6 {
-		return CardNode{}, invalid("split_level must be 1 to 6")
+		return "", nil, invalid("split_level must be 1 to 6")
 	}
 	type flat struct {
 		level, parent int // parent -1 for top level
@@ -65,7 +82,7 @@ func ParseOutline(markdown, title string, splitLevel int) (CardNode, error) {
 		}
 		level, text := len(m[1]), strings.TrimSpace(m[2])
 		if text == "" {
-			return CardNode{}, invalid("a heading of level %d has no text", level)
+			return "", nil, invalid("a heading of level %d has no text", level)
 		}
 		for len(stack) > 0 && nodes[stack[len(stack)-1]].level >= level {
 			stack = stack[:len(stack)-1]
@@ -87,15 +104,7 @@ func ParseOutline(markdown, title string, splitLevel int) (CardNode, error) {
 		}
 		return out
 	}
-	top := build(-1)
-	pre := trimBlank(preamble)
-	if len(top) == 1 && pre == "" {
-		return top[0], nil
-	}
-	if strings.TrimSpace(title) == "" {
-		return CardNode{}, invalid("the markdown has %d top-level headings and %d characters before the first; pass title for the root card", len(top), len(pre))
-	}
-	return CardNode{Title: title, Body: pre, Children: top}, nil
+	return trimBlank(preamble), build(-1), nil
 }
 
 // trimBlank joins lines without the blank lines at either end.

@@ -190,8 +190,9 @@ func (h *handler) cardEditForm(p sdd.Principal, w http.ResponseWriter, r *http.R
 }
 
 // cardEditPost saves the card; with op=split it then cuts the saved body at the
-// rune offset "at" into a new card titled "split_title". A refusal re-renders
-// the form with what was typed.
+// rune offset "at" into a new card titled "split_title", and with op=explode
+// it turns the body's headings into child cards. A refusal re-renders the form
+// with what was typed.
 func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	key, err := treeKey(r)
 	if err != nil {
@@ -220,9 +221,27 @@ func (h *handler) cardEditPost(p sdd.Principal, w http.ResponseWriter, r *http.R
 			return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
 		}
 	}
+	explode := r.PostFormValue("op") == "explode"
+	level := 0
+	if explode {
+		if level, err = strconv.Atoi(r.PostFormValue("split_level")); err != nil {
+			level = 0
+		}
+		// Check before saving so a body without headings leaves no committed save behind.
+		_, nodes, perr := sdd.ParseSections(body, level)
+		if perr == nil && len(nodes) == 0 {
+			perr = fmt.Errorf("%w: the body has no headings to split at", sdd.ErrInvalid)
+		}
+		if perr != nil {
+			return h.formFail(w, r, perr, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
+		}
+	}
 	next, err := svc.UpdateCard(ctx, p, spec, id, sdd.CardPatch{Title: &title, Body: &body})
 	if err == nil && split {
 		next, err = svc.SplitCard(ctx, p, spec, id, at, r.PostFormValue("split_title"))
+	}
+	if err == nil && explode {
+		_, err = svc.ExplodeCard(ctx, p, spec, id, level)
 	}
 	if err != nil {
 		return h.formFail(w, r, err, "cardedit.html", cardEditData(p, spec, key, id, zoom, title, body))
