@@ -23,32 +23,78 @@ func docURL(spec string, kind sdd.DocKind, version int) string {
 
 var specStatuses = []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived}
 
+// defaultSpecStatuses is the spec list filter with no status chosen: work
+// that is new or running, plus anything blocked; done and archived are hidden.
+var defaultSpecStatuses = []string{string(sdd.SpecDraft), string(sdd.SpecReview), string(sdd.SpecApproved), string(sdd.SpecInProgress), blockedStatus}
+
+// statusOpt is one checkbox of the spec list status filter.
+type statusOpt struct {
+	Value string
+	On    bool
+}
+
+// specStatusFilter reads the multi-select status filter from the query: the
+// chosen statuses (and "blocked"), or the default when none is given. A
+// submitted form (filtered=1) with nothing checked means any status, which
+// the returned empty set stands for.
+func specStatusFilter(q url.Values) (sel map[string]bool, isDefault bool) {
+	sel = map[string]bool{}
+	for _, v := range q["status"] {
+		if _, ok := statusShapes[v]; ok {
+			sel[v] = true
+		}
+	}
+	if len(sel) > 0 || q.Get("filtered") != "" {
+		return sel, false
+	}
+	for _, v := range defaultSpecStatuses {
+		sel[v] = true
+	}
+	return sel, true
+}
+
+// matchStatus reports whether s passes the status filter sel; blocked matches
+// an unfinished spec waiting on a dependency, whatever its status.
+func matchStatus(sel map[string]bool, s sdd.Spec) bool {
+	return len(sel) == 0 || sel[string(s.Status)] || (sel[blockedStatus] && specBlocked(s))
+}
+
 func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
-	f := sdd.SpecFilter{Status: sdd.SpecStatus(q.Get("status")), Label: q.Get("label")}
+	sel, isDefault := specStatusFilter(q)
+	f := sdd.SpecFilter{Label: q.Get("label")}
 	specs, err := h.o.Service.ListSpecs(r.Context(), p, f)
 	if err != nil {
 		return err
 	}
 	type row struct {
 		Spec     sdd.Spec
+		Blocked  bool
 		Progress sdd.Progress
 	}
 	rows := make([]row, 0, len(specs))
 	for _, s := range specs {
+		if !matchStatus(sel, s) {
+			continue
+		}
 		var pr sdd.Progress
 		if s.Progress != nil {
 			pr = *s.Progress
 		}
-		rows = append(rows, row{s, pr})
+		rows = append(rows, row{s, specBlocked(s), pr})
 	}
+	opts := make([]statusOpt, 0, len(specStatuses)+1)
+	for _, s := range specStatuses {
+		opts = append(opts, statusOpt{string(s), sel[string(s)]})
+	}
+	opts = append(opts, statusOpt{blockedStatus, sel[blockedStatus]})
 	name := "specs.html"
 	if isHTMX(r) {
 		name = "specrows"
 	}
 	h.render(w, r, http.StatusOK, name, map[string]any{
-		"Title": "Specs", "Subject": p.Subject, "Specs": rows,
-		"Status": string(f.Status), "Label": f.Label, "Statuses": specStatuses,
+		"Title": "Specs", "Subject": p.Subject, "Specs": rows, "Hidden": len(specs) - len(rows),
+		"StatusOpts": opts, "Default": isDefault, "Label": f.Label,
 	})
 	return nil
 }
@@ -58,6 +104,7 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return err
 	}
+	v.Spec.Blocked = len(v.BlockedBy) > 0
 	type docRow struct {
 		Kind sdd.DocKind
 		Meta *sdd.DocMeta

@@ -1,7 +1,7 @@
 {{template "head" .}}{{$s := .View.Spec}}{{$o := specURL $s.Name}}
 <div class="crumbs"><a href="/specs">Specs</a> / {{$s.Name}}</div>
 <div class="ed-head">
-<h1>{{$s.Name}} <span class="badge {{$s.Status}}">{{$s.Status}}</span></h1>
+<h1 class="si-cell">{{specIcon $s}}{{$s.Name}} <span class="badge {{$s.Status}}">{{$s.Status}}</span></h1>
 <div class="push"><a class="btn" href="{{$o}}/graph">Graph</a> <a class="btn" href="{{$o}}/approvals">Approvals</a> <a class="btn" href="{{$o}}/edit">Edit</a> <a class="btn primary" href="{{$o}}/outline/plan">Open editor</a></div>
 </div>
 <p>{{$s.Title}}</p>

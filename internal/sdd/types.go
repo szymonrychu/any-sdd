@@ -159,6 +159,9 @@ type Spec struct {
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	Progress    *Progress  `json:"progress,omitempty"` // leaf progress; set by ListSpecs only
+	// Blocked is true while a depends_on target of the spec is unsatisfied;
+	// derived, set by ListSpecs only.
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // Ref returns the reference of the spec.
