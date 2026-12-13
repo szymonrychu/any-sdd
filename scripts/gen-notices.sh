@@ -15,4 +15,6 @@ for goos in linux darwin windows; do
   (cd "$tmp/$goos" && find . -type f) | while read -r f; do [ -e "$out/$f" ] || { mkdir -p "$out/$(dirname "$f")" && cp "$tmp/$goos/$f" "$out/$f"; }; done
 done
 test -n "$(find "$out" -type f -name 'LICENSE*' | head -n 1)" || { echo "no Go module licenses generated" >&2; exit 1; }
-printf 'Third-party notices for any-sdd.\n\nEach directory holds the license texts of a Go module linked into the binary.\n' >"$out/README.txt"
+mkdir -p "$out/fonts"
+cp internal/web/static/fonts/inter.LICENSE internal/web/static/fonts/jetbrains-mono.LICENSE "$out/fonts/"
+printf 'Third-party notices for any-sdd.\n\nEach directory holds the license texts of a Go module linked into the binary.\nfonts/ holds the licenses of the Inter and JetBrains Mono fonts served by the web UI.\n' >"$out/README.txt"
