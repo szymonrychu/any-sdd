@@ -384,7 +384,7 @@ func cardOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, ref string, id in
 	}
 	c, err := tx.GetCard(ctx, t, id)
 	if err == nil && c.Spec != s.Name {
-		err = fmt.Errorf("%w: card %d is not in spec %s", sdd.ErrNotFound, id, s.Name)
+		err = sdd.NotFound("card %d in spec %s", id, s.Name)
 	}
 	return s, c, err
 }

@@ -35,4 +35,4 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree o
 ## Reading state
 
 - `spec_get`: documents, progress, blockers and the latest approval. `graph`: nodes, edges, rollup and a Mermaid diagram. `history`: the event log of a spec or task.
-- Errors are short on purpose: not found, forbidden, conflict, invalid input. Re-read the state and retry, do not guess.
+- Errors are short: not found and already exists name the entity, a conflict says why (an illegal status move lists the allowed next statuses), invalid input names the field. Enumerated arguments (status, kind, relation, verdict) list their values in the tool schema. Re-read the state and retry, do not guess.

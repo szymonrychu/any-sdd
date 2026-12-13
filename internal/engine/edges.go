@@ -58,7 +58,7 @@ func (e *Engine) RemoveEdge(ctx context.Context, p sdd.Principal, edge sdd.Edge)
 			return err
 		}
 		if !ok {
-			return fmt.Errorf("%w: edge %s %s %s", sdd.ErrNotFound, edge.From, edge.Relation, edge.To)
+			return sdd.NotFound("edge %s %s %s", edge.From, edge.Relation, edge.To)
 		}
 		return record(ctx, tx, p, from.ID, edge.From, sdd.EvEdgeRemoved, edgeDetail(edge))
 	})

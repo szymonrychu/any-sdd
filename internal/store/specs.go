@@ -20,7 +20,7 @@ func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, 
 	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, created_by)
 		VALUES (?, ?, ?, ?, ?) RETURNING `+specCols, t, in.Name, in.Title, strList{&in.Labels}, by))
 	if isUnique(err) {
-		return sdd.Spec{}, sdd.ErrExists
+		return sdd.Spec{}, sdd.Exists("spec %s", in.Name)
 	}
 	return s, err
 }
@@ -28,13 +28,13 @@ func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, 
 // SpecByName returns the spec named name, else sdd.ErrNotFound.
 func (tx *Tx) SpecByName(ctx context.Context, t sdd.TenantID, name string) (sdd.Spec, error) {
 	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND name = ?`, t, name))
-	return s, notFound(err, sdd.ErrNotFound)
+	return s, notFound(err, sdd.NotFound("spec %s", name))
 }
 
 // SpecByID returns the spec with id, else sdd.ErrNotFound.
 func (tx *Tx) SpecByID(ctx context.Context, t sdd.TenantID, id sdd.SpecID) (sdd.Spec, error) {
 	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND id = ?`, t, id))
-	return s, notFound(err, sdd.ErrNotFound)
+	return s, notFound(err, sdd.NotFound("spec S-%d", id))
 }
 
 // ListSpecs returns the tenant's specs matching f, ordered by name.

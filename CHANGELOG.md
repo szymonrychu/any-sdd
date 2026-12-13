@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+- MCP `graph` and `history` failed output validation on every spec with data: the output schema declared task and spec references as objects (they encode as `S-<id>` / `T-<id>` strings) and event `detail` as a non-null object (it is null when an event has none). The schemas now match the encoded JSON.
+
+### Changed
+
+- MCP errors: `not found` and `already exists` name the entity (`not found: spec foo`, `not found: card 12 in spec foo`); an illegal status move lists the allowed next statuses.
+- MCP tool schemas declare the allowed values of `status`, `kind`, `relation` and `verdict`, so clients validate them before calling. `task_update` and `spec_update` describe their transitions; card tools accept and document `retro`.
+
 ## v0.4.0 - 2026-12-13
 
 Web UI redesign: compact sidebar layout and a card tree editor.

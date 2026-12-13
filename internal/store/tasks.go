@@ -41,7 +41,7 @@ func (tx *Tx) InsertTask(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, i
 // GetTask returns the task with id, else sdd.ErrNotFound.
 func (tx *Tx) GetTask(ctx context.Context, t sdd.TenantID, id sdd.TaskID) (sdd.Task, error) {
 	task, err := scanTask(tx.row(ctx, taskSelect+` AND t.id = ?`, t, id))
-	return task, notFound(err, sdd.ErrNotFound)
+	return task, notFound(err, sdd.NotFound("task T-%d", id))
 }
 
 // ListTasks returns the tenant's tasks matching q, ordered by id.
