@@ -188,6 +188,57 @@ func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
 	}
 }
 
+func newTokenEndpoint(t *testing.T, status int) *httptest.Server {
+	t.Helper()
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if status != http.StatusOK {
+			http.Error(w, "denied", status)
+			return
+		}
+		_ = r.ParseForm()
+		id, secret, basic := r.BasicAuth()
+		if !basic {
+			id, secret = r.PostForm.Get("client_id"), r.PostForm.Get("client_secret")
+		}
+		if r.PostForm.Get("grant_type") != "client_credentials" || id != "sdd-client" || secret != "sdd-secret" {
+			http.Error(w, "bad grant", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"cc-token","token_type":"Bearer","expires_in":300}`))
+	}))
+	t.Cleanup(ts.Close)
+	return ts
+}
+
+func TestPushUsesClientCredentialsToken(t *testing.T) {
+	f := newFixture(t)
+	idp := newTokenEndpoint(t, http.StatusOK)
+	f.push.Token = ""
+	f.push.HTTP = ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if ups := f.rag.uploads(); len(ups) != 1 || ups[0].auth != "Bearer cc-token" {
+		t.Fatalf("uploads %+v, want one with Bearer cc-token", ups)
+	}
+}
+
+func TestPushFailsAndKeepsCursorWhenTokenEndpointDenies(t *testing.T) {
+	f := newFixture(t)
+	idp := newTokenEndpoint(t, http.StatusUnauthorized)
+	f.push.Token = ""
+	f.push.HTTP = ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err == nil {
+		t.Fatal("pass succeeded without a token")
+	}
+	if f.src.cursor != 0 || len(f.rag.uploads()) != 0 {
+		t.Fatalf("cursor %d uploads %d after a denied token", f.src.cursor, len(f.rag.uploads()))
+	}
+}
+
 func TestPushEscapesCollection(t *testing.T) {
 	f := newFixture(t)
 	f.push.Collection = "a/b c"

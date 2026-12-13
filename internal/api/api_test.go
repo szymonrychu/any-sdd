@@ -208,23 +208,41 @@ func TestInvalidInputBodyCarriesMessage(t *testing.T) {
 	}
 }
 
-func TestUnauthenticatedGets401WithResourceMetadata(t *testing.T) {
+func TestUnauthenticatedGets401WithResourceMetadataAndScope(t *testing.T) {
 	deny := func(*http.Request) (sdd.Principal, error) { return sdd.Principal{}, sdd.ErrUnauthenticated }
 	ts := newServer(t, &fake{}, func(o *api.Options) {
 		o.Auth = deny
 		o.Resource = api.NewProtectedResource("https://sdd.example/", "https://idp.example")
 		o.MCP = http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("MCP reached without auth") })
 	})
-	want := `Bearer resource_metadata="https://sdd.example/.well-known/oauth-protected-resource"`
-	for _, path := range []string{"/api/v1/specs", "/mcp"} {
+	const scope = `scope="openid profile offline_access"`
+	for path, want := range map[string]string{
+		"/api/v1/specs": `Bearer resource_metadata="https://sdd.example/.well-known/oauth-protected-resource", ` + scope,
+		"/mcp":          `Bearer resource_metadata="https://sdd.example/.well-known/oauth-protected-resource/mcp", ` + scope,
+	} {
 		code, _, h := do(t, "GET", ts.URL+path, "")
 		if code != 401 || h.Get("WWW-Authenticate") != want {
 			t.Errorf("%s = %d %q, want 401 %q", path, code, h.Get("WWW-Authenticate"), want)
 		}
 	}
 	code, body, _ := do(t, "GET", ts.URL+"/.well-known/oauth-protected-resource", "")
-	if code != 200 || !strings.Contains(body, `"authorization_servers":["https://idp.example"]`) {
+	if code != 200 || !strings.Contains(body, `"authorization_servers":["https://idp.example"]`) ||
+		!strings.Contains(body, `"scopes_supported":["openid","profile","offline_access"]`) {
 		t.Errorf("metadata = %d %s", code, body)
+	}
+}
+
+func TestMCPHasItsOwnPathSuffixedResourceMetadata(t *testing.T) {
+	deny := func(*http.Request) (sdd.Principal, error) { return sdd.Principal{}, sdd.ErrUnauthenticated }
+	ts := newServer(t, &fake{}, func(o *api.Options) {
+		o.Auth = deny
+		o.Resource = api.NewProtectedResource("https://sdd.example/", "https://idp.example")
+		o.MCP = http.NotFoundHandler()
+	})
+	code, body, _ := do(t, "GET", ts.URL+"/.well-known/oauth-protected-resource/mcp", "")
+	want := `{"resource":"https://sdd.example/mcp","authorization_servers":["https://idp.example"],"bearer_methods_supported":["header"],"scopes_supported":["openid","profile","offline_access"]}`
+	if code != 200 || strings.TrimSpace(body) != want {
+		t.Errorf("mcp metadata = %d %s, want %s", code, body, want)
 	}
 }
 

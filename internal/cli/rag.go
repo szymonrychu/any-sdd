@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -41,7 +39,7 @@ func newRagCmd() *cobra.Command {
 				return err
 			}
 			defer func() { err = errors.Join(err, e.Close()) }()
-			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: &http.Client{Timeout: 30 * time.Second},
+			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(cmd.Context(), cfg.RAG),
 				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection}
 			rep, err := p.Push(cmd.Context(), e.LocalPrincipal())
 			if err != nil {

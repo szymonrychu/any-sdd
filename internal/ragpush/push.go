@@ -13,8 +13,28 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
+
+const httpTimeout = 30 * time.Second
+
+// HTTPClient is the client for any-rag requests: with a client secret it
+// fetches and refreshes a client credentials token and sends it as the bearer
+// token; otherwise it is a plain client (the static token is set by Pusher).
+func HTTPClient(ctx context.Context, c config.RAG) *http.Client {
+	plain := &http.Client{Timeout: httpTimeout}
+	if c.ClientSecret == "" {
+		return plain
+	}
+	cc := &clientcredentials.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, TokenURL: c.TokenURL}
+	client := cc.Client(context.WithValue(ctx, oauth2.HTTPClient, plain))
+	client.Timeout = httpTimeout
+	return client
+}
 
 const pageSize = 500
 
@@ -126,7 +146,9 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 		return err
 	}
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+p.Token)
+	if p.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+p.Token)
+	}
 	req.Header.Set("X-Any-Rag-Tenant", string(t))
 	client := p.HTTP
 	if client == nil {

@@ -48,6 +48,11 @@ secretEnv:
   ragToken:
     secretName: ""
     key: token
+  # ANY_SDD_RAG__CLIENT_SECRET, the OAuth client secret for the client credentials
+  # grant (set config.rag.token_url and config.rag.client_id); exclusive with ragToken.
+  ragClientSecret:
+    secretName: ""
+    key: client_secret
 
 # Extra container env entries (name plus value or valueFrom.secretKeyRef).
 extraEnv: []

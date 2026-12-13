@@ -26,6 +26,13 @@ func TestValidateRejects(t *testing.T) {
 		{"bad remote url", "remote: {url: 'ftp://x'}", "remote.url"},
 		{"bad rag url", "rag: {url: 'rag.example.com'}", "rag.url"},
 		{"rag token over cleartext", "rag: {url: 'http://rag.example.com', token: t}", "rag.token"},
+		{"rag token and client secret", "rag: {url: 'https://rag.example.com', token: t, client_secret: s, token_url: 'https://idp.example.com/token', client_id: c}", "rag.client_secret"},
+		{"token url without client secret", "rag: {url: 'https://rag.example.com', token_url: 'https://idp.example.com/token', client_id: c}", "rag.client_secret"},
+		{"client id without client secret", "rag: {url: 'https://rag.example.com', client_id: c}", "rag.client_secret"},
+		{"client secret without token url", "rag: {url: 'https://rag.example.com', client_secret: s, client_id: c}", "rag.token_url"},
+		{"client secret without client id", "rag: {url: 'https://rag.example.com', client_secret: s, token_url: 'https://idp.example.com/token'}", "rag.client_id"},
+		{"cleartext token url", "rag: {url: 'https://rag.example.com', client_secret: s, client_id: c, token_url: 'http://auth.example/token'}", "rag.token_url"},
+		{"client secret over cleartext rag url", "rag: {url: 'http://rag.example.com', client_secret: s, client_id: c, token_url: 'https://idp.example.com/token'}", "rag.client_secret"},
 		{"empty collection", "rag: {collection: ''}", "rag.collection"},
 		{"short interval", "rag: {interval: 500ms}", "rag.interval"},
 		{"bad log level", "log: {level: loud}", "log.level"},
@@ -54,6 +61,15 @@ tenancy:
 `)
 	if _, _, err := config.Load(config.Options{Path: path}); err != nil {
 		t.Fatalf("valid config rejected: %v", err)
+	}
+}
+
+func TestValidateAcceptsClientCredentials(t *testing.T) {
+	path := writeYAML(t, `
+rag: {url: "https://rag.example.com", client_id: sdd, client_secret: s, token_url: "https://idp.example.com/token"}
+`)
+	if _, _, err := config.Load(config.Options{Path: path}); err != nil {
+		t.Fatalf("valid client credentials rejected: %v", err)
 	}
 }
 
