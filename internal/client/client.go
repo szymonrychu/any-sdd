@@ -226,6 +226,7 @@ func (s *Service) ListSpecs(ctx context.Context, _ sdd.Principal, f sdd.SpecFilt
 	q := url.Values{}
 	setIf(q, "status", string(f.Status))
 	setIf(q, "label", f.Label)
+	setIf(q, "external_ref", f.ExternalRef)
 	return v, s.call(ctx, http.MethodGet, "/specs", q, nil, &v)
 }
 
@@ -293,6 +294,7 @@ func (s *Service) ListTasks(ctx context.Context, _ sdd.Principal, f sdd.TaskFilt
 	setIf(q, "spec", f.Spec)
 	setIf(q, "status", string(f.Status))
 	setIf(q, "assignee", f.Assignee)
+	setIf(q, "label", f.Label)
 	if f.Blocked != nil {
 		q.Set("blocked", strconv.FormatBool(*f.Blocked))
 	}

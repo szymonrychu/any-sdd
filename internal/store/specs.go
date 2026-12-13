@@ -7,18 +7,18 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-const specCols = `id, name, title, status, labels, created_by, created_at, updated_at`
+const specCols = `id, name, title, status, labels, external_ref, created_by, created_at, updated_at`
 
 func scanSpec(r scanner) (sdd.Spec, error) {
 	var s sdd.Spec
-	err := r.Scan(&s.ID, &s.Name, &s.Title, &s.Status, strList{&s.Labels}, &s.CreatedBy, ts{&s.CreatedAt}, ts{&s.UpdatedAt})
+	err := r.Scan(&s.ID, &s.Name, &s.Title, &s.Status, strList{&s.Labels}, &s.ExternalRef, &s.CreatedBy, ts{&s.CreatedAt}, ts{&s.UpdatedAt})
 	return s, err
 }
 
 // InsertSpec creates a draft spec; a name taken in the tenant is sdd.ErrExists.
 func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, by string) (sdd.Spec, error) {
-	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, created_by)
-		VALUES (?, ?, ?, ?, ?) RETURNING `+specCols, t, in.Name, in.Title, strList{&in.Labels}, by))
+	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, external_ref, created_by)
+		VALUES (?, ?, ?, ?, ?, ?) RETURNING `+specCols, t, in.Name, in.Title, strList{&in.Labels}, in.ExternalRef, by))
 	if isUnique(err) {
 		return sdd.Spec{}, sdd.Exists("spec %s", in.Name)
 	}
@@ -31,6 +31,12 @@ func (tx *Tx) SpecByName(ctx context.Context, t sdd.TenantID, name string) (sdd.
 	return s, notFound(err, sdd.NotFound("spec %s", name))
 }
 
+// SpecByExternalRef returns the spec holding ref, else sdd.ErrNotFound.
+func (tx *Tx) SpecByExternalRef(ctx context.Context, t sdd.TenantID, ref string) (sdd.Spec, error) {
+	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND external_ref = ? AND external_ref <> ''`, t, ref))
+	return s, notFound(err, sdd.NotFound("spec with external_ref %s", ref))
+}
+
 // SpecByID returns the spec with id, else sdd.ErrNotFound.
 func (tx *Tx) SpecByID(ctx context.Context, t sdd.TenantID, id sdd.SpecID) (sdd.Spec, error) {
 	s, err := scanSpec(tx.row(ctx, `SELECT `+specCols+` FROM specs WHERE tenant_id = ? AND id = ?`, t, id))
@@ -40,7 +46,8 @@ func (tx *Tx) SpecByID(ctx context.Context, t sdd.TenantID, id sdd.SpecID) (sdd.
 // ListSpecs returns the tenant's specs matching f, ordered by name.
 func (tx *Tx) ListSpecs(ctx context.Context, t sdd.TenantID, f sdd.SpecFilter) ([]sdd.Spec, error) {
 	specs, err := collect(ctx, tx, scanSpec, `SELECT `+specCols+` FROM specs
-		WHERE tenant_id = ? AND (? = '' OR status = ?) ORDER BY name`, t, f.Status, f.Status)
+		WHERE tenant_id = ? AND (? = '' OR status = ?) AND (? = '' OR external_ref = ?) ORDER BY name`,
+		t, f.Status, f.Status, f.ExternalRef, f.ExternalRef)
 	if f.Label == "" || err != nil {
 		return specs, err
 	}

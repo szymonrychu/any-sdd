@@ -45,9 +45,10 @@ type (
 	}
 	// specCreateIn mirrors sdd.SpecInput with labels optional in the schema.
 	specCreateIn struct {
-		Name   string   `json:"name"`
-		Title  string   `json:"title"`
-		Labels []string `json:"labels,omitempty"`
+		Name        string   `json:"name"`
+		Title       string   `json:"title"`
+		Labels      []string `json:"labels,omitempty"`
+		ExternalRef string   `json:"external_ref,omitempty" jsonschema:"id or URL of the spec in the system it is imported from; a spec already holding it is returned instead of a new one"`
 	}
 
 	specPatchIn struct {
@@ -55,8 +56,9 @@ type (
 		sdd.SpecPatch
 	}
 	specListIn struct {
-		Status sdd.SpecStatus `json:"status,omitempty"`
-		Label  string         `json:"label,omitempty"`
+		Status      sdd.SpecStatus `json:"status,omitempty"`
+		Label       string         `json:"label,omitempty"`
+		ExternalRef string         `json:"external_ref,omitempty"`
 	}
 	docPutIn struct {
 		specIn
@@ -89,6 +91,7 @@ type (
 		Status   sdd.TaskStatus `json:"status,omitempty"`
 		Assignee string         `json:"assignee,omitempty"`
 		Blocked  *bool          `json:"blocked,omitempty"`
+		Label    string         `json:"label,omitempty"`
 		Brief    bool           `json:"brief,omitempty" jsonschema:"omit task bodies; read one with task_get"`
 	}
 	taskTreeIn struct {
@@ -114,6 +117,10 @@ type (
 		Kind     sdd.TaskKind `json:"kind,omitempty" jsonschema:"task (default) or blocker"`
 		Assignee string       `json:"assignee,omitempty"`
 		PartOf   string       `json:"part_of,omitempty" jsonschema:"parent task, T-<id>"`
+		Labels   []string     `json:"labels,omitempty"`
+		// ExternalRef and Status serve imports.
+		ExternalRef string         `json:"external_ref,omitempty" jsonschema:"id or URL of the task in the system it is imported from; a task already holding it is returned instead of a new one"`
+		Status      sdd.TaskStatus `json:"status,omitempty" jsonschema:"initial status of an imported task (default todo), set directly and recorded as imported"`
 	}
 	taskIn struct {
 		Task string `json:"task" jsonschema:"T-<id>"`
@@ -226,13 +233,16 @@ var taskTreeSchema = map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
 			"properties": map[string]any{
-				"key":        map[string]any{"type": "string", "description": "local name that depends_on of other nodes in this call may use"},
-				"title":      map[string]any{"type": "string"},
-				"body":       map[string]any{"type": "string"},
-				"kind":       map[string]any{"type": "string", "enum": []string{"task", "blocker"}},
-				"assignee":   map[string]any{"type": "string"},
-				"depends_on": map[string]any{"type": "array", "description": "keys of this call, T-<id> or S-<id>", "items": map[string]any{"type": "string"}},
-				"children":   map[string]any{"type": "array", "description": "subtasks, part_of this node", "items": map[string]any{"$ref": "#/$defs/node"}},
+				"key":          map[string]any{"type": "string", "description": "local name that depends_on of other nodes in this call may use"},
+				"title":        map[string]any{"type": "string"},
+				"body":         map[string]any{"type": "string"},
+				"kind":         map[string]any{"type": "string", "enum": []string{"task", "blocker"}},
+				"assignee":     map[string]any{"type": "string"},
+				"labels":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"external_ref": map[string]any{"type": "string", "description": "id or URL in the source system; an existing task holding it is reused (its edges too)"},
+				"status":       map[string]any{"type": "string", "enum": []string{"todo", "in_progress", "review", "done", "dropped"}, "description": "initial status of an imported task (default todo)"},
+				"depends_on":   map[string]any{"type": "array", "description": "keys of this call, T-<id> or S-<id>", "items": map[string]any{"type": "string"}},
+				"children":     map[string]any{"type": "array", "description": "subtasks, part_of this node", "items": map[string]any{"$ref": "#/$defs/node"}},
 			},
 			"required": []string{"title"},
 		},
@@ -299,7 +309,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
 	})
 	add(s, t, rw("task_create", "Create a task or blocker in a spec."), func(ctx context.Context, p sdd.Principal, in taskCreateIn) (sdd.Task, error) {
-		ti := sdd.TaskInput{Spec: in.Spec, Title: in.Title, Body: in.Body, Kind: in.Kind, Assignee: in.Assignee}
+		ti := sdd.TaskInput{Spec: in.Spec, Title: in.Title, Body: in.Body, Kind: in.Kind, Assignee: in.Assignee,
+			Labels: in.Labels, ExternalRef: in.ExternalRef, Status: in.Status}
 		if in.PartOf != "" {
 			id, err := taskID(in.PartOf)
 			if err != nil {
@@ -324,7 +335,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		return svc.UpdateTask(ctx, p, id, in.TaskPatch)
 	})
 	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on and blocked_by. brief omits bodies."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
-		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter{Spec: in.Spec, Status: in.Status, Assignee: in.Assignee, Blocked: in.Blocked})
+		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter{Spec: in.Spec, Status: in.Status, Assignee: in.Assignee, Blocked: in.Blocked, Label: in.Label})
 		if in.Brief {
 			for i := range v {
 				v[i].Body = ""

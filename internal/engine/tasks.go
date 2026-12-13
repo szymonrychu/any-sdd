@@ -23,35 +23,57 @@ func (e *Engine) CreateTask(ctx context.Context, p sdd.Principal, in sdd.TaskInp
 		if err != nil {
 			return err
 		}
-		t, err = createTask(ctx, tx, p, s, in)
+		t, _, err = createTask(ctx, tx, p, s, in)
 		return err
 	})
 	return t, err
 }
 
-// createTask inserts one task of s, with its part_of edge when in.PartOf is set.
-func createTask(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in sdd.TaskInput) (sdd.Task, error) {
+// createTask inserts one task of s, with its part_of edge when in.PartOf is
+// set and its imported initial status. A task already holding in.ExternalRef
+// is returned as it is (created false); in another spec it is a conflict.
+func createTask(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in sdd.TaskInput) (sdd.Task, bool, error) {
+	if in.ExternalRef != "" {
+		old, err := tx.TaskByExternalRef(ctx, p.TenantID, in.ExternalRef)
+		switch {
+		case err == nil && old.Spec != s.Name:
+			return old, false, fmt.Errorf("%w: external_ref %s is task %s of spec %s", sdd.ErrConflict, in.ExternalRef, old.Ref(), old.Spec)
+		case err == nil:
+			return old, false, nil
+		case !errors.Is(err, sdd.ErrNotFound):
+			return old, false, err
+		}
+	}
 	parent := sdd.Ref{Type: sdd.NodeTask, ID: int64(in.PartOf)}
 	if in.PartOf != 0 {
 		pt, err := tx.GetTask(ctx, p.TenantID, in.PartOf)
 		if errors.Is(err, sdd.ErrNotFound) || err == nil && pt.Spec != s.Name {
-			return sdd.Task{}, fmt.Errorf("%w: part_of %s must be a task of spec %s", sdd.ErrInvalid, parent, s.Name)
+			return sdd.Task{}, false, fmt.Errorf("%w: part_of %s must be a task of spec %s", sdd.ErrInvalid, parent, s.Name)
 		}
 		if err != nil {
-			return sdd.Task{}, err
+			return sdd.Task{}, false, err
 		}
 	}
 	t, err := tx.InsertTask(ctx, p.TenantID, s.ID, in, p.Subject)
 	if err != nil {
-		return t, err
+		return t, false, err
 	}
 	if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskCreated, nil); err != nil {
-		return t, err
+		return t, false, err
+	}
+	if in.Status != "" && in.Status != sdd.TaskTodo {
+		if _, err := tx.SetTaskStatus(ctx, p.TenantID, t.ID, sdd.TaskTodo, in.Status); err != nil {
+			return t, false, err
+		}
+		if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskStatus, map[string]string{"from": string(sdd.TaskTodo), "to": string(in.Status), "imported": "true"}); err != nil {
+			return t, false, err
+		}
+		t.Status = in.Status
 	}
 	if in.PartOf == 0 {
-		return t, nil
+		return t, true, nil
 	}
-	return t, insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: t.Ref(), Relation: sdd.RelPartOf, To: parent})
+	return t, true, insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: t.Ref(), Relation: sdd.RelPartOf, To: parent})
 }
 
 // CreateTaskTree adds nested tasks under partOf (0 for top level) in one
@@ -79,7 +101,8 @@ func (e *Engine) CreateTaskTree(ctx context.Context, p sdd.Principal, ref string
 		var insert func(parent sdd.TaskID, nodes []sdd.TaskNode) error
 		insert = func(parent sdd.TaskID, nodes []sdd.TaskNode) error {
 			for _, n := range nodes {
-				t, err := createTask(ctx, tx, p, s, sdd.TaskInput{Spec: s.Name, Title: n.Title, Body: n.Body, Kind: n.Kind, Assignee: n.Assignee, PartOf: parent})
+				t, _, err := createTask(ctx, tx, p, s, sdd.TaskInput{Spec: s.Name, Title: n.Title, Body: n.Body, Kind: n.Kind, Assignee: n.Assignee, PartOf: parent,
+					Labels: n.Labels, ExternalRef: n.ExternalRef, Status: n.Status})
 				if err != nil {
 					return err
 				}
@@ -109,7 +132,8 @@ func (e *Engine) CreateTaskTree(ctx context.Context, p sdd.Principal, ref string
 					return err
 				}
 			}
-			if err := insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: d.from, Relation: sdd.RelDependsOn, To: to}); err != nil {
+			// A re-run import finds the edges of its existing tasks in place.
+			if err := insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: d.from, Relation: sdd.RelDependsOn, To: to}); err != nil && !errors.Is(err, sdd.ErrExists) {
 				return err
 			}
 		}
@@ -155,8 +179,11 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 		if err := writable(s); err != nil {
 			return err
 		}
-		if patch.Title != nil || patch.Body != nil || patch.Assignee != nil {
+		if patch.Title != nil || patch.Body != nil || patch.Assignee != nil || patch.Labels != nil {
 			in := sdd.TaskInput{Title: t.Title, Body: t.Body}
+			if patch.Labels != nil {
+				in.Labels = *patch.Labels
+			}
 			if patch.Title != nil {
 				in.Title = *patch.Title
 			}
@@ -166,7 +193,7 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 			if err := in.Validate(); err != nil {
 				return err
 			}
-			if err := tx.UpdateTaskFields(ctx, p.TenantID, id, patch.Title, patch.Body, patch.Assignee); err != nil {
+			if err := tx.UpdateTaskFields(ctx, p.TenantID, id, patch.Title, patch.Body, patch.Assignee, patch.Labels); err != nil {
 				return err
 			}
 			if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskUpdated, nil); err != nil {
@@ -212,7 +239,7 @@ func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 // ListTasks lists the tenant's tasks matching f, Blocked derived and filtered last.
 func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilter) (out []sdd.Task, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
-		q := store.TaskQuery{Status: f.Status, Assignee: f.Assignee}
+		q := store.TaskQuery{Status: f.Status, Assignee: f.Assignee, Label: f.Label}
 		if f.Spec != "" {
 			s, err := spec(ctx, tx, p.TenantID, f.Spec)
 			if err != nil {

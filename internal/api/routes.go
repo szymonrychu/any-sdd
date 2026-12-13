@@ -41,7 +41,7 @@ func (s *Server) routes() {
 	})
 	h("GET /api/v1/specs", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		v, err := svc.ListSpecs(r.Context(), p, sdd.SpecFilter{Status: sdd.SpecStatus(q.Get("status")), Label: q.Get("label")})
+		v, err := svc.ListSpecs(r.Context(), p, sdd.SpecFilter{Status: sdd.SpecStatus(q.Get("status")), Label: q.Get("label"), ExternalRef: q.Get("external_ref")})
 		return nonNil(v), err
 	})
 	h("POST /api/v1/specs", 201, func(p sdd.Principal, r *http.Request) (any, error) {
@@ -184,7 +184,7 @@ func (s *Server) routes() {
 	})
 	h("GET /api/v1/tasks", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		q := r.URL.Query()
-		f := sdd.TaskFilter{Spec: q.Get("spec"), Status: sdd.TaskStatus(q.Get("status")), Assignee: q.Get("assignee")}
+		f := sdd.TaskFilter{Spec: q.Get("spec"), Status: sdd.TaskStatus(q.Get("status")), Assignee: q.Get("assignee"), Label: q.Get("label")}
 		if v := q.Get("blocked"); v != "" {
 			b, err := strconv.ParseBool(v)
 			if err != nil {

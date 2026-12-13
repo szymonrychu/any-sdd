@@ -96,15 +96,34 @@ func (in SpecInput) Validate() error {
 	if err := runesBetween("title", in.Title, 1, 200); err != nil {
 		return err
 	}
-	if len(in.Labels) > 20 {
+	if err := validLabels(in.Labels); err != nil {
+		return err
+	}
+	return validExternalRef(in.ExternalRef)
+}
+
+// validLabels allows at most 20 labels of 1 to 50 characters.
+func validLabels(labels []string) error {
+	if len(labels) > 20 {
 		return invalid("at most 20 labels")
 	}
-	for _, l := range in.Labels {
+	for _, l := range labels {
 		if err := runesBetween("label", l, 1, 50); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// validExternalRef allows an empty ref or one line of at most 500 characters.
+func validExternalRef(ref string) error {
+	if ref == "" {
+		return nil
+	}
+	if strings.ContainsAny(ref, "\r\n") {
+		return invalid("external_ref must be one line")
+	}
+	return runesBetween("external_ref", ref, 1, 500)
 }
 
 func validList(field string, items []string) error {
@@ -260,7 +279,13 @@ func (in TaskInput) Validate() error {
 	if in.PartOf < 0 {
 		return invalid("part_of must not be negative")
 	}
-	return nil
+	if in.Status != "" && !slices.Contains(taskStatuses, in.Status) {
+		return invalid("unknown task status %q", in.Status)
+	}
+	if err := validLabels(in.Labels); err != nil {
+		return err
+	}
+	return validExternalRef(in.ExternalRef)
 }
 
 // MaxTaskTreeNodes is the most tasks one tree create may carry.
@@ -279,7 +304,7 @@ func ValidateTaskTree(nodes []TaskNode) error {
 			if count++; count > MaxTaskTreeNodes {
 				return invalid("a task tree takes at most %d nodes", MaxTaskTreeNodes)
 			}
-			if err := (TaskInput{Title: n.Title, Body: n.Body, Kind: n.Kind}).Validate(); err != nil {
+			if err := (TaskInput{Title: n.Title, Body: n.Body, Kind: n.Kind, Labels: n.Labels, ExternalRef: n.ExternalRef, Status: n.Status}).Validate(); err != nil {
 				return err
 			}
 			if n.Key != "" {

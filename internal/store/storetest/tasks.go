@@ -37,7 +37,7 @@ func taskTenantScoping(t *testing.T, s *store.Store) {
 			t.Errorf("ListTasks: %v", l)
 		}
 		title := "hijacked"
-		if err := tx.UpdateTaskFields(ctx, tenantB, task.ID, &title, nil, nil); !errors.Is(err, sdd.ErrNotFound) {
+		if err := tx.UpdateTaskFields(ctx, tenantB, task.ID, &title, nil, nil, nil); !errors.Is(err, sdd.ErrNotFound) {
 			t.Errorf("UpdateTaskFields: %v", err)
 		}
 		if ok, err := tx.SetTaskStatus(ctx, tenantB, task.ID, sdd.TaskTodo, sdd.TaskDone); ok || err != nil {
@@ -69,7 +69,7 @@ func guardedTaskStatus(t *testing.T, s *store.Store) {
 			t.Errorf("from match: %v %v, want true", ok, err)
 		}
 		body := "new body"
-		return tx.UpdateTaskFields(ctx, tenantA, task.ID, nil, &body, nil)
+		return tx.UpdateTaskFields(ctx, tenantA, task.ID, nil, &body, nil, nil)
 	})
 	read(t, s, func(tx *store.Tx) error {
 		got, err := tx.GetTask(ctx, tenantA, task.ID)
