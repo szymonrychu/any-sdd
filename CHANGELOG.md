@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.6.0 - 2026-12-13
+
+Dagre spec graph, card_explode, admin backup export and import, and a with-any-rag compose fix with a smoke:compose CI check.
+
 ### Changed
 
 - The spec graph page draws a tree of status-coloured cards laid out with dagre (left to right or top down): the spec contains its top-level tasks, part_of children hang under their parent, depends_on is a dashed arrow from the dependency to the waiting work (red while the dependency is not done). Cards show the ref, status, title, a blocked or blocker mark and, for parents, the leaf progress as a green fill. Click focuses a card and opens a details panel (waiting on, part of, contains, depends on, needed by, open link), double-click opens the spec or task. A toolbar adds find, hide done and dropped, and fit; the canvas sizes itself to the graph. The node table links every node and shows badges; the Mermaid source is collapsible with a copy button. cytoscape-dagre 4.1.0 (bundles @dagrejs/dagre, MIT) is vendored with its licences.
