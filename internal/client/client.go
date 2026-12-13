@@ -357,6 +357,11 @@ func (s *Service) JoinCard(ctx context.Context, _ sdd.Principal, spec string, id
 	return v, s.call(ctx, http.MethodPost, cardPath(spec, id)+"/join", nil, nil, &v)
 }
 
+// ExplodeCard implements sdd.Service.
+func (s *Service) ExplodeCard(ctx context.Context, _ sdd.Principal, spec string, id, splitLevel int) (v []sdd.Card, err error) {
+	return v, s.call(ctx, http.MethodPost, cardPath(spec, id)+"/explode", nil, map[string]any{"split_level": splitLevel}, &v)
+}
+
 // AddCardTree implements sdd.Service.
 func (s *Service) AddCardTree(ctx context.Context, _ sdd.Principal, spec string, key sdd.CardKey, parent, position int, nodes []sdd.CardNode) (v []sdd.Card, err error) {
 	in := map[string]any{"kind": key.Kind, "topic": key.Topic, "parent": parent, "position": position, "nodes": nodes}

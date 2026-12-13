@@ -15,6 +15,7 @@
 ### Added
 
 - `mise run smoke:compose` (`scripts/smoke-compose-rag.sh`) runs the with-any-rag example, creates one spec and finds it with an any-rag search; CI runs it in release-dry-run with the snapshot image.
+- Split a card at its Markdown headings: MCP `card_explode`, `POST /api/v1/specs/{spec}/cards/{id}/explode` and a "Split by headings" button in the web card editor. Headings (down to a chosen level) become child cards nested by level, appended after the card's existing children; the card keeps its title and the text before the first heading; headings inside fenced code stay in the body. Fixes a document pasted or migrated into one card.
 
 ## v0.5.0 - 2026-12-13
 

@@ -172,6 +172,10 @@ type (
 		At    int    `json:"at" jsonschema:"rune (character) offset in the body where the tail starts"`
 		Title string `json:"title" jsonschema:"title of the new card holding the tail"`
 	}
+	cardExplodeIn struct {
+		cardIn
+		SplitLevel int `json:"split_level,omitempty" jsonschema:"deepest heading level that starts a card, 1 to 6 (default 6); deeper headings stay in the body"`
+	}
 	cardTreeAddIn struct {
 		cardKeyIn
 		Parent   int            `json:"parent,omitempty" jsonschema:"parent card id, 0 for the root"`
@@ -427,6 +431,10 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	})
 	add(s, t, rw("card_join", "Join a card into its previous sibling."), func(ctx context.Context, p sdd.Principal, in cardIn) (sdd.Card, error) {
 		return svc.JoinCard(ctx, p, in.Spec, in.Card)
+	})
+	add(s, t, rw("card_explode", "Split a card whose body is a whole markdown document into child cards at its headings, nested by level. The card keeps its title and the text before the first heading. Returns the new cards."), func(ctx context.Context, p sdd.Principal, in cardExplodeIn) (listOut[sdd.Card], error) {
+		v, err := svc.ExplodeCard(ctx, p, in.Spec, in.Card, in.SplitLevel)
+		return list(v), err
 	})
 	treeAdd := rw("card_tree_add", "Add a nested subtree of cards (at most 500 nodes) in one call, all or nothing. Returns the added cards in depth-first order.")
 	treeAdd.InputSchema = cardTreeAddSchema

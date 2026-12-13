@@ -132,7 +132,7 @@ func TestToolsListed(t *testing.T) {
 	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list"}
 	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
 		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
-		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide"}
+		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide", "card_explode"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
