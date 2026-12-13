@@ -394,6 +394,21 @@ func TestListSpecsCarriesEachSpecProgress(t *testing.T) {
 	}
 }
 
+func TestListSpecsMarksBlockedSpecs(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	a := must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "a", Title: "T"}))
+	b := must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "b", Title: "T"}))
+	must(e.AddEdge(ctx, writer, dependsOn(a.Ref(), b.Ref())))
+	got := map[string]bool{}
+	for _, s := range must(e.ListSpecs(ctx, writer, sdd.SpecFilter{})) {
+		got[s.Name] = s.Blocked
+	}
+	if !got["a"] || got["b"] {
+		t.Errorf("blocked = %v, want only a", got)
+	}
+}
+
 func TestCreateTaskTreeLinksPartOfAndDependsOn(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()

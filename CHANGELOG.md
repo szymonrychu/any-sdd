@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Changed
+
+- The spec list filters by several statuses at once: a checkbox chip per status plus `blocked` (an unfinished spec with an unsatisfied depends_on). With no status chosen it shows draft, review, approved, in_progress and anything blocked; done and archived are hidden and the page says how many specs the filter hides. The choice is kept in the URL (`/specs?filtered=1&status=done&status=archived`), so filtered views are linkable; `filtered=1` with nothing checked lists every spec.
+- Each spec on the list and on its page has a small status icon left of its name, a distinct shape per status and for blocked (which wins over the stored status), with a tooltip and aria-label.
+- `ListSpecs` (API `GET /api/v1/specs`, MCP `spec_list`) sets `blocked` on each spec.
+
 ## v0.6.0 - 2026-12-13
 
 Dagre spec graph, card_explode, admin backup export and import, and a with-any-rag compose fix with a smoke:compose CI check.

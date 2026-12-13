@@ -23,7 +23,10 @@ type fakeService struct {
 func (f *fakeService) ListSpecs(_ context.Context, _ sdd.Principal, flt sdd.SpecFilter) ([]sdd.Spec, error) {
 	f.filter = flt
 	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress,
-		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}}}, nil
+		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}},
+		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true},
+		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone},
+		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true}}, nil
 }
 
 func (f *fakeService) GetSpec(_ context.Context, _ sdd.Principal, name string) (sdd.SpecView, error) {
@@ -84,13 +87,39 @@ func TestRootRedirectsToSpecs(t *testing.T) {
 
 func TestSpecListRendersRows(t *testing.T) {
 	f := &fakeService{}
-	resp, body := get(t, start(t, f, local())+"/specs?status=draft&label=core")
+	resp, body := get(t, start(t, f, local())+"/specs?status=in_progress&label=core")
 	if resp.StatusCode != 200 {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	wantAll(t, body, `<a href="/specs/alpha">alpha</a>`, `href="/specs/new"`, "in_progress", "25%", "Alpha &lt;b&gt;spec&lt;/b&gt;")
-	if f.filter.Status != sdd.SpecDraft || f.filter.Label != "core" {
+	wantAll(t, body, `<a href="/specs/alpha">alpha</a>`, `href="/specs/new"`, "in_progress", "25%", "Alpha &lt;b&gt;spec&lt;/b&gt;",
+		`<svg class="si si-in_progress"`, `aria-label="in_progress"`, `value="in_progress" checked`, "3 specs hidden", "Reset to default")
+	if f.filter.Status != "" || f.filter.Label != "core" {
 		t.Errorf("filter %+v", f.filter)
+	}
+}
+
+func TestSpecListStatusFilter(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	for _, c := range []struct {
+		query     string
+		want, not []string
+	}{
+		// default: active statuses plus blocked; done and archived hidden
+		{"", []string{"/specs/alpha", "/specs/bravo", `value="draft" checked`, `value="blocked" checked`, "Default view"}, []string{"/specs/charlie", "/specs/delta", `value="done" checked`}},
+		{"?status=done&status=archived", []string{"/specs/charlie", "/specs/delta"}, []string{"/specs/alpha", "/specs/bravo"}},
+		// blocked matches unfinished specs only
+		{"?status=blocked", []string{"/specs/bravo", `aria-label="blocked (draft)"`}, []string{"/specs/alpha", "/specs/charlie", "/specs/delta"}},
+		// a submitted form with nothing checked shows everything
+		{"?filtered=1", []string{"/specs/alpha", "/specs/bravo", "/specs/charlie", "/specs/delta"}, []string{"hidden by the status filter"}},
+		{"?status=bogus", []string{"/specs/alpha", "Default view"}, []string{"/specs/charlie"}},
+	} {
+		_, body := get(t, base+"/specs"+c.query)
+		wantAll(t, body, c.want...)
+		for _, n := range c.not {
+			if strings.Contains(body, `"`+n+`"`) || (!strings.HasPrefix(n, "/") && strings.Contains(body, n)) {
+				t.Errorf("%q: body has %q", c.query, n)
+			}
+		}
 	}
 }
 

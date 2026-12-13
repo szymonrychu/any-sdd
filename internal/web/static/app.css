@@ -93,6 +93,26 @@ dd { margin: 0; }
 .badge.blocked, .badge.reject { background: var(--err-soft); color: var(--err); }
 .badge.blocker { background: var(--warn-soft); color: var(--warn); }
 
+/* spec status icons: shape carries the status, colour reinforces it */
+.si { flex: none; width: 14px; height: 14px; vertical-align: -2px; color: var(--muted); }
+.si .fill { fill: currentColor; stroke: none; }
+.si .knock { stroke: var(--surface); }
+.si-review { color: var(--rev); }
+.si-approved { color: var(--ok); }
+.si-in_progress { color: var(--run); }
+.si-done { color: var(--ok); }
+.si-blocked { color: var(--err); }
+.si-cell { display: inline-flex; align-items: center; gap: 6px; }
+h1 .si { width: 18px; height: 18px; }
+
+/* multi-select status filter */
+.chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 0; border: 0; }
+.chips legend { float: left; margin-right: 4px; padding: 0; color: var(--muted); }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 4px; border: 1px solid var(--line-2); border-radius: 99px; background: var(--surface); color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; }
+.chip input { margin: 0; accent-color: var(--accent); }
+.chip:has(input:checked) { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+.chip:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 /* lifecycle stepper */
 .steps { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .steps li { display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }

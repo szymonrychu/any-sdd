@@ -72,11 +72,13 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 		o.Log = slog.Default()
 	}
 	h := &handler{o: o, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
-		"specURL":  specURL,
-		"edgeCtx":  pair,
-		"ctx":      pair,
-		"docURL":   docURL,
-		"markdown": renderMarkdown,
+		"specURL":    specURL,
+		"edgeCtx":    pair,
+		"ctx":        pair,
+		"docURL":     docURL,
+		"markdown":   renderMarkdown,
+		"specIcon":   specIcon,
+		"statusIcon": statusIcon,
 	}).ParseFS(templateFS, "templates/*.html"))}
 	static, err := fs.Sub(staticFS, "static")
 	if err != nil {

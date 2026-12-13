@@ -38,7 +38,8 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 	return s, err
 }
 
-// ListSpecs lists the tenant's specs matching f, each with its leaf progress.
+// ListSpecs lists the tenant's specs matching f, each with its leaf progress
+// and whether it is blocked.
 func (e *Engine) ListSpecs(ctx context.Context, p sdd.Principal, f sdd.SpecFilter) (out []sdd.Spec, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
 		if out, err = tx.ListSpecs(ctx, p.TenantID, f); err != nil || len(out) == 0 {
@@ -49,7 +50,7 @@ func (e *Engine) ListSpecs(ctx context.Context, p sdd.Principal, f sdd.SpecFilte
 	return out, err
 }
 
-// withProgress sets Progress on each spec from the tenant's tasks and edges,
+// withProgress sets Progress and Blocked on each spec from the tenant's tasks and edges,
 // loaded once instead of one tree per spec.
 func withProgress(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, specs []sdd.Spec) error {
 	tasks, err := tx.ListTasks(ctx, tenant, store.TaskQuery{})
@@ -86,6 +87,7 @@ func withProgress(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, specs 
 	for i, s := range specs {
 		pr, _ := sdd.Rollup(tasksOf[s.Name], edgesOf[s.Name], blocked)
 		specs[i].Progress = &pr
+		specs[i].Blocked = len(blocked[s.Ref()]) > 0
 	}
 	return nil
 }
