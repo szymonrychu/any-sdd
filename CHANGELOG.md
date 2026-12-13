@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.7.0 - 2026-12-13
+
+Spec list multi-select status filter and status icons, and custom document kinds with doc_put into card trees.
+
 ### Added
 
 - Custom document kinds: a spec can hold any document kind besides plan, research, impl_plan and retro (`adr`, `runbook`, `threat-model`: 2 to 40 lowercase letters, digits, `-` or `_`, starting with a letter; `index`, `tasks`, `spec`, `specs`, `impl-plan` and `research-*` are reserved). Each is a versioned document and a card tree, through MCP, the HTTP API, the CLI and the web UI, and is pushed to any-rag as `specs/<name>/<kind>.md`. Stored in the new `custom_docs` table (migration 00005, included in admin export and import). `spec_get` lists the card trees (`trees`), published or not.
