@@ -21,17 +21,33 @@ func (h *handler) graphPage(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return err
 	}
+	type row struct {
+		sdd.Node
+		URL string
+	}
+	rows := make([]row, 0, len(g.Nodes))
+	for _, n := range g.Nodes {
+		rows = append(rows, row{Node: n, URL: nodeURL(g, n)})
+	}
 	h.render(w, r, http.StatusOK, "graph.html", map[string]any{
-		"Title": spec + " graph", "Subject": p.Subject, "Spec": spec, "Graph": g,
+		"Title": spec + " graph", "Subject": p.Subject, "Spec": spec, "Graph": g, "Rows": rows,
 	})
 	return nil
 }
 
 type graphNode struct {
-	ID    string `json:"id"`
-	Label string `json:"label"`
-	Class string `json:"class"` // the status; "blocked" is added when blocked
-	URL   string `json:"url,omitempty"`
+	ID        string   `json:"id"`
+	Label     string   `json:"label"`
+	Title     string   `json:"title"`
+	Status    string   `json:"status"`
+	Class     string   `json:"class"` // the status; "blocked", "blocker" and "external" are added
+	Kind      string   `json:"kind,omitempty"`
+	Done      int      `json:"done"`
+	Total     int      `json:"total"`
+	Parent    bool     `json:"parent,omitempty"` // has part_of children (or is the spec)
+	External  bool     `json:"external,omitempty"`
+	BlockedBy []string `json:"blocked_by,omitempty"`
+	URL       string   `json:"url"`
 }
 
 type graphEdge struct {
@@ -39,32 +55,68 @@ type graphEdge struct {
 	Source string `json:"source"`
 	Target string `json:"target"`
 	Label  string `json:"label"`
+	Open   bool   `json:"open,omitempty"` // depends_on whose target is not done yet
 }
 
-// graphData is the JSON cytoscape draws: one node per graph node (a task links
-// to its page), one edge per relation.
+// nodeURL links a task to its page and a spec to its page (by S-<id> when it
+// is another spec's node).
+func nodeURL(g sdd.Graph, n sdd.Node) string {
+	if n.Ref.Type == sdd.NodeTask {
+		return taskURL(sdd.TaskID(n.Ref.ID))
+	}
+	if !n.External {
+		return specURL(g.Spec)
+	}
+	return specURL(n.Ref.String())
+}
+
+// graphData is the JSON cytoscape draws: one node per graph node with its
+// status, rollup and open blockers, one edge per relation plus the derived
+// spec-to-task containment edges.
 func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	g, err := h.o.Service.Graph(r.Context(), p, r.PathValue("spec"))
 	if err != nil {
 		return err
 	}
+	status := map[sdd.Ref]string{}
+	parent := map[sdd.Ref]bool{}
+	for _, n := range g.Nodes {
+		status[n.Ref] = n.Status
+	}
+	for _, e := range g.Edges {
+		if e.Relation == sdd.RelPartOf {
+			parent[e.To] = true
+		}
+	}
+	blockedBy := sdd.BlockedBy(g.Edges, status)
 	out := struct {
 		Nodes []graphNode `json:"nodes"`
 		Edges []graphEdge `json:"edges"`
 	}{Nodes: []graphNode{}, Edges: []graphEdge{}}
 	for _, n := range g.Nodes {
-		gn := graphNode{ID: n.Ref.String(), Label: n.Ref.String() + " " + n.Title, Class: n.Status}
+		gn := graphNode{
+			ID: n.Ref.String(), Label: n.Ref.String() + " " + n.Title, Title: n.Title, Status: n.Status, Class: n.Status,
+			Kind: string(n.Kind), External: n.External, Done: n.Done, Total: n.Total, URL: nodeURL(g, n),
+			Parent: parent[n.Ref] || (n.Ref.Type == sdd.NodeSpec && !n.External),
+		}
+		for _, b := range blockedBy[n.Ref] {
+			gn.BlockedBy = append(gn.BlockedBy, b.String())
+		}
 		if n.Blocked {
 			gn.Class += " blocked"
 		}
-		if n.Ref.Type == sdd.NodeTask {
-			gn.URL = "/tasks/" + strconv.FormatInt(n.Ref.ID, 10)
+		if n.Kind == sdd.KindBlocker {
+			gn.Class += " blocker"
+		}
+		if n.External {
+			gn.Class += " external"
 		}
 		out.Nodes = append(out.Nodes, gn)
 	}
-	for _, e := range g.Edges {
+	for _, e := range append(g.Edges, sdd.Contains(g)...) {
 		out.Edges = append(out.Edges, graphEdge{
 			ID: e.From.String() + ">" + string(e.Relation) + ">" + e.To.String(), Source: e.From.String(), Target: e.To.String(), Label: string(e.Relation),
+			Open: e.Relation == sdd.RelDependsOn && !sdd.Satisfied(e.To.Type, status[e.To]),
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")

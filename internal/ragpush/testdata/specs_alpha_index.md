@@ -26,6 +26,8 @@ flowchart TD
   T2 -->|depends_on| T3
   T2 -->|depends_on| T4
   T1 -->|part_of| S1
+  S1 --- T3
+  S1 --- T4
 ```
 
 --- meta: alpha index in_progress

@@ -116,7 +116,7 @@ func (e *Engine) Graph(ctx context.Context, p sdd.Principal, ref string) (g sdd.
 			return err
 		}
 		for _, r := range ext {
-			g.Nodes = append(g.Nodes, sdd.Node{Ref: r, Title: titles[r], Status: status[r], Blocked: len(tr.blocked[r]) > 0})
+			g.Nodes = append(g.Nodes, sdd.Node{Ref: r, Title: titles[r], Status: status[r], Blocked: len(tr.blocked[r]) > 0, External: true})
 		}
 		g.Mermaid = sdd.Mermaid(g)
 		return nil
