@@ -21,7 +21,7 @@ func scanEdge(r scanner) (sdd.Edge, error) {
 }
 
 // InsertEdge adds e. An edge closing a cycle among the tenant's edges of its
-// relation is sdd.ErrConflict; a duplicate is sdd.ErrExists. Endpoints are the
+// relation is sdd.ErrConflict; a duplicate is sdd.ErrExists and leaves tx usable. Endpoints are the
 // engine's to check. On Postgres, inserts of one tenant and relation take a
 // transaction advisory lock first, so two concurrent inserts cannot each miss
 // the other's half of a cycle under READ COMMITTED; SQLite has one writer.
@@ -38,12 +38,17 @@ func (tx *Tx) InsertEdge(ctx context.Context, t sdd.TenantID, e sdd.Edge, by str
 	if sdd.HasCycle(edges, e) {
 		return fmt.Errorf("%w: %s %s %s closes a cycle", sdd.ErrConflict, e.From, e.Relation, e.To)
 	}
-	_, err = tx.exec(ctx, `INSERT INTO edges (tenant_id, from_type, from_id, relation, to_type, to_id, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, t, e.From.Type, e.From.ID, e.Relation, e.To.Type, e.To.ID, by)
-	if isUnique(err) {
+	// ON CONFLICT DO NOTHING keeps a Postgres transaction usable after a
+	// duplicate, so a caller ignoring ErrExists can go on in the same tx.
+	n, err := tx.exec(ctx, `INSERT INTO edges (tenant_id, from_type, from_id, relation, to_type, to_id, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`, t, e.From.Type, e.From.ID, e.Relation, e.To.Type, e.To.ID, by)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
 		return sdd.ErrExists
 	}
-	return err
+	return nil
 }
 
 // DeleteEdge removes e; false when it does not exist.

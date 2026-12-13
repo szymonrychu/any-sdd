@@ -24,6 +24,7 @@
 
 ### Fixed
 
+- Postgres: a re-run `task_tree_create` import holding an existing `depends_on` or `part_of` edge rolled back with "current transaction is aborted"; a duplicate edge insert now leaves the transaction usable.
 - MCP `graph` and `history` failed output validation on every spec with data: the output schema declared task and spec references as objects (they encode as `S-<id>` / `T-<id>` strings) and event `detail` as a non-null object (it is null when an event has none). The schemas now match the encoded JSON.
 
 ### Changed
