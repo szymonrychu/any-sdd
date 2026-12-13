@@ -1,6 +1,6 @@
 # Web UI
 
-The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-rendered browser UI for the same data as the CLI, on the same listener as the API, at `/`. It needs no JavaScript build; the graph page draws with a vendored cytoscape.
+The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-rendered browser UI for the same data as the CLI, on the same listener as the API, at `/`. It needs no JavaScript build; the graph page draws with a vendored cytoscape and cytoscape-dagre.
 
 ## Sign-in
 

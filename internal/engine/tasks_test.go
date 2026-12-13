@@ -187,7 +187,7 @@ func TestGraphIncludesExternalDependency(t *testing.T) {
 			t.Errorf("node %s = %+v", c.ref, n)
 		}
 	}
-	if x := nodes[ext.Ref()]; x.Title != "external" || x.Status != string(sdd.TaskTodo) || len(g.Nodes) != 5 {
+	if x := nodes[ext.Ref()]; x.Title != "external" || x.Status != string(sdd.TaskTodo) || !x.External || nodes[open.Ref()].External || len(g.Nodes) != 5 {
 		t.Fatalf("external node %+v among %d nodes", x, len(g.Nodes))
 	}
 	if !slices.Contains(g.Edges, dependsOn(open.Ref(), ext.Ref())) || !strings.Contains(g.Mermaid, "external") {

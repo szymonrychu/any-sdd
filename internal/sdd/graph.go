@@ -129,7 +129,37 @@ func mermaidID(r Ref) string {
 
 var mermaidEscaper = strings.NewReplacer(`"`, "#quot;", "\r", " ", "\n", " ")
 
-// Mermaid renders the graph as a top-down flowchart.
+// Contains returns the containment edges the graph leaves implicit: from the
+// spec (its first non-external spec node) to each of its tasks that has no
+// part_of parent. A task with a parent hangs under it through part_of.
+func Contains(g Graph) []Edge {
+	var root Ref
+	for _, n := range g.Nodes {
+		if n.Ref.Type == NodeSpec && !n.External {
+			root = n.Ref
+			break
+		}
+	}
+	if root.ID == 0 {
+		return nil
+	}
+	child := map[Ref]bool{}
+	for _, e := range g.Edges {
+		if e.Relation == RelPartOf {
+			child[e.From] = true
+		}
+	}
+	var out []Edge
+	for _, n := range g.Nodes {
+		if n.Ref.Type == NodeTask && !n.External && !child[n.Ref] {
+			out = append(out, Edge{From: root, Relation: RelContains, To: n.Ref})
+		}
+	}
+	return out
+}
+
+// Mermaid renders the graph as a top-down flowchart; containment of the
+// spec's top-level tasks is an undirected link.
 func Mermaid(g Graph) string {
 	var b strings.Builder
 	b.WriteString("flowchart TD\n")
@@ -139,6 +169,9 @@ func Mermaid(g Graph) string {
 	}
 	for _, e := range g.Edges {
 		fmt.Fprintf(&b, "  %s -->|%s| %s\n", mermaidID(e.From), e.Relation, mermaidID(e.To))
+	}
+	for _, e := range Contains(g) {
+		fmt.Fprintf(&b, "  %s --- %s\n", mermaidID(e.From), mermaidID(e.To))
 	}
 	return b.String()
 }

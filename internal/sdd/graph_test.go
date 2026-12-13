@@ -2,6 +2,7 @@ package sdd
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 )
 
@@ -100,8 +101,22 @@ func TestMermaidEscapesLabels(t *testing.T) {
 		"  T34[\"T-34 line one [todo]\"]\n" +
 		"  T35[\"T-35 child [done]\"]\n" +
 		"  T34 -->|part_of| S12\n" +
-		"  T35 -->|depends_on| T34\n"
+		"  T35 -->|depends_on| T34\n" +
+		"  S12 --- T35\n"
 	if got := Mermaid(g); got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestContainsLinksTheSpecToTopLevelTasks(t *testing.T) {
+	g := Graph{
+		Nodes: []Node{
+			{Ref: sp(1)}, {Ref: tk(2)}, {Ref: tk(3)}, {Ref: tk(4), External: true}, {Ref: sp(9), External: true},
+		},
+		Edges: []Edge{{tk(3), RelPartOf, tk(2)}, {tk(2), RelDependsOn, tk(4)}},
+	}
+	want := []Edge{{sp(1), RelContains, tk(2)}}
+	if got := Contains(g); !slices.Equal(got, want) {
+		t.Errorf("Contains = %+v, want %+v", got, want)
 	}
 }

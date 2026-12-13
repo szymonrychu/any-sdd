@@ -136,6 +136,9 @@ const (
 const (
 	RelPartOf    Relation = "part_of"
 	RelDependsOn Relation = "depends_on"
+	// RelContains is derived for display (spec to top-level task), never
+	// stored or accepted by AddEdge.
+	RelContains Relation = "contains"
 )
 
 // Node types.
@@ -398,6 +401,9 @@ type Node struct {
 	Blocked bool     `json:"blocked"`
 	Done    int      `json:"done"`
 	Total   int      `json:"total"` // leaves under the node (a leaf counts itself)
+	// External marks a node of another spec, present because an edge of
+	// this spec touches it.
+	External bool `json:"external,omitempty"`
 }
 
 // Graph is the node and edge set of one spec.
