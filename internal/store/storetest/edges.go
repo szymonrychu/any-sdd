@@ -31,6 +31,22 @@ func edgeDuplicateExists(t *testing.T, s *store.Store) {
 	}
 }
 
+// edgeDuplicateKeepsTx: a duplicate insert reports ErrExists and leaves the
+// transaction usable, so callers that ignore ErrExists (re-run imports) go on.
+func edgeDuplicateKeepsTx(t *testing.T, s *store.Store) {
+	e := dependsOn(task(1), task(2))
+	write(t, s, func(tx *store.Tx) error {
+		ctx := t.Context()
+		if err := tx.InsertEdge(ctx, tenantA, e, "alice"); err != nil {
+			return err
+		}
+		if err := tx.InsertEdge(ctx, tenantA, e, "alice"); !errors.Is(err, sdd.ErrExists) {
+			t.Fatalf("duplicate edge: %v, want ErrExists", err)
+		}
+		return tx.InsertEdge(ctx, tenantA, dependsOn(task(2), task(3)), "alice")
+	})
+}
+
 func edgeCycleRefused(t *testing.T, s *store.Store) {
 	addEdge(t, s, tenantA, dependsOn(task(1), task(2)))
 	addEdge(t, s, tenantA, dependsOn(task(2), task(3)))

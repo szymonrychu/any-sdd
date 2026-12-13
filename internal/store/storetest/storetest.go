@@ -33,6 +33,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"GuardedTaskStatus":           guardedTaskStatus,
 		"ListTasksFilters":            listTasksFilters,
 		"EdgeDuplicateExists":         edgeDuplicateExists,
+		"EdgeDuplicateKeepsTx":        edgeDuplicateKeepsTx,
 		"EdgeCycleRefused":            edgeCycleRefused,
 		"EdgeDeleteReportsMissing":    edgeDeleteReportsMissing,
 		"EdgesTouchingBothDirections": edgesTouchingBothDirections,
