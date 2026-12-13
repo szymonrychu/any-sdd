@@ -202,6 +202,17 @@ func (s *Server) routes() {
 		}
 		return svc.CreateTask(r.Context(), p, in)
 	})
+	h("POST /api/v1/specs/{spec}/tasks/tree", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in struct {
+			PartOf sdd.TaskID     `json:"part_of"`
+			Nodes  []sdd.TaskNode `json:"nodes"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		v, err := svc.CreateTaskTree(r.Context(), p, r.PathValue("spec"), in.PartOf, in.Nodes)
+		return nonNil(v), err
+	})
 	h("GET /api/v1/tasks/{id}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		id, err := taskID(r.PathValue("id"))
 		if err != nil {

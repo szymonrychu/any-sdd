@@ -263,6 +263,40 @@ func (in TaskInput) Validate() error {
 	return nil
 }
 
+// MaxTaskTreeNodes is the most tasks one tree create may carry.
+const MaxTaskTreeNodes = 200
+
+// ValidateTaskTree checks every node, the node count and that keys are unique.
+func ValidateTaskTree(nodes []TaskNode) error {
+	if len(nodes) == 0 {
+		return invalid("nodes is empty")
+	}
+	keys := map[string]bool{}
+	count := 0
+	var walk func([]TaskNode) error
+	walk = func(ns []TaskNode) error {
+		for _, n := range ns {
+			if count++; count > MaxTaskTreeNodes {
+				return invalid("a task tree takes at most %d nodes", MaxTaskTreeNodes)
+			}
+			if err := (TaskInput{Title: n.Title, Body: n.Body, Kind: n.Kind}).Validate(); err != nil {
+				return err
+			}
+			if n.Key != "" {
+				if keys[n.Key] {
+					return invalid("key %q is used twice", n.Key)
+				}
+				keys[n.Key] = true
+			}
+			if err := walk(n.Children); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return walk(nodes)
+}
+
 // Validate checks the edge.
 func (e Edge) Validate() error {
 	if e.Relation != RelPartOf && e.Relation != RelDependsOn {

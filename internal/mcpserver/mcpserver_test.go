@@ -71,6 +71,11 @@ func (c *cardSvc) AddCardTree(_ context.Context, _ sdd.Principal, _ string, key 
 	return added, nil
 }
 
+func (c *cardSvc) DeleteCard(context.Context, sdd.Principal, string, int) error {
+	c.cards = nil // the tests only delete the root
+	return nil
+}
+
 func (c *cardSvc) Outline(context.Context, sdd.Principal, string, sdd.CardKey) ([]sdd.OutlineNode, error) {
 	var build func(parent int) []sdd.OutlineNode
 	build = func(parent int) []sdd.OutlineNode {
@@ -126,7 +131,8 @@ func TestToolsListed(t *testing.T) {
 	}
 	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get"}
 	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
-		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish"}
+		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
+		"outline_import", "task_tree_create"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
@@ -407,5 +413,72 @@ func TestCardToolsBindArguments(t *testing.T) {
 				t.Fatalf("%s bound %q, want %q", tc.tool, svc.got, tc.want)
 			}
 		})
+	}
+}
+
+func TestOutlineImportBuildsTreeAndGuardsReplace(t *testing.T) {
+	svc := &cardSvc{}
+	cs := connect(t, svc)
+	md := "# Plan\n\nWhy.\n\n## Goal\n\nShip.\n\n## Scope\n\nIn.\n"
+	res := call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": md})
+	if res.IsError {
+		t.Fatal(res.Content[0].(*mcp.TextContent).Text)
+	}
+	raw, _ := json.Marshal(res.StructuredContent)
+	if string(raw) != `{"cards":3,"root":1}` {
+		t.Errorf("output = %s", raw)
+	}
+	if len(svc.cards) != 3 || svc.cards[1].Parent != 1 || svc.cards[2].Title != "Scope" {
+		t.Errorf("cards = %+v", svc.cards)
+	}
+	res = call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": "# Other\n"})
+	if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "replace") {
+		t.Errorf("import over a tree = %+v, want a conflict naming replace", res)
+	}
+	res = call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": "# Other\n", "replace": true})
+	if res.IsError || len(svc.cards) != 1 || svc.cards[0].Title != "Other" {
+		t.Errorf("replace: %+v cards %+v", res, svc.cards)
+	}
+}
+
+type docSvc struct {
+	sdd.Service
+	gotVersion int
+}
+
+func (d *docSvc) ListDocs(context.Context, sdd.Principal, string, sdd.DocKind) ([]sdd.DocMeta, error) {
+	return []sdd.DocMeta{{Kind: sdd.DocResearch, Version: 3, Topic: "b"}, {Kind: sdd.DocResearch, Version: 2, Topic: "a"}}, nil
+}
+
+func (d *docSvc) GetDoc(_ context.Context, _ sdd.Principal, _ string, kind sdd.DocKind, version int) (sdd.Document, error) {
+	d.gotVersion = version
+	return sdd.Document{DocMeta: sdd.DocMeta{Kind: kind, Version: version}}, nil
+}
+
+func TestDocGetByResearchTopic(t *testing.T) {
+	svc := &docSvc{}
+	cs := connect(t, svc)
+	if res := call(t, cs, "doc_get", map[string]any{"spec": "s", "kind": "research", "topic": "a"}); res.IsError || svc.gotVersion != 2 {
+		t.Errorf("topic a: %+v version %d, want 2", res, svc.gotVersion)
+	}
+	res := call(t, cs, "doc_get", map[string]any{"spec": "s", "kind": "research", "topic": "zzz"})
+	if text := res.Content[0].(*mcp.TextContent).Text; !res.IsError || !strings.HasPrefix(text, "not found: research topic") {
+		t.Errorf("missing topic = %q", text)
+	}
+}
+
+type taskListSvc struct{ sdd.Service }
+
+func (taskListSvc) ListTasks(context.Context, sdd.Principal, sdd.TaskFilter) ([]sdd.Task, error) {
+	parent := sdd.Ref{Type: sdd.NodeTask, ID: 1}
+	return []sdd.Task{{ID: 2, Title: "t", Body: "long body", PartOf: &parent, DependsOn: []sdd.Ref{{Type: sdd.NodeSpec, ID: 4}}}}, nil
+}
+
+func TestTaskListBriefDropsBodiesKeepsLinks(t *testing.T) {
+	cs := connect(t, taskListSvc{})
+	res := call(t, cs, "task_list", map[string]any{"spec": "s", "brief": true})
+	raw, _ := json.Marshal(res.StructuredContent)
+	if res.IsError || strings.Contains(string(raw), "long body") || !strings.Contains(string(raw), `"part_of":"T-1"`) || !strings.Contains(string(raw), `"depends_on":["S-4"]`) {
+		t.Errorf("task_list brief = %s", raw)
 	}
 }

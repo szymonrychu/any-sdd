@@ -64,7 +64,7 @@ func (tx *Tx) InsertDoc(ctx context.Context, t sdd.TenantID, id sdd.SpecID, in s
 	if err != nil {
 		return sdd.Document{}, err
 	}
-	d := sdd.Document{DocMeta: sdd.DocMeta{Kind: in.Kind}, Topic: in.Topic, ImplPlan: in.ImplPlan, Body: in.Body}
+	d := sdd.Document{DocMeta: sdd.DocMeta{Kind: in.Kind, Topic: in.Topic}, ImplPlan: in.ImplPlan, Body: in.Body}
 	cols := strings.Join(append([]string{"body", "note", "created_by"}, dt.extra...), ", ")
 	marks := strings.Repeat(", ?", len(dt.extra))
 	args := append([]any{in.Body, in.Note, by}, extras(&d)...)
@@ -115,15 +115,26 @@ func (tx *Tx) ListDocs(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind 
 	return tx.docMetas(ctx, t, id, kind, -1)
 }
 
-// LatestDocs returns the latest version of each kind present, in sdd.DocKinds order.
+// LatestDocs returns the latest version of each kind present, in sdd.DocKinds
+// order, and of research the latest version of each topic, newest first.
 func (tx *Tx) LatestDocs(ctx context.Context, t sdd.TenantID, id sdd.SpecID) ([]sdd.DocMeta, error) {
 	var out []sdd.DocMeta
 	for _, k := range sdd.DocKinds {
-		m, err := tx.docMetas(ctx, t, id, k, 1)
+		limit := 1
+		if k == sdd.DocResearch {
+			limit = -1
+		}
+		ms, err := tx.docMetas(ctx, t, id, k, limit)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, m...)
+		seen := map[string]bool{}
+		for _, m := range ms {
+			if !seen[m.Topic] {
+				seen[m.Topic] = true
+				out = append(out, m)
+			}
+		}
 	}
 	return out, nil
 }
@@ -134,14 +145,23 @@ func (tx *Tx) docMetas(ctx context.Context, t sdd.TenantID, id sdd.SpecID, kind 
 	if err != nil {
 		return nil, err
 	}
-	q := metaSelect(dt, "") + ` ORDER BY d.version DESC`
+	research := kind == sdd.DocResearch
+	cols := ""
+	if research {
+		cols = ", d.topic"
+	}
+	q := metaSelect(dt, cols) + ` ORDER BY d.version DESC`
 	args := []any{t, id}
 	if limit > 0 {
 		q, args = q+` LIMIT ?`, append(args, limit)
 	}
 	return collect(ctx, tx, func(r scanner) (sdd.DocMeta, error) {
 		m := sdd.DocMeta{Kind: kind}
-		err := r.Scan(metaDest(&m)...)
+		dest := metaDest(&m)
+		if research {
+			dest = append(dest, &m.Topic)
+		}
+		err := r.Scan(dest...)
 		return m, err
 	}, q, args...)
 }

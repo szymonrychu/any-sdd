@@ -37,7 +37,7 @@ func TestRenderFileSet(t *testing.T) {
 	meta := func(k sdd.DocKind, v int) sdd.DocMeta { return sdd.DocMeta{Spec: "alpha", Kind: k, Version: v} }
 	docs := []sdd.Document{
 		{DocMeta: meta(sdd.DocPlan, 2), Body: "Plan body.\n"},
-		{DocMeta: meta(sdd.DocResearch, 1), Topic: "storage", Body: "Research body.\n"},
+		{DocMeta: sdd.DocMeta{Spec: "alpha", Kind: sdd.DocResearch, Version: 1, Topic: "storage"}, Body: "Research body.\n"},
 		{DocMeta: meta(sdd.DocImplPlan, 1), Body: "Impl body.\n", ImplPlan: &sdd.ImplPlan{
 			Goal: "Ship it", Architecture: "One binary", TechStack: "Go", Constraints: []string{"no cgo"}, ReviewFocus: []string{"access"}}},
 		{DocMeta: meta(sdd.DocRetro, 1), Body: "Retro body.\n"},
@@ -65,7 +65,7 @@ func TestRenderFileSet(t *testing.T) {
 			t.Errorf("%s differs from %s (run with -update to rewrite)\ngot:\n%s", f.Path, name, got)
 		}
 	}
-	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/tasks.md"
+	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/tasks.md"
 	if strings.Join(paths, " ") != wantPaths {
 		t.Errorf("paths %v", paths)
 	}

@@ -140,7 +140,7 @@ func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	spec := r.PathValue("spec")
 	if _, err := h.o.Service.PutDoc(r.Context(), p, spec, in); err != nil {
 		if errors.Is(err, sdd.ErrInvalid) {
-			d := sdd.Document{Body: in.Body, Topic: in.Topic, ImplPlan: in.ImplPlan}
+			d := sdd.Document{DocMeta: sdd.DocMeta{Topic: in.Topic}, Body: in.Body, ImplPlan: in.ImplPlan}
 			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, d, err.Error())
 			return nil
 		}

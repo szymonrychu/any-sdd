@@ -77,6 +77,7 @@ type (
 		specIn
 		Kind    sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
 		Version int         `json:"version,omitempty" jsonschema:"0 or absent for the latest"`
+		Topic   string      `json:"topic,omitempty" jsonschema:"research only: the latest version of this topic (spec_get lists the topics)"`
 	}
 	approveIn struct {
 		specIn
@@ -88,6 +89,23 @@ type (
 		Status   sdd.TaskStatus `json:"status,omitempty"`
 		Assignee string         `json:"assignee,omitempty"`
 		Blocked  *bool          `json:"blocked,omitempty"`
+		Brief    bool           `json:"brief,omitempty" jsonschema:"omit task bodies; read one with task_get"`
+	}
+	taskTreeIn struct {
+		specIn
+		PartOf string         `json:"part_of,omitempty"`
+		Nodes  []sdd.TaskNode `json:"nodes"`
+	}
+	outlineImportIn struct {
+		cardKeyIn
+		Markdown   string `json:"markdown"`
+		Title      string `json:"title,omitempty" jsonschema:"root card title, needed when the markdown has no single top-level heading"`
+		SplitLevel int    `json:"split_level,omitempty" jsonschema:"deepest heading level that starts a card, 1 to 6 (default 6); deeper headings stay in the body"`
+		Replace    bool   `json:"replace,omitempty" jsonschema:"delete the existing tree first; without it a tree that has cards is a conflict"`
+	}
+	outlineImportOut struct {
+		Root  int `json:"root" jsonschema:"id of the root card"`
+		Cards int `json:"cards" jsonschema:"number of cards added"`
 	}
 	taskCreateIn struct {
 		specIn
@@ -193,6 +211,34 @@ var cardTreeAddSchema = map[string]any{
 	},
 }
 
+// taskTreeSchema is written by hand for the recursive sdd.TaskNode.
+var taskTreeSchema = map[string]any{
+	"type":                 "object",
+	"additionalProperties": false,
+	"properties": map[string]any{
+		"spec":    map[string]any{"type": "string", "description": "spec name or S-<id>"},
+		"part_of": map[string]any{"type": "string", "description": "existing parent task T-<id> for the top-level nodes; absent for none"},
+		"nodes":   map[string]any{"type": "array", "description": "tasks, at most 200 in all", "items": map[string]any{"$ref": "#/$defs/node"}},
+	},
+	"required": []string{"spec", "nodes"},
+	"$defs": map[string]any{
+		"node": map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"properties": map[string]any{
+				"key":        map[string]any{"type": "string", "description": "local name that depends_on of other nodes in this call may use"},
+				"title":      map[string]any{"type": "string"},
+				"body":       map[string]any{"type": "string"},
+				"kind":       map[string]any{"type": "string", "enum": []string{"task", "blocker"}},
+				"assignee":   map[string]any{"type": "string"},
+				"depends_on": map[string]any{"type": "array", "description": "keys of this call, T-<id> or S-<id>", "items": map[string]any{"type": "string"}},
+				"children":   map[string]any{"type": "array", "description": "subtasks, part_of this node", "items": map[string]any{"$ref": "#/$defs/node"}},
+			},
+			"required": []string{"title"},
+		},
+	},
+}
+
 type tools struct {
 	svc       sdd.Service
 	principal PrincipalFunc
@@ -231,8 +277,23 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.PutDoc(ctx, p, in.Spec, di)
 	})
-	add(s, t, ro("doc_get", "Get one document version (the latest when version is 0)."), func(ctx context.Context, p sdd.Principal, in docGetIn) (sdd.Document, error) {
-		return svc.GetDoc(ctx, p, in.Spec, in.Kind, in.Version)
+	add(s, t, ro("doc_get", "Get one document version (the latest when version is 0). For research with several topics, pass topic."), func(ctx context.Context, p sdd.Principal, in docGetIn) (sdd.Document, error) {
+		if in.Topic == "" {
+			return svc.GetDoc(ctx, p, in.Spec, in.Kind, in.Version)
+		}
+		if in.Kind != sdd.DocResearch || in.Version != 0 {
+			return sdd.Document{}, fmt.Errorf("%w: topic is only for the latest research document", sdd.ErrInvalid)
+		}
+		metas, err := svc.ListDocs(ctx, p, in.Spec, in.Kind)
+		if err != nil {
+			return sdd.Document{}, err
+		}
+		for _, m := range metas {
+			if m.Topic == in.Topic {
+				return svc.GetDoc(ctx, p, in.Spec, in.Kind, m.Version)
+			}
+		}
+		return sdd.Document{}, sdd.NotFound("research topic %q in spec %s", in.Topic, in.Spec)
 	})
 	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
 		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
@@ -262,8 +323,27 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.UpdateTask(ctx, p, id, in.TaskPatch)
 	})
-	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
-		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter(in))
+	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on and blocked_by. brief omits bodies."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
+		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter{Spec: in.Spec, Status: in.Status, Assignee: in.Assignee, Blocked: in.Blocked})
+		if in.Brief {
+			for i := range v {
+				v[i].Body = ""
+			}
+		}
+		return list(v), err
+	})
+	treeCreate := rw("task_tree_create", "Create nested tasks in one call, all or nothing: children are part_of their parent, depends_on names a key of this call or an existing T-<id> / S-<id>. Use it to cut an impl_plan into tasks.")
+	treeCreate.InputSchema = taskTreeSchema
+	add(s, t, treeCreate, func(ctx context.Context, p sdd.Principal, in taskTreeIn) (listOut[sdd.Task], error) {
+		var parent sdd.TaskID
+		if in.PartOf != "" {
+			id, err := taskID(in.PartOf)
+			if err != nil {
+				return listOut[sdd.Task]{}, err
+			}
+			parent = id
+		}
+		v, err := svc.CreateTaskTree(ctx, p, in.Spec, parent, in.Nodes)
 		return list(v), err
 	})
 	add(s, t, rw("edge_add", "Add a part_of or depends_on edge; cycles are refused."), func(ctx context.Context, p sdd.Principal, in edgeIn) (sdd.Edge, error) {
@@ -318,6 +398,33 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, treeAdd, func(ctx context.Context, p sdd.Principal, in cardTreeAddIn) (listOut[sdd.Card], error) {
 		v, err := svc.AddCardTree(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic}, in.Parent, in.Position, in.Nodes)
 		return list(v), err
+	})
+	add(s, t, rw("outline_import", "Build a card tree from markdown: each heading becomes a card (title = heading, body = text up to the next heading), nested by level. Use it to bring an existing document in instead of pasting it into one card. Then outline_get to check, outline_publish to compile."), func(ctx context.Context, p sdd.Principal, in outlineImportIn) (outlineImportOut, error) {
+		key := sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
+		root, err := sdd.ParseOutline(in.Markdown, in.Title, in.SplitLevel)
+		if err == nil {
+			err = sdd.ValidateCardTree([]sdd.CardNode{root})
+		}
+		if err != nil {
+			return outlineImportOut{}, err
+		}
+		old, err := svc.Outline(ctx, p, in.Spec, key)
+		if err != nil {
+			return outlineImportOut{}, err
+		}
+		if len(old) > 0 {
+			if !in.Replace {
+				return outlineImportOut{}, fmt.Errorf("%w: the tree already has cards; pass replace true to swap it", sdd.ErrConflict)
+			}
+			if err := svc.DeleteCard(ctx, p, in.Spec, old[0].ID); err != nil {
+				return outlineImportOut{}, err
+			}
+		}
+		cards, err := svc.AddCardTree(ctx, p, in.Spec, key, 0, 0, []sdd.CardNode{root})
+		if err != nil {
+			return outlineImportOut{}, err
+		}
+		return outlineImportOut{Root: cards[0].ID, Cards: len(cards)}, nil
 	})
 	// Out is any: the SDK cannot infer a schema for the recursive OutlineNode.
 	add(s, t, ro("outline_get", "Get a card tree as nested cards in position order."), func(ctx context.Context, p sdd.Principal, in cardKeyIn) (any, error) {
