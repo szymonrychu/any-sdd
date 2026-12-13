@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"unicode/utf8"
 
@@ -19,6 +20,16 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 		return s, err
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		if in.ExternalRef != "" {
+			old, err := tx.SpecByExternalRef(ctx, p.TenantID, in.ExternalRef)
+			if err == nil {
+				s = old
+				return nil
+			}
+			if !errors.Is(err, sdd.ErrNotFound) {
+				return err
+			}
+		}
 		if s, err = tx.InsertSpec(ctx, p.TenantID, in, p.Subject); err != nil {
 			return err
 		}

@@ -146,15 +146,16 @@ const (
 
 // Spec is one specification.
 type Spec struct {
-	ID        SpecID     `json:"id"`
-	Name      string     `json:"name"`
-	Title     string     `json:"title"`
-	Status    SpecStatus `json:"status"`
-	Labels    []string   `json:"labels"`
-	CreatedBy string     `json:"created_by"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	Progress  *Progress  `json:"progress,omitempty"` // leaf progress; set by ListSpecs only
+	ID          SpecID     `json:"id"`
+	Name        string     `json:"name"`
+	Title       string     `json:"title"`
+	Status      SpecStatus `json:"status"`
+	Labels      []string   `json:"labels"`
+	ExternalRef string     `json:"external_ref,omitempty"` // id or URL in the source system of an import
+	CreatedBy   string     `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Progress    *Progress  `json:"progress,omitempty"` // leaf progress; set by ListSpecs only
 }
 
 // Ref returns the reference of the spec.
@@ -165,6 +166,9 @@ type SpecInput struct {
 	Name   string   `json:"name"`
 	Title  string   `json:"title"`
 	Labels []string `json:"labels"`
+	// ExternalRef makes the create idempotent: the spec already holding it
+	// is returned unchanged.
+	ExternalRef string `json:"external_ref,omitempty"`
 }
 
 // SpecPatch updates a spec; nil fields are unchanged.
@@ -176,8 +180,9 @@ type SpecPatch struct {
 
 // SpecFilter narrows ListSpecs; zero values mean any.
 type SpecFilter struct {
-	Status SpecStatus `json:"status"`
-	Label  string     `json:"label"`
+	Status      SpecStatus `json:"status"`
+	Label       string     `json:"label"`
+	ExternalRef string     `json:"external_ref"`
 }
 
 // SpecView is the spec with its documents, progress and approval.
@@ -307,20 +312,22 @@ type ApprovalInput struct {
 
 // Task is one task or blocker of a spec.
 type Task struct {
-	ID        TaskID     `json:"id"`
-	Spec      string     `json:"spec"`
-	Title     string     `json:"title"`
-	Body      string     `json:"body"`
-	Kind      TaskKind   `json:"kind"`
-	Status    TaskStatus `json:"status"`
-	Assignee  string     `json:"assignee"`
-	Blocked   bool       `json:"blocked"`              // derived on read
-	PartOf    *Ref       `json:"part_of,omitempty"`    // parent task, derived on read
-	DependsOn []Ref      `json:"depends_on,omitempty"` // depends_on targets, derived on read
-	BlockedBy []Ref      `json:"blocked_by,omitempty"` // targets not yet done, derived on read
-	CreatedBy string     `json:"created_by"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID          TaskID     `json:"id"`
+	Spec        string     `json:"spec"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	Kind        TaskKind   `json:"kind"`
+	Status      TaskStatus `json:"status"`
+	Assignee    string     `json:"assignee"`
+	Labels      []string   `json:"labels"`
+	ExternalRef string     `json:"external_ref,omitempty"` // id or URL in the source system of an import
+	Blocked     bool       `json:"blocked"`                // derived on read
+	PartOf      *Ref       `json:"part_of,omitempty"`      // parent task, derived on read
+	DependsOn   []Ref      `json:"depends_on,omitempty"`   // depends_on targets, derived on read
+	BlockedBy   []Ref      `json:"blocked_by,omitempty"`   // targets not yet done, derived on read
+	CreatedBy   string     `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
 }
 
 // Ref returns the reference of the task.
@@ -334,17 +341,27 @@ type TaskInput struct {
 	Kind     TaskKind `json:"kind"`
 	Assignee string   `json:"assignee"`
 	PartOf   TaskID   `json:"part_of"`
+	Labels   []string `json:"labels,omitempty"`
+	// ExternalRef makes the create idempotent: the task already holding it
+	// (in the same spec) is returned unchanged.
+	ExternalRef string `json:"external_ref,omitempty"`
+	// Status is the initial status of an imported task (default todo); it
+	// is recorded as an imported task_status event, not walked step by step.
+	Status TaskStatus `json:"status,omitempty"`
 }
 
 // TaskNode is one task of a nested tree created in one call.
 type TaskNode struct {
-	Key       string     `json:"key,omitempty"` // local name other nodes' depends_on may use
-	Title     string     `json:"title"`
-	Body      string     `json:"body,omitempty"`
-	Kind      TaskKind   `json:"kind,omitempty"`
-	Assignee  string     `json:"assignee,omitempty"`
-	DependsOn []string   `json:"depends_on,omitempty"` // keys of this call, T-<id> or S-<id>
-	Children  []TaskNode `json:"children,omitempty"`
+	Key         string     `json:"key,omitempty"` // local name other nodes' depends_on may use
+	Title       string     `json:"title"`
+	Body        string     `json:"body,omitempty"`
+	Kind        TaskKind   `json:"kind,omitempty"`
+	Assignee    string     `json:"assignee,omitempty"`
+	Labels      []string   `json:"labels,omitempty"`
+	ExternalRef string     `json:"external_ref,omitempty"`
+	Status      TaskStatus `json:"status,omitempty"`
+	DependsOn   []string   `json:"depends_on,omitempty"` // keys of this call, T-<id> or S-<id>
+	Children    []TaskNode `json:"children,omitempty"`
 }
 
 // TaskPatch updates a task; nil fields are unchanged.
@@ -352,6 +369,7 @@ type TaskPatch struct {
 	Title    *string     `json:"title,omitempty"`
 	Body     *string     `json:"body,omitempty"`
 	Assignee *string     `json:"assignee,omitempty"`
+	Labels   *[]string   `json:"labels,omitempty"`
 	Status   *TaskStatus `json:"status,omitempty"`
 }
 
@@ -361,6 +379,7 @@ type TaskFilter struct {
 	Status   TaskStatus `json:"status"`
 	Assignee string     `json:"assignee"`
 	Blocked  *bool      `json:"blocked"`
+	Label    string     `json:"label"`
 }
 
 // Edge links two nodes.

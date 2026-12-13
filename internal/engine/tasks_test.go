@@ -442,3 +442,54 @@ func TestCreateTaskTreeIsAllOrNothing(t *testing.T) {
 		t.Errorf("tasks after failed trees = %d, want 1", len(ts))
 	}
 }
+
+func TestImportIsIdempotentByExternalRef(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	in := sdd.SpecInput{Name: "s", Title: "S", ExternalRef: "lab:S-362"}
+	first := must(e.CreateSpec(ctx, writer, in))
+	again := must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "other", Title: "O", ExternalRef: "lab:S-362"}))
+	if again.ID != first.ID || again.ExternalRef != "lab:S-362" {
+		t.Errorf("second create = %+v, want spec %d", again, first.ID)
+	}
+	tree := []sdd.TaskNode{
+		{Key: "p", Title: "Phase", ExternalRef: "lab:T-1", Labels: []string{"k8s"}, Status: sdd.TaskInProgress, Children: []sdd.TaskNode{
+			{Title: "Step", ExternalRef: "lab:T-2", Status: sdd.TaskDone},
+		}},
+		{Title: "Later", ExternalRef: "lab:T-3", DependsOn: []string{"p"}},
+	}
+	one := must(e.CreateTaskTree(ctx, writer, "s", 0, tree))
+	two := must(e.CreateTaskTree(ctx, writer, "s", 0, tree))
+	if len(two) != 3 || two[0].ID != one[0].ID || two[2].ID != one[2].ID {
+		t.Fatalf("re-run = %+v, want the same tasks", two)
+	}
+	if n := len(must(e.ListTasks(ctx, writer, sdd.TaskFilter{Spec: "s"}))); n != 3 {
+		t.Errorf("tasks = %d, want 3", n)
+	}
+	if one[0].Status != sdd.TaskInProgress || one[1].Status != sdd.TaskDone || !slices.Equal(one[0].Labels, []string{"k8s"}) {
+		t.Errorf("imported = %+v", one[:2])
+	}
+	hist := must(e.History(ctx, writer, sdd.HistoryFilter{Task: one[1].ID}))
+	if len(hist) < 2 || hist[1].Kind != sdd.EvTaskStatus || hist[1].Detail["imported"] != "true" || hist[1].Detail["to"] != "done" {
+		t.Errorf("history = %+v", hist)
+	}
+	if got := must(e.ListTasks(ctx, writer, sdd.TaskFilter{Label: "k8s"})); len(got) != 1 || got[0].ID != one[0].ID {
+		t.Errorf("label filter = %+v", got)
+	}
+	newTask(t, e, "s2", "x", 0)
+	_, err := e.CreateTask(ctx, writer, sdd.TaskInput{Spec: "s2", Title: "y", ExternalRef: "lab:T-1"})
+	wantErr(t, err, sdd.ErrConflict)
+}
+
+func TestTaskLabelsUpdate(t *testing.T) {
+	e, _ := newEngine(t)
+	task := newTask(t, e, "s", "t", 0)
+	labels := []string{"a", "b"}
+	got := must(e.UpdateTask(t.Context(), writer, task.ID, sdd.TaskPatch{Labels: &labels}))
+	if !slices.Equal(got.Labels, labels) {
+		t.Errorf("labels = %v", got.Labels)
+	}
+	bad := []string{""}
+	_, err := e.UpdateTask(t.Context(), writer, task.ID, sdd.TaskPatch{Labels: &bad})
+	wantErr(t, err, sdd.ErrInvalid)
+}

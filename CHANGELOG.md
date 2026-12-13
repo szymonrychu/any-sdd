@@ -4,6 +4,10 @@
 
 ### Added
 
+- Import support: specs and tasks take `external_ref` (id or URL in the source system, unique per tenant). A create holding a ref that exists returns the existing spec or task instead of a new one, so imports can be re-run; a task ref held by another spec is a conflict. `spec_list` filters by `external_ref`.
+- Tasks have `labels` (set on create, `task_update`, `task_tree_create`; `task_list` filters by `label`).
+- `task_create` and `task_tree_create` take an initial `status` for imported tasks, set directly and recorded as a `task_status` event with `imported: true`.
+- Migration 00003 adds `specs.external_ref`, `tasks.external_ref` and `tasks.labels` with partial unique indexes.
 - MCP `outline_import`: builds a card tree from markdown, one card per heading (up to `split_level`), nested by level; headings in fenced code stay in the body. `replace` swaps an existing tree. The inverse of publishing: a compiled document imports back to the same tree.
 - MCP `task_tree_create` (and `POST /api/v1/specs/{spec}/tasks/tree`, `sdd.Service.CreateTaskTree`): nested tasks in one transaction, children `part_of` their parent, `depends_on` by a key of the call or an existing `T-<id>` / `S-<id>`, all or nothing (at most 200 tasks).
 - Tasks carry `part_of`, `depends_on` and `blocked_by` refs on every read; MCP `task_list` takes `brief` to omit bodies.

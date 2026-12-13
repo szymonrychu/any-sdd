@@ -24,7 +24,7 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree o
 
 - Task statuses: todo, in_progress, review, done, dropped. Move them one step at a time with `task_update`; an illegal move is a conflict error, so read the status first.
 - Put a task under a parent deliverable with `part_of` (task to task, same spec). Progress counts the leaf tasks: done over non-dropped.
-- `assignee` is free text; filter with `task_list`. Tasks carry `part_of`, `depends_on` and `blocked_by`; `task_list` with `brief` omits bodies, so list brief and `task_get` the one you work on.
+- `assignee` is free text and tasks take `labels`; filter `task_list` by either. Tasks carry `part_of`, `depends_on` and `blocked_by`; `task_list` with `brief` omits bodies, so list brief and `task_get` the one you work on.
 
 ## Blockers and dependencies
 
@@ -41,6 +41,6 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`) is a tree o
 
 When a plan, research or task list already exists elsewhere (another tracker, a markdown file):
 
-1. `spec_create`, then `outline_import` each document into its kind (plan, research with a topic, impl_plan, retro) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
-2. Cut the work into tasks with one `task_tree_create`, keeping the source's breakdown and dependencies.
-3. Put the source's link and id in the spec and task bodies. Leave the spec in `review`: only a human approves.
+1. `spec_create` with `external_ref` (the source id or URL), then `outline_import` each document into its kind (plan, research with a topic, impl_plan, retro) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
+2. Cut the work into tasks with one `task_tree_create`, keeping the source's breakdown and dependencies. Give every task its source `external_ref`, its `labels` and its current `status` (set directly, recorded as imported).
+3. `external_ref` makes the import idempotent: re-running a create returns the existing spec or task, so a failed or partial import is safe to run again. Leave the spec in `review`: only a human approves. Tasks may already be in progress while the spec is in review.
