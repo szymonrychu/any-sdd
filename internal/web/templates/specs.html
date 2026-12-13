@@ -1,6 +1,5 @@
 {{template "head" .}}
-<h1>Specs</h1>
-<p><a href="/specs/new">New spec</a></p>
+<div class="ed-head"><h1>Specs</h1><div class="push"><a class="btn primary" href="/specs/new">New spec</a></div></div>
 <form method="get" action="/specs" hx-get="/specs" hx-target="#specs" hx-push-url="true">
 <label>Status <select name="status"><option value="">any</option>{{$cur := .Status}}{{range .Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label>
 <label>Label <input type="text" name="label" value="{{.Label}}"></label>
@@ -11,7 +10,7 @@
 {{define "specrows"}}<div id="specs">
 {{if .Specs}}<table>
 <tr><th>Name</th><th>Title</th><th>Status</th><th>Progress</th></tr>
-{{range .Specs}}<tr><td><a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a></td><td>{{.Spec.Title}}</td><td>{{.Spec.Status}}</td><td>{{.Progress.Percent}}%</td></tr>
+{{range .Specs}}<tr><td class="mono"><a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a></td><td>{{.Spec.Title}}</td><td><span class="badge {{.Spec.Status}}">{{.Spec.Status}}</span></td><td><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></td></tr>
 {{end}}</table>
 {{else}}<p class="muted">No specs match.</p>{{end}}
 </div>{{end}}

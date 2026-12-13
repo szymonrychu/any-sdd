@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.4.0 - 2026-12-13
+
+Web UI redesign: compact sidebar layout and a card tree editor.
+
+### Changed
+
+- Web UI redesign: a compact layout with a sidebar (app, nav, tenant, user), self-hosted Inter and JetBrains Mono (Latin subsets, SIL OFL), status badges, light and dark themes. The CSP adds `font-src 'self'`.
+- The card outline is now one tree laid out right and down: a card shares the row of its first child, later children stack below, and right-angle connector lines join parents and children. The path to the active card and the active card's children are highlighted, other first-level branches are dimmed, and cards widen to fill the window.
+- Actions sit on the active card as icons: add child (right edge), add card below (bottom edge), split, join into the card above, focus the branch and delete. The add icons create a "New card" and open its editor. The full button forms stay under "More actions".
+- The spec page shows a lifecycle stepper, progress, blockers and approval panels, and a documents table with links into the editor.
+
+### Fixed
+
+- The task page's inline forms no longer carry a `style` attribute, which the CSP blocked.
+
 ## v0.3.0 - 2026-12-13
 
 ### Fixed

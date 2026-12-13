@@ -100,21 +100,26 @@ func (h *handler) outlinePublish(p sdd.Principal, w http.ResponseWriter, r *http
 	return nil
 }
 
-// outCard is one card on the outline page; State is "active", "trail" (an
-// ancestor of the active card), "child" (a child of it) or empty; Kids counts
-// its children.
+// outCard is one card of the tree on the outline page. State is "active",
+// "trail" (an ancestor of the active card), "child" (a child of it) or empty.
+// Line is "hot" when the connector into the card lies on the highlighted path
+// (the trail and the active card's children) and "pass" when that path runs
+// past the card to a later sibling; Dim marks branches off the active one.
 type outCard struct {
 	sdd.Card
-	State string
-	Kids  int
-	Href  string
-	Zoom  string
+	State, Line string
+	Dim         bool
+	Kids        []outCard
+	Href, Zoom  string
 }
 
-// outGroup is the siblings of one parent inside a column.
-type outGroup struct {
-	Label string
-	Cards []outCard
+// Class is the class list of the card's tree node.
+func (c outCard) Class() string {
+	cls := c.Line
+	if c.Dim {
+		cls = strings.TrimSpace(cls + " dim")
+	}
+	return cls
 }
 
 // outOp is one button form on the active card; Input names its extra field.
@@ -161,9 +166,9 @@ func intParam(r *http.Request, name string) int {
 	return max(n, 0)
 }
 
-// buildColumns lays the tree out by depth: column n holds the cards at depth n
-// grouped under their parent, marked relative to the active card.
-func buildColumns(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (cols [][]outGroup, act *outCard) {
+// buildTree marks every card relative to the active one and returns the
+// tree, the active card and the depth of the deepest card (1 for a lone root).
+func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (tree []outCard, act *outCard, depth int) {
 	parent := map[int]int{}
 	sdd.WalkCards(roots, func(_ int, n sdd.OutlineNode) {
 		for _, c := range n.Children {
@@ -174,47 +179,65 @@ func buildColumns(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (c
 	for id := parent[active]; id != 0; id = parent[id] {
 		trail[id] = true
 	}
-	type group struct {
-		label string
-		nodes []sdd.OutlineNode
+	// branch is the first-level card above the active one, or 0 when the
+	// active card is a root: cards outside it are dimmed.
+	branch := active
+	for branch != 0 && parent[branch] != 0 && parent[parent[branch]] != 0 {
+		branch = parent[branch]
 	}
-	level := []group{{"root", roots}}
-	for len(level) > 0 {
-		var col []outGroup
-		var next []group
-		for _, g := range level {
-			og := outGroup{Label: g.label}
-			for _, n := range g.nodes {
-				c := outCard{Card: n.Card, Kids: len(n.Children), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID)}
-				switch {
-				case n.ID == active:
-					c.State = "active"
-				case trail[n.ID]:
-					c.State = "trail"
-				case parent[n.ID] == active:
-					c.State = "child"
-				}
-				og.Cards = append(og.Cards, c)
-				if len(n.Children) > 0 {
-					next = append(next, group{"under " + n.Title, n.Children})
-				}
-			}
-			col = append(col, og)
+	if parent[branch] == 0 {
+		branch = 0
+	}
+	var mark func(ns []sdd.OutlineNode, d int, dim bool) []outCard
+	mark = func(ns []sdd.OutlineNode, d int, dim bool) []outCard {
+		if len(ns) > 0 {
+			depth = max(depth, d)
 		}
-		cols = append(cols, col)
-		level = next
-	}
-	for _, col := range cols {
-		for _, g := range col {
-			for i := range g.Cards {
-				if g.Cards[i].State == "active" {
-					act = &g.Cards[i]
-				}
+		out := make([]outCard, len(ns))
+		last := -1
+		for i, n := range ns {
+			c := outCard{Card: n.Card, Dim: dim || (d == 2 && branch != 0 && n.ID != branch), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID)}
+			switch {
+			case n.ID == active:
+				c.State = "active"
+			case trail[n.ID]:
+				c.State = "trail"
+			case parent[n.ID] == active && active != 0:
+				c.State = "child"
+			}
+			if c.State != "" {
+				c.Line, last = "hot", i
+			}
+			c.Kids = mark(n.Children, d+1, c.Dim)
+			out[i] = c
+		}
+		for i := 0; i < last; i++ {
+			if out[i].Line == "" {
+				out[i].Line = "pass"
+			} else {
+				out[i].Line = "hot pass"
 			}
 		}
+		return out
 	}
-	return cols, act
+	tree = mark(roots, 1, false)
+	var find func(cs []outCard) *outCard
+	find = func(cs []outCard) *outCard {
+		for i := range cs {
+			if cs[i].State == "active" {
+				return &cs[i]
+			}
+			if a := find(cs[i].Kids); a != nil {
+				return a
+			}
+		}
+		return nil
+	}
+	return tree, find(tree), depth
 }
+
+// outlineKinds are the tabs of the editor header; research needs a topic.
+var outlineKinds = []sdd.DocKind{sdd.DocPlan, sdd.DocImplPlan, sdd.DocRetro}
 
 func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	key, err := treeKey(r)
@@ -237,11 +260,12 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if findCard(roots, active) == nil && len(roots) > 0 {
 		active = roots[0].ID
 	}
-	cols, act := buildColumns(roots, key, active, zoom)
+	cards, act, depth := buildTree(roots, key, active, zoom)
 	isRoot := len(tree) > 0 && active == tree[0].ID
 	h.render(w, r, http.StatusOK, "outline.html", map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
-		"Topic": key.Topic, "Cols": cols, "Active": act, "Empty": len(tree) == 0, "Zoom": zoom, "IsRoot": isRoot,
+		"Topic": key.Topic, "Tree": cards, "Active": act, "Empty": len(tree) == 0, "Zoom": zoom, "IsRoot": isRoot,
+		"Cols": min(depth, 8), "Kinds": outlineKinds, "Query": outlineQuery(key, active, zoom),
 		"Ops": outOps, "Base": specURL(spec) + "/outline/" + string(key.Kind),
 		"DocHref":   specURL(spec) + "/outline/" + string(key.Kind) + "/doc" + outlineQuery(key, 0, 0),
 		"Unzoom":    outlineQuery(key, active, 0),

@@ -133,6 +133,12 @@ func (h *handler) cardOp(p sdd.Principal, w http.ResponseWriter, r *http.Request
 	case "add-root", "add-child", "add-sibling", "join":
 		next = c.ID
 	}
+	// The icon buttons on a card add a placeholder card and go straight to
+	// its editor.
+	if r.PostFormValue("then") == "edit" && c.ID != 0 && next == c.ID {
+		http.Redirect(w, r, specURL(spec)+"/outline/"+string(key.Kind)+"/cards/"+strconv.Itoa(c.ID)+"/edit"+outlineQuery(key, 0, zoom), http.StatusSeeOther)
+		return nil
+	}
 	http.Redirect(w, r, specURL(spec)+"/outline/"+string(key.Kind)+outlineQuery(key, next, zoom), http.StatusSeeOther)
 	return nil
 }

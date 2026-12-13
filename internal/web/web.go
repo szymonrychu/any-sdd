@@ -17,6 +17,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/api"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -30,7 +31,7 @@ var staticFS embed.FS
 
 // csp forbids everything but same-origin scripts, styles and forms: the
 // vendored htmx is served from /static and no page carries an inline script or style.
-const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 
 const csrfCookie = "anysdd_csrf"
 
@@ -72,7 +73,8 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	}
 	h := &handler{o: o, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
 		"specURL":  specURL,
-		"edgeCtx":  func(root map[string]any, l any) map[string]any { return map[string]any{"Root": root, "Link": l} },
+		"edgeCtx":  pair,
+		"ctx":      pair,
 		"docURL":   docURL,
 		"markdown": renderMarkdown,
 	}).ParseFS(templateFS, "templates/*.html"))}
@@ -92,6 +94,9 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	registerOIDC(mux, h)
 	return secure(mux)
 }
+
+// pair passes the page data along with one item into a nested template.
+func pair(root map[string]any, l any) map[string]any { return map[string]any{"Root": root, "Link": l} }
 
 func cached(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -202,6 +207,7 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	if _, ok := data["Subject"]; !ok {
 		data["Subject"] = ""
 	}
+	data["Nav"] = navSection(r.URL.Path)
 	if h.o.OIDC != nil {
 		data["Login"] = h.o.OIDC.header(r)
 	}
@@ -217,6 +223,17 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
 	_, _ = w.Write(buf.Bytes())
+}
+
+// navSection is the sidebar entry a path belongs to: specs (spec pages and
+// their documents, outlines and graphs), tasks or history.
+func navSection(path string) string {
+	for _, s := range []string{"specs", "tasks", "history"} {
+		if path == "/"+s || strings.HasPrefix(path, "/"+s+"/") {
+			return s
+		}
+	}
+	return ""
 }
 
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
