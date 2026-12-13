@@ -249,6 +249,57 @@ func (s *Server) routes() {
 		}
 		return nil, svc.RemoveEdge(r.Context(), p, e)
 	})
+	h("POST /api/v1/comments", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in struct {
+			Target string `json:"target"`
+			Body   string `json:"body"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.AddComment(r.Context(), p, in.Target, in.Body)
+	})
+	h("GET /api/v1/comments", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := svc.ListComments(r.Context(), p, r.URL.Query().Get("target"))
+		return nonNil(v), err
+	})
+	h("POST /api/v1/decisions", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		in := struct {
+			Target string `json:"target"`
+			sdd.DecisionInput
+		}{DecisionInput: sdd.DecisionInput{Recommended: -1, Chosen: -1}}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.AddDecision(r.Context(), p, in.Target, in.DecisionInput)
+	})
+	h("POST /api/v1/decisions/{id}/decide", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return nil, badRequest{"decision id must be a number"}
+		}
+		var in struct {
+			Chosen int    `json:"chosen"`
+			Note   string `json:"note"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.Decide(r.Context(), p, id, in.Chosen, in.Note)
+	})
+	h("GET /api/v1/decisions", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		q := r.URL.Query()
+		f := sdd.DecisionFilter{Spec: q.Get("spec")}
+		if v := q.Get("open"); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				return nil, badRequest{"open must be true or false"}
+			}
+			f.Open = &b
+		}
+		v, err := svc.ListDecisions(r.Context(), p, f)
+		return nonNil(v), err
+	})
 	h("GET /api/v1/history", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		f := sdd.HistoryFilter{Spec: r.URL.Query().Get("spec")}
 		after, err1 := intParam(r, "after")
