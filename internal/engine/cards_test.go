@@ -424,3 +424,27 @@ func TestExplodeCardSplitsBodyAtHeadings(t *testing.T) {
 	_, err := e.ExplodeCard(ctx, writer, "s", ids["c"], 0)
 	wantErr(t, err, sdd.ErrInvalid)
 }
+
+// Exploding a card that already has children appends the new cards after them.
+func TestExplodeCardAppendsAfterChildrenAndRecordsEvent(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	setBody(t, e, ids["a"], "Intro.\n\n## X\n\nx body\n\n## Y\n\ny body\n")
+	added := must(e.ExplodeCard(ctx, writer, "s", ids["a"], 0))
+	if len(added) != 2 || added[0].Title != "X" || added[1].Title != "Y" {
+		t.Fatalf("added = %+v", added)
+	}
+	if got, want := shape(t, e, planKey), "root(a(a1 X Y) b c)"; got != want {
+		t.Errorf("shape = %s, want %s", got, want)
+	}
+	var ops []string
+	for _, ev := range must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "s"})) {
+		if ev.Kind == sdd.EvCardChanged && ev.Detail["op"] == "explode" {
+			ops = append(ops, ev.Detail["card"]+" "+ev.Detail["kind"])
+		}
+	}
+	if want := []string{fmt.Sprint(ids["a"]) + " plan"}; fmt.Sprint(ops) != fmt.Sprint(want) {
+		t.Errorf("explode events = %q, want %q", ops, want)
+	}
+}

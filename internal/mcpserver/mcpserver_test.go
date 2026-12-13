@@ -389,6 +389,11 @@ func (r *recSvc) JoinCard(_ context.Context, _ sdd.Principal, spec string, id in
 	return sdd.Card{}, nil
 }
 
+func (r *recSvc) ExplodeCard(_ context.Context, _ sdd.Principal, spec string, id, splitLevel int) ([]sdd.Card, error) {
+	r.rec("%s %d %d", spec, id, splitLevel)
+	return nil, nil
+}
+
 func TestCardToolsBindArguments(t *testing.T) {
 	tests := []struct {
 		tool string
@@ -401,6 +406,7 @@ func TestCardToolsBindArguments(t *testing.T) {
 		{"card_delete", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
 		{"card_split", map[string]any{"spec": "S-1", "card": 4, "at": 7, "title": "tail"}, `S-1 4 7 "tail"`},
 		{"card_join", map[string]any{"spec": "S-1", "card": 4}, "S-1 4"},
+		{"card_explode", map[string]any{"spec": "S-1", "card": 4, "split_level": 2}, "S-1 4 2"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.tool, func(t *testing.T) {

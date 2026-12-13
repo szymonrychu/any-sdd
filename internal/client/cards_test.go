@@ -96,6 +96,18 @@ func TestCardEditsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestExplodeCardRoundTrip(t *testing.T) {
+	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
+	root := of(c.AddCard(ctx, none, "s", sdd.CardInput{Kind: sdd.DocPlan, Title: "root", Body: "Intro.\n\n## Goal\n\nShip.\n\n### Detail\n\nd\n\n## Scope\n\nIn.\n"})).must(t)
+	got := of(c.ExplodeCard(ctx, none, "s", root.ID, 2)).must(t)
+	if len(got) != 2 || got[0].Title != "Goal" || got[0].Parent != root.ID || got[1].Title != "Scope" || !strings.Contains(got[0].Body, "### Detail") {
+		t.Fatalf("explode returned %+v", got)
+	}
+	if got := titles(of(c.Outline(ctx, none, "s", sdd.CardKey{Kind: sdd.DocPlan})).must(t)); got != "root(Goal Scope)" {
+		t.Fatalf("outline %q", got)
+	}
+}
+
 func TestCardTreeAndPublishRoundTrip(t *testing.T) {
 	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
 	key := sdd.CardKey{Kind: sdd.DocResearch, Topic: "x"}
