@@ -298,7 +298,10 @@ func intParam(r *http.Request, name string) (int, error) {
 // statuses carry a fixed message: store errors wrap ids and SQL text that must
 // not reach clients, so the detail is only logged. The 409 bodies stay
 // distinct, the remote client tells them apart.
-func (s *Server) fail(w http.ResponseWriter, err error) {
+func (s *Server) fail(w http.ResponseWriter, err error) { s.failFor(w, err, s.o.Resource) }
+
+// failFor is fail with a 401 naming the metadata of res.
+func (s *Server) failFor(w http.ResponseWriter, err error, res *ProtectedResource) {
 	var br badRequest
 	var tooBig *http.MaxBytesError
 	var code int
@@ -327,8 +330,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	}
 	switch code {
 	case http.StatusUnauthorized:
-		if s.o.Resource != nil {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.o.Resource.MetadataURL()+`"`)
+		if res != nil {
+			w.Header().Set("WWW-Authenticate", res.Challenge())
 		}
 		// Routine (every expired token) and the error text may carry token
 		// or claim values: Debug, and only the fixed reason category.
