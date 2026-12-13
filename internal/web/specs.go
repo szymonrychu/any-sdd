@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -57,6 +58,47 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return err
 	}
-	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "OutlineKinds": sdd.DocKinds})
+	type docRow struct {
+		Kind sdd.DocKind
+		Meta *sdd.DocMeta
+	}
+	var docs []docRow
+	for _, k := range []sdd.DocKind{sdd.DocPlan, sdd.DocImplPlan, sdd.DocRetro, sdd.DocResearch} {
+		row := docRow{Kind: k}
+		for i := range v.Docs {
+			if v.Docs[i].Kind == k {
+				row.Meta = &v.Docs[i]
+			}
+		}
+		docs = append(docs, row)
+	}
+	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status)})
 	return nil
+}
+
+// step is one status of the spec lifecycle stepper: Class is "past", "now" or empty.
+type step struct {
+	Status sdd.SpecStatus
+	Class  string
+}
+
+// lifecycle lists the main path of a spec with the current status marked; an
+// archived spec is shown as its own last step.
+func lifecycle(cur sdd.SpecStatus) []step {
+	path := []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone}
+	if cur == sdd.SpecArchived {
+		path = append(path, sdd.SpecArchived)
+	}
+	now := slices.Index(path, cur)
+	out := make([]step, len(path))
+	for i, s := range path {
+		out[i].Status = s
+		switch {
+		case i < now:
+			out[i].Class = "past"
+		case i == now:
+			out[i].Class = "now"
+		}
+	}
+	return out
 }

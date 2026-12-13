@@ -157,15 +157,38 @@ func opTree() []sdd.OutlineNode {
 	return tree
 }
 
-func TestOutlineColumnsTrailAndZoom(t *testing.T) {
+func TestOutlineTreeTrailLinesAndZoom(t *testing.T) {
 	base := start(t, &outlineService{tree: opTree()}, local())
-	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
-	wantAll(t, body, `data-depth="0"`, `data-depth="2"`, `class="ol-card trail" id="card-1"`, `class="ol-card trail" id="card-2"`,
-		`class="ol-card active" id="card-5" data-id="5" data-parent="2" data-position="0"`, `under T2`, `id="form-indent"`, "delete branch")
-	_, body = get(t, base+"/specs/alpha/outline/plan?card=2")
-	wantAll(t, body, `class="ol-card child" id="card-5"`, `class="ol-card child" id="card-6"`)
-	_, body = get(t, base+"/specs/alpha/outline/plan?zoom=2")
-	wantAll(t, body, `id="card-2"`, `id="card-5"`, `name="zoom" value="2"`)
+	tests := []struct {
+		name, query string
+		want        []string
+	}{
+		{"trail to a leaf, other first-level branches dimmed", "?card=5", []string{
+			`class="tree cols-3"`, `class="ol-card trail" id="card-1"`, `class="ol-card trail" id="card-2"`,
+			`class="ol-card active" id="card-5" data-id="5" data-parent="2" data-position="0"`,
+			`<li class="t-node hot">` + "\n" + `<article class="ol-card trail" id="card-2"`,
+			`<li class="t-node hot">` + "\n" + `<article class="ol-card active" id="card-5"`,
+			`<li class="t-node dim">` + "\n" + `<article class="ol-card" id="card-3"`,
+			`id="form-indent"`, "delete branch", `action="/specs/alpha/outline/plan/card/add-child" class="ic add add-child"`,
+		}},
+		{"children of the active card are on the path", "?card=2", []string{
+			`<li class="t-node hot pass">` + "\n" + `<article class="ol-card child" id="card-5"`,
+			`<li class="t-node hot">` + "\n" + `<article class="ol-card child" id="card-6"`,
+		}},
+		{"path runs past earlier siblings", "?card=4", []string{
+			`<li class="t-node pass dim">` + "\n" + `<article class="ol-card" id="card-2"`,
+			`<li class="t-node pass dim">` + "\n" + `<article class="ol-card" id="card-3"`,
+			`<li class="t-node hot">` + "\n" + `<article class="ol-card active" id="card-4"`,
+		}},
+		{"zoom shows one branch", "?zoom=2", []string{`id="card-2"`, `id="card-5"`, `name="zoom" value="2"`, "Show whole tree"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, body := get(t, base+"/specs/alpha/outline/plan"+tc.query)
+			wantAll(t, body, tc.want...)
+		})
+	}
+	_, body := get(t, base+"/specs/alpha/outline/plan?zoom=2")
 	for _, gone := range []string{`id="card-1"`, `id="card-3"`} {
 		if strings.Contains(body, gone) {
 			t.Errorf("zoom shows %s", gone)
@@ -221,6 +244,19 @@ func TestCardOpTakesTopicFromPostBody(t *testing.T) {
 	}
 	if want := (sdd.CardKey{Kind: sdd.DocResearch, Topic: "a b"}); f.key != want {
 		t.Errorf("key %+v, want %+v", f.key, want)
+	}
+}
+
+func TestCardIconAddOpensEditorOfNewCard(t *testing.T) {
+	for _, op := range []string{"add-child", "add-sibling"} {
+		t.Run(op, func(t *testing.T) {
+			f := &cardOpService{outlineService: outlineService{tree: opTree()}}
+			form := url.Values{"id": {"3"}, "title": {"New card"}, "then": {"edit"}, "zoom": {"2"}, "csrf": {"t"}}
+			resp := postDoc(t, start(t, f, local())+"/specs/alpha/outline/plan/card/"+op, form, "t")
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan/cards/99/edit?zoom=2" {
+				t.Fatalf("status %d location %q", resp.StatusCode, resp.Header.Get("Location"))
+			}
+		})
 	}
 }
 
