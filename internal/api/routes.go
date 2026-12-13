@@ -185,6 +185,15 @@ func (s *Server) routes() {
 		v, err := svc.Outline(r.Context(), p, r.PathValue("spec"), sdd.CardKey{Kind: sdd.DocKind(r.PathValue("kind")), Topic: r.URL.Query().Get("topic")})
 		return nonNil(v), err
 	})
+	h("POST /api/v1/specs/{spec}/outline/{kind}/import", 201, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.OutlineImport
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		in.Kind = sdd.DocKind(r.PathValue("kind"))
+		v, err := svc.ImportOutline(r.Context(), p, r.PathValue("spec"), in)
+		return nonNil(v), err
+	})
 	h("POST /api/v1/specs/{spec}/outline/{kind}/publish", 201, func(p sdd.Principal, r *http.Request) (any, error) {
 		var in struct {
 			Topic    string        `json:"topic"`

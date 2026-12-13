@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,7 +14,9 @@ import (
 
 // registerOutline adds the document view of a card tree and its publish form.
 func registerOutline(page pageRegistrar) {
+	page("GET /specs/{spec}/outline", (*handler).newDocument)
 	page("GET /specs/{spec}/outline/{kind}", (*handler).outlinePage)
+	page("POST /specs/{spec}/outline/{kind}/import", (*handler).outlineImport)
 	page("POST /specs/{spec}/outline/{kind}/card/{op}", (*handler).cardOpPage)
 	page("GET /specs/{spec}/outline/{kind}/cards/{id}/edit", (*handler).cardEditForm)
 	page("POST /specs/{spec}/outline/{kind}/cards/{id}/edit", (*handler).cardEditPost)
@@ -239,6 +242,23 @@ func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (tree
 // outlineKinds are the tabs of the editor header; research needs a topic.
 var outlineKinds = []sdd.DocKind{sdd.DocPlan, sdd.DocImplPlan, sdd.DocRetro}
 
+// outlineImport builds the tree from pasted markdown or from the latest
+// published document (from_document), then opens it.
+func (h *handler) outlineImport(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	key, err := treeKey(r)
+	if err != nil {
+		return err
+	}
+	spec := r.PathValue("spec")
+	in := sdd.OutlineImport{CardKey: key, Markdown: r.PostFormValue("markdown"), Title: r.PostFormValue("title"),
+		SplitLevel: intParam(r, "split_level"), FromDocument: r.PostFormValue("from_document") != ""}
+	if _, err := h.o.Service.ImportOutline(r.Context(), p, spec, in); err != nil {
+		return err
+	}
+	http.Redirect(w, r, specURL(spec)+"/outline/"+url.PathEscape(string(key.Kind))+outlineQuery(key, 0, 0), http.StatusSeeOther)
+	return nil
+}
+
 func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	key, err := treeKey(r)
 	if err != nil {
@@ -248,6 +268,19 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
 	if err != nil {
 		return err
+	}
+	// An empty tree offers to import its latest published document.
+	hasDoc := false
+	if len(tree) == 0 {
+		metas, err := h.o.Service.ListDocs(r.Context(), p, spec, key.Kind)
+		if err != nil {
+			return err
+		}
+		hasDoc = slices.ContainsFunc(metas, func(m sdd.DocMeta) bool { return m.Topic == key.Topic })
+	}
+	kinds := outlineKinds
+	if key.Kind.Custom() {
+		kinds = append(slices.Clone(outlineKinds), key.Kind)
 	}
 	zoom := intParam(r, "zoom")
 	roots := tree
@@ -265,7 +298,7 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	h.render(w, r, http.StatusOK, "outline.html", map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
 		"Topic": key.Topic, "Tree": cards, "Active": act, "Empty": len(tree) == 0, "Zoom": zoom, "IsRoot": isRoot,
-		"Cols": min(depth, 8), "Kinds": outlineKinds, "Query": outlineQuery(key, active, zoom),
+		"Cols": min(depth, 8), "Kinds": kinds, "HasDoc": hasDoc, "Query": outlineQuery(key, active, zoom),
 		"Ops": outOps, "Base": specURL(spec) + "/outline/" + string(key.Kind),
 		"DocHref":   specURL(spec) + "/outline/" + string(key.Kind) + "/doc" + outlineQuery(key, 0, 0),
 		"Unzoom":    outlineQuery(key, active, 0),

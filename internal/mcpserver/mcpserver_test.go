@@ -71,11 +71,6 @@ func (c *cardSvc) AddCardTree(_ context.Context, _ sdd.Principal, _ string, key 
 	return added, nil
 }
 
-func (c *cardSvc) DeleteCard(context.Context, sdd.Principal, string, int) error {
-	c.cards = nil // the tests only delete the root
-	return nil
-}
-
 func (c *cardSvc) Outline(context.Context, sdd.Principal, string, sdd.CardKey) ([]sdd.OutlineNode, error) {
 	var build func(parent int) []sdd.OutlineNode
 	build = func(parent int) []sdd.OutlineNode {
@@ -422,28 +417,32 @@ func TestCardToolsBindArguments(t *testing.T) {
 	}
 }
 
-func TestOutlineImportBuildsTreeAndGuardsReplace(t *testing.T) {
-	svc := &cardSvc{}
+type importSvc struct {
+	sdd.Service
+	spec string
+	got  sdd.OutlineImport
+}
+
+func (i *importSvc) ImportOutline(_ context.Context, _ sdd.Principal, spec string, in sdd.OutlineImport) ([]sdd.Card, error) {
+	i.spec, i.got = spec, in
+	return []sdd.Card{{ID: 7}, {ID: 8}, {ID: 9}}, nil
+}
+
+func TestOutlineImportForwardsAndTakesCustomKinds(t *testing.T) {
+	svc := &importSvc{}
 	cs := connect(t, svc)
-	md := "# Plan\n\nWhy.\n\n## Goal\n\nShip.\n\n## Scope\n\nIn.\n"
-	res := call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": md})
+	res := call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "adr", "from_document": true, "split_level": 2, "replace": true, "title": "T"})
 	if res.IsError {
 		t.Fatal(res.Content[0].(*mcp.TextContent).Text)
 	}
 	raw, _ := json.Marshal(res.StructuredContent)
-	if string(raw) != `{"cards":3,"root":1}` {
-		t.Errorf("output = %s", raw)
+	want := sdd.OutlineImport{CardKey: sdd.CardKey{Kind: "adr"}, Title: "T", SplitLevel: 2, Replace: true, FromDocument: true}
+	if string(raw) != `{"cards":3,"root":7}` || svc.spec != "s" || svc.got != want {
+		t.Errorf("output = %s, forwarded %q %+v", raw, svc.spec, svc.got)
 	}
-	if len(svc.cards) != 3 || svc.cards[1].Parent != 1 || svc.cards[2].Title != "Scope" {
-		t.Errorf("cards = %+v", svc.cards)
-	}
-	res = call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": "# Other\n"})
-	if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "replace") {
-		t.Errorf("import over a tree = %+v, want a conflict naming replace", res)
-	}
-	res = call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "plan", "markdown": "# Other\n", "replace": true})
-	if res.IsError || len(svc.cards) != 1 || svc.cards[0].Title != "Other" {
-		t.Errorf("replace: %+v cards %+v", res, svc.cards)
+	res = call(t, cs, "outline_import", map[string]any{"spec": "s", "kind": "Bad Kind", "markdown": "# x"})
+	if !res.IsError {
+		t.Errorf("bad kind accepted: %+v", res)
 	}
 }
 

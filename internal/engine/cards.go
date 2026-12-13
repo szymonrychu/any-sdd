@@ -340,22 +340,7 @@ func (e *Engine) AddCardTree(ctx context.Context, p sdd.Principal, ref string, k
 		if err := tx.ShiftCards(ctx, p.TenantID, s.ID, key, parent, position, len(nodes)); err != nil {
 			return err
 		}
-		var insert func(parent, position int, nodes []sdd.CardNode) error
-		insert = func(parent, position int, nodes []sdd.CardNode) error {
-			for i, n := range nodes {
-				in := sdd.CardInput{Kind: key.Kind, Topic: key.Topic, Parent: parent, Position: position + i, Title: n.Title, Body: n.Body}
-				c, err := tx.InsertCard(ctx, p.TenantID, s.ID, in, p.Subject)
-				if err != nil {
-					return err
-				}
-				out = append(out, c)
-				if err := insert(c.ID, 0, n.Children); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
-		if err := insert(parent, position, nodes); err != nil {
+		if out, err = insertTree(ctx, tx, p, s, key, parent, position, nodes); err != nil {
 			return err
 		}
 		return cardEvent(ctx, tx, p, s, "tree", out[0])
@@ -364,6 +349,27 @@ func (e *Engine) AddCardTree(ctx context.Context, p sdd.Principal, ref string, k
 		return nil, err
 	}
 	return out, nil
+}
+
+// insertTree inserts nodes with their children under parent from position
+// (siblings already shifted) and returns the new cards depth first.
+func insertTree(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, key sdd.CardKey, parent, position int, nodes []sdd.CardNode) (out []sdd.Card, err error) {
+	var insert func(parent, position int, nodes []sdd.CardNode) error
+	insert = func(parent, position int, nodes []sdd.CardNode) error {
+		for i, n := range nodes {
+			in := sdd.CardInput{Kind: key.Kind, Topic: key.Topic, Parent: parent, Position: position + i, Title: n.Title, Body: n.Body}
+			c, err := tx.InsertCard(ctx, p.TenantID, s.ID, in, p.Subject)
+			if err != nil {
+				return err
+			}
+			out = append(out, c)
+			if err := insert(c.ID, 0, n.Children); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return out, insert(parent, position, nodes)
 }
 
 // PublishOutline compiles the tree of key and writes it as the next version

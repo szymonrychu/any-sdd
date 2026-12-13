@@ -166,3 +166,23 @@ func TestCardPublishErrorsAndHeader(t *testing.T) {
 		t.Fatalf("header did not round-trip: %+v", d.ImplPlan)
 	}
 }
+
+func TestCustomKindDocAndImportRoundTrip(t *testing.T) {
+	ctx, none, c := t.Context(), sdd.Principal{}, realServe(t)
+	d := of(c.PutDoc(ctx, none, "s", sdd.DocInput{Kind: "adr", Body: "# ADR 1\n\n## Context\n\nc\n"})).must(t)
+	if d.Kind != "adr" || d.Version != 1 {
+		t.Fatalf("put %+v", d)
+	}
+	key := sdd.CardKey{Kind: "adr"}
+	if got := titles(of(c.Outline(ctx, none, "s", key)).must(t)); got != "ADR 1(Context)" {
+		t.Fatalf("outline %q", got)
+	}
+	cards := of(c.ImportOutline(ctx, none, "s", sdd.OutlineImport{CardKey: key, FromDocument: true, Replace: true, SplitLevel: 1})).must(t)
+	if len(cards) != 1 || cards[0].Title != "ADR 1" {
+		t.Fatalf("import %+v", cards)
+	}
+	v := of(c.GetSpec(ctx, none, "s")).must(t)
+	if len(v.Docs) != 1 || v.Docs[0].Kind != "adr" || len(v.Trees) != 1 || v.Trees[0] != key {
+		t.Fatalf("view docs %+v trees %+v", v.Docs, v.Trees)
+	}
+}

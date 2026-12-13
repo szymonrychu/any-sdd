@@ -368,6 +368,11 @@ func (s *Service) AddCardTree(ctx context.Context, _ sdd.Principal, spec string,
 	return v, s.call(ctx, http.MethodPost, cardsPath(spec)+"/tree", nil, in, &v)
 }
 
+// ImportOutline implements sdd.Service.
+func (s *Service) ImportOutline(ctx context.Context, _ sdd.Principal, spec string, in sdd.OutlineImport) (v []sdd.Card, err error) {
+	return v, s.call(ctx, http.MethodPost, outlinePath(spec, in.Kind)+"/import", nil, in, &v)
+}
+
 // Outline implements sdd.Service.
 func (s *Service) Outline(ctx context.Context, _ sdd.Principal, spec string, key sdd.CardKey) (v []sdd.OutlineNode, err error) {
 	q := url.Values{}

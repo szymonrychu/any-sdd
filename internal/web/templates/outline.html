@@ -10,6 +10,17 @@
 {{if .Empty}}<form method="post" action="{{.Base}}/card/add-root" id="form-add-root" class="panel">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}">
 <p><label>Root card title <input type="text" name="title" required maxlength="200"></label> <button type="submit" class="primary">Add root card</button></p>
+</form>
+{{if .HasDoc}}<form method="post" action="{{.Base}}/import" id="form-import-doc" class="panel">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}"><input type="hidden" name="from_document" value="1">
+<p class="muted">The latest published {{.Kind}} has no cards yet. Its Markdown headings become cards, nested by level.</p>
+<p>{{template "splitlevel"}} <button type="submit" class="primary">Convert latest document into cards</button></p>
+</form>{{end}}
+<form method="post" action="{{.Base}}/import" id="form-import-md" class="panel">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}">
+<p><label>Or paste Markdown <textarea name="markdown" rows="10" required></textarea></label></p>
+<p><label>Root card title, when there is no single top heading <input type="text" name="title" maxlength="200"></label></p>
+<p>{{template "splitlevel"}} <button type="submit">Import as cards</button></p>
 </form>{{else}}
 <form method="post" action="{{.Base}}/card/move" id="form-move" hidden>
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}"><input type="hidden" name="zoom" value="{{.Zoom}}">
@@ -30,6 +41,7 @@
 </div></details>{{end}}
 {{end}}
 {{template "foot" .}}
+{{define "splitlevel"}}<label>Headings down to <select name="split_level"><option value="0">all</option><option value="1">#</option><option value="2">##</option><option value="3">###</option><option value="4">####</option></select></label>{{end}}
 {{define "cardfields"}}<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}"><input type="hidden" name="id" value="{{.Active.ID}}"><input type="hidden" name="zoom" value="{{.Zoom}}">{{end}}
 {{define "tnode"}}{{$c := .Link}}{{$r := .Root}}<li class="t-node {{$c.Class}}">
 <article class="ol-card{{with $c.State}} {{.}}{{end}}" id="card-{{$c.ID}}" data-id="{{$c.ID}}" data-parent="{{$c.Parent}}" data-position="{{$c.Position}}" data-children-count="{{len $c.Kids}}"{{if $c.Parent}} draggable="true"{{end}}{{if eq $c.State "active"}} aria-current="true" tabindex="0"{{end}}>

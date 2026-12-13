@@ -5,7 +5,10 @@ package sdd
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -123,8 +126,34 @@ const (
 	DocRetro    DocKind = "retro"
 )
 
-// DocKinds lists every document kind.
+// DocKinds lists the built-in document kinds. A spec may also hold custom
+// kinds: any name ValidDocKind accepts.
 var DocKinds = []DocKind{DocPlan, DocResearch, DocImplPlan, DocRetro}
+
+// customKind is the shape of a custom document kind name.
+var customKind = regexp.MustCompile(CustomKindPattern)
+
+// CustomKindPattern is customKind for schemas and forms.
+const CustomKindPattern = `^[a-z][a-z0-9_-]{1,39}$`
+
+// reservedKinds are names that rendered files already use (index.md,
+// tasks.md, impl-plan.md); research-<topic>.md is kept off by the prefix.
+var reservedKinds = []DocKind{"index", "tasks", "spec", "specs", "impl-plan"}
+
+// Custom reports whether k is not one of the built-in kinds.
+func (k DocKind) Custom() bool { return !slices.Contains(DocKinds, k) }
+
+// ValidDocKind checks a built-in kind or a custom kind name: 2 to 40 lowercase
+// letters, digits, '-' or '_', starting with a letter, not a reserved name.
+func ValidDocKind(k DocKind) error {
+	if !k.Custom() {
+		return nil
+	}
+	if !customKind.MatchString(string(k)) || slices.Contains(reservedKinds, k) || strings.HasPrefix(string(k), "research-") {
+		return invalid("document kind %q: want plan, research, impl_plan, retro or a custom name of 2 to 40 lowercase letters, digits, '-' or '_' starting with a letter (not index, tasks, spec, specs, impl-plan or research-*)", k)
+	}
+	return nil
+}
 
 // Verdicts.
 const (
@@ -194,7 +223,8 @@ type SpecFilter struct {
 // SpecView is the spec with its documents, progress and approval.
 type SpecView struct {
 	Spec      Spec      `json:"spec"`
-	Docs      []DocMeta `json:"docs"` // latest version per kind present
+	Docs      []DocMeta `json:"docs"`  // latest version per kind present
+	Trees     []CardKey `json:"trees"` // card trees present, published or not
 	Progress  Progress  `json:"progress"`
 	BlockedBy []Ref     `json:"blocked_by"`         // unsatisfied depends_on targets of the spec
 	Approval  *Approval `json:"approval,omitempty"` // latest
@@ -234,6 +264,20 @@ type DocInput struct {
 	ImplPlan *ImplPlan `json:"impl_plan"`
 	Body     string    `json:"body"`
 	Note     string    `json:"note"`
+	// SplitLevel is the deepest heading level that becomes a card when the
+	// body is turned into the kind's card tree (1 to 6; 0 means 6).
+	SplitLevel int `json:"split_level,omitempty"`
+}
+
+// OutlineImport builds a card tree from markdown, or from the latest version
+// of the tree's own document (FromDocument).
+type OutlineImport struct {
+	CardKey
+	Markdown     string `json:"markdown"`
+	Title        string `json:"title"`       // root card title when the markdown has no single top heading
+	SplitLevel   int    `json:"split_level"` // 1 to 6; 0 means 6
+	Replace      bool   `json:"replace"`     // swap a tree that already has cards
+	FromDocument bool   `json:"from_document"`
 }
 
 // CardKey names one card tree of a spec: one tree per kind, and per topic for research.

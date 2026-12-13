@@ -78,6 +78,8 @@ var BackupTables = []BackupTable{
 	backupDocTable("retro_docs"),
 	backupDocTable("research_docs", cols(Text, "topic")...),
 	backupDocTable("impl_plan_docs", cols(Text, "goal", "architecture", "tech_stack", "constraints", "review_focus")...),
+	{Name: "custom_docs", OrderBy: "tenant_id, spec_id, kind, version", Columns: join(cols(Text, "tenant_id"),
+		cols(Int, "spec_id"), cols(Text, "kind"), cols(Int, "version"), cols(Text, "body", "note", "created_by"), cols(Time, "created_at"))},
 	{Name: "approvals", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "verdict", "note", "by_subject"), cols(Time, "at"), cols(Text, "versions"))},
 	{Name: "tasks", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),

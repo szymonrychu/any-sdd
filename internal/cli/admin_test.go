@@ -23,7 +23,7 @@ func TestAdminRoundTripIsAFullCopy(t *testing.T) {
 	src := seeded(t)
 	archive := filepath.Join(t.TempDir(), "b.tar.gz")
 	out := src.mustRun("admin", "export", "--out", archive)
-	if !strings.Contains(out, "sqlite, schema 4") {
+	if !strings.Contains(out, "sqlite, schema 5") {
 		t.Fatalf("export out %q", out)
 	}
 	dst := newSession(t, "")

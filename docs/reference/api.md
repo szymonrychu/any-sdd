@@ -11,7 +11,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `GET /api/v1/specs/{spec}` | spec with documents, progress, blockers, approval | 200 |
 | `PATCH /api/v1/specs/{spec}` | change `title`, `labels`, `status` | 200 |
 | `GET /api/v1/specs/{spec}/docs/{kind}?version=` | read a document (latest by default) | 200 |
-| `POST /api/v1/specs/{spec}/docs/{kind}` | store the next version `{body,note,topic,impl_plan}` for `research`, `impl_plan`, `retro`; `plan` returns 400 (publish it with the outline publish route) | 201 |
+| `POST /api/v1/specs/{spec}/docs/{kind}` | store the next version `{body,note,topic,impl_plan,split_level}` of any kind (built-in or custom); the body's headings rebuild the kind's card tree and the compiled tree is stored | 201 |
 | `GET /api/v1/specs/{spec}/docs/{kind}/versions` | list versions | 200 |
 | `GET`, `POST /api/v1/specs/{spec}/approvals` | list; approve or reject `{verdict,note}` | 200, 201 |
 | `GET /api/v1/specs/{spec}/graph` | nodes, edges, rollup and Mermaid | 200 |
@@ -22,6 +22,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `POST /api/v1/specs/{spec}/cards/{id}/split` | cut the body at rune offset `at`; the tail becomes the next sibling titled `title` (returned) | 200 |
 | `POST /api/v1/specs/{spec}/cards/{id}/join` | merge into the previous sibling (returned) | 200 |
 | `GET /api/v1/specs/{spec}/outline/{kind}?topic=` | the card tree as nested nodes (`[]` when empty) | 200 |
+| `POST /api/v1/specs/{spec}/outline/{kind}/import` | build the tree from `{topic,markdown,title,split_level,replace,from_document}` (markdown, or the latest version with `from_document`); 409 when the tree has cards and `replace` is false; returns the new cards | 201 |
 | `POST /api/v1/specs/{spec}/outline/{kind}/publish` | compile the tree to the next document version `{topic,impl_plan,note}`; returns the document | 201 |
 | `GET /api/v1/tasks?spec=&status=&assignee=&blocked=` | list tasks | 200 |
 | `POST /api/v1/tasks` | create `{spec,title,body,kind,assignee,part_of}` | 201 |

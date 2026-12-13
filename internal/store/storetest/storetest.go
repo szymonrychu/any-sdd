@@ -5,7 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -27,6 +29,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"GuardedSpecStatus":           guardedSpecStatus,
 		"SpecFieldsAndFilters":        specFieldsAndFilters,
 		"DocVersionsAppendAndLatest":  docVersionsAppendAndLatest,
+		"CustomDocKindsVersionApart":  customDocKindsVersionApart,
 		"ApprovalsNewestFirst":        approvalsNewestFirst,
 		"EventSeqIncreases":           eventSeqIncreases,
 		"TaskTenantScoping":           taskTenantScoping,
@@ -233,6 +236,7 @@ func docVersionsAppendAndLatest(t *testing.T, s *store.Store) {
 		{Kind: sdd.DocResearch, Body: "research", Topic: "topic"},
 		{Kind: sdd.DocImplPlan, Body: "impl", ImplPlan: ip},
 		{Kind: sdd.DocRetro, Body: "retro"},
+		{Kind: "adr", Body: "custom"},
 	} {
 		t.Run(string(c.Kind), func(t *testing.T) {
 			sp := mkSpec(t, s, tenantA, "d-"+string(c.Kind))
@@ -274,6 +278,45 @@ func docVersionsAppendAndLatest(t *testing.T, s *store.Store) {
 			})
 		})
 	}
+}
+
+// Custom kinds share one table but count versions per kind, and LatestDocs
+// lists them after the built-in kinds by name.
+func customDocKindsVersionApart(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "custom")
+	other := mkSpec(t, s, tenantA, "custom-other")
+	write(t, s, func(tx *store.Tx) error {
+		for _, in := range []struct {
+			spec sdd.SpecID
+			kind sdd.DocKind
+		}{{sp.ID, "runbook"}, {sp.ID, "adr"}, {sp.ID, "adr"}, {other.ID, "adr"}, {sp.ID, sdd.DocRetro}} {
+			if _, err := tx.InsertDoc(ctx, tenantA, in.spec, sdd.DocInput{Kind: in.kind, Body: string(in.kind)}, "alice"); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	read(t, s, func(tx *store.Tx) error {
+		l, err := tx.LatestDocs(ctx, tenantA, sp.ID)
+		var got []string
+		for _, m := range l {
+			got = append(got, fmt.Sprintf("%s v%d", m.Kind, m.Version))
+		}
+		if want := "retro v1, adr v2, runbook v1"; err != nil || strings.Join(got, ", ") != want {
+			t.Errorf("LatestDocs = %v %v, want %s", got, err, want)
+		}
+		if d, err := tx.GetDoc(ctx, tenantA, other.ID, "adr", 0); err != nil || d.Version != 1 || d.Kind != "adr" {
+			t.Errorf("other spec adr = %+v %v", d, err)
+		}
+		if _, err := tx.GetDoc(ctx, tenantA, sp.ID, "nope", 0); !errors.Is(err, sdd.ErrNotFound) {
+			t.Errorf("missing kind: %v", err)
+		}
+		if _, err := tx.GetDoc(ctx, tenantA, sp.ID, "Bad Kind", 0); !errors.Is(err, sdd.ErrInvalid) {
+			t.Errorf("bad kind: %v", err)
+		}
+		return nil
+	})
 }
 
 func concurrentDocInsertConflicts(t *testing.T, s *store.Store) {

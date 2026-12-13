@@ -43,6 +43,9 @@ type Service interface {
 	JoinCard(ctx context.Context, p Principal, spec string, id int) (Card, error)
 	// AddCardTree adds nodes depth first under parent and returns the new cards.
 	AddCardTree(ctx context.Context, p Principal, spec string, key CardKey, parent, position int, nodes []CardNode) ([]Card, error)
+	// ImportOutline builds the tree of in.CardKey from markdown or its latest
+	// document and returns the new cards depth first.
+	ImportOutline(ctx context.Context, p Principal, spec string, in OutlineImport) ([]Card, error)
 	// Outline returns the tree of key (empty when it has no cards).
 	Outline(ctx context.Context, p Principal, spec string, key CardKey) ([]OutlineNode, error)
 	// PublishOutline compiles the tree of key into the next document version.

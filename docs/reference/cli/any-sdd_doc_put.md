@@ -1,6 +1,6 @@
 ## any-sdd doc put
 
-Store the next version of a document (research, impl_plan, retro; the plan is authored through cards)
+Store the next version of a document of any kind (plan, research, impl_plan, retro or a custom name); its headings rebuild the kind's card tree
 
 ```
 any-sdd doc put <spec> <kind> [flags]

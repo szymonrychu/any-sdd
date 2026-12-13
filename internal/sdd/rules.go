@@ -138,13 +138,30 @@ func validList(field string, items []string) error {
 	return nil
 }
 
+// Validate checks the key and that exactly one source is given.
+func (in OutlineImport) Validate() error {
+	if err := in.CardKey.Validate(); err != nil {
+		return err
+	}
+	if len(in.Markdown) > MaxBody {
+		return invalid("markdown exceeds %d bytes", MaxBody)
+	}
+	if in.FromDocument == (strings.TrimSpace(in.Markdown) != "") {
+		return invalid("give markdown or from_document, not both or neither")
+	}
+	if in.SplitLevel < 0 || in.SplitLevel > 6 {
+		return invalid("split_level must be 0 to 6")
+	}
+	return nil
+}
+
 // MaxCardTreeNodes is the most nodes one tree add may carry.
 const MaxCardTreeNodes = 500
 
 // Validate checks the kind and the topic (research only, at most 200 characters).
 func (k CardKey) Validate() error {
-	if !slices.Contains(DocKinds, k.Kind) {
-		return invalid("unknown document kind %q", k.Kind)
+	if err := ValidDocKind(k.Kind); err != nil {
+		return err
 	}
 	if k.Topic == "" {
 		return nil
@@ -236,6 +253,9 @@ func (in DocInput) Validate() error {
 	}
 	if len(in.Body) > MaxBody {
 		return invalid("body exceeds %d bytes", MaxBody)
+	}
+	if in.SplitLevel < 0 || in.SplitLevel > 6 {
+		return invalid("split_level must be 0 to 6")
 	}
 	if utf8.RuneCountInString(in.Note) > 500 {
 		return invalid("note exceeds 500 characters")

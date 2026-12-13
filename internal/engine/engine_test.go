@@ -180,16 +180,80 @@ func TestPutDocOnArchivedConflicts(t *testing.T) {
 	wantErr(t, err, sdd.ErrConflict)
 }
 
-func TestPutDocRefusesPlan(t *testing.T) {
+// doc_put of any kind rebuilds that kind's card tree from the body's
+// headings and stores the compiled tree, so the two agree.
+func TestPutDocBuildsCardTree(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()
 	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "T"}))
-	_, err := e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocPlan, Body: "b"})
-	wantErr(t, err, sdd.ErrInvalid)
-	if ms := must(e.ListDocs(ctx, writer, "s", sdd.DocPlan)); len(ms) != 0 {
-		t.Fatalf("plan versions after refusal = %+v", ms)
+	for _, c := range []struct {
+		in       sdd.DocInput
+		root     string
+		children int
+		body     string
+	}{
+		{sdd.DocInput{Kind: sdd.DocPlan, Body: "# Plan\n\nWhy.\n\n## Goal\n\nShip.\n"}, "Plan", 1, "# Plan\n\nWhy.\n\n## Goal\n\nShip.\n"},
+		{sdd.DocInput{Kind: sdd.DocResearch, Topic: "kagent", Body: "Intro.\n\n## A\n\na\n\n## B\n\nb\n"}, "kagent", 2, "# kagent\n\nIntro.\n\n## A\n\na\n\n## B\n\nb\n"},
+		{sdd.DocInput{Kind: "runbook", Body: "Steps.\n\n## Deploy\n\nx\n\n### Roll back\n\ny\n", SplitLevel: 2}, "Runbook", 1, "# Runbook\n\nSteps.\n\n## Deploy\n\nx\n\n### Roll back\n\ny\n"},
+	} {
+		d := must(e.PutDoc(ctx, writer, "s", c.in))
+		if d.Body != c.body {
+			t.Errorf("%s body = %q, want %q", c.in.Kind, d.Body, c.body)
+		}
+		key := sdd.CardKey{Kind: c.in.Kind, Topic: c.in.Topic}
+		tree := must(e.Outline(ctx, writer, "s", key))
+		if len(tree) != 1 || tree[0].Title != c.root || len(tree[0].Children) != c.children {
+			t.Errorf("%s tree = %+v", c.in.Kind, tree)
+		}
 	}
-	must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: sdd.DocResearch, Body: "r"}))
+	// A second put replaces the tree instead of adding a second root.
+	d := must(e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: "runbook", Body: "# Only\n"}))
+	if tree := must(e.Outline(ctx, writer, "s", sdd.CardKey{Kind: "runbook"})); d.Version != 2 || len(tree) != 1 || tree[0].Title != "Only" || len(tree[0].Children) != 0 {
+		t.Errorf("replaced: v%d %+v", d.Version, tree)
+	}
+	v := must(e.GetSpec(ctx, writer, "s"))
+	if len(v.Docs) != 3 || v.Docs[2].Kind != "runbook" || len(v.Trees) != 3 {
+		t.Errorf("view docs %+v trees %+v", v.Docs, v.Trees)
+	}
+	_, err := e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: "Not A Kind", Body: "x"})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.PutDoc(ctx, writer, "s", sdd.DocInput{Kind: "tasks", Body: "x"})
+	wantErr(t, err, sdd.ErrInvalid)
+}
+
+// A document stored before doc_put built cards is imported with from_document.
+func TestImportOutlineFromDocumentAndMarkdown(t *testing.T) {
+	e, path := newEngine(t)
+	ctx := t.Context()
+	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "s", Title: "Spec title"}))
+	db := must(sql.Open("sqlite", "file:"+path))
+	defer func() { _ = db.Close() }()
+	must(db.ExecContext(ctx, `INSERT INTO research_docs (tenant_id, spec_id, version, body, created_by, topic)
+		SELECT tenant_id, id, 1, ?, 'old', 'legacy' FROM specs`, "## One\n\n1\n\n## Two\n\n2\n"))
+	key := sdd.CardKey{Kind: sdd.DocResearch, Topic: "legacy"}
+	cards := must(e.ImportOutline(ctx, writer, "s", sdd.OutlineImport{CardKey: key, FromDocument: true}))
+	if len(cards) != 3 || cards[0].Title != "legacy" || cards[2].Title != "Two" {
+		t.Fatalf("cards = %+v", cards)
+	}
+	_, err := e.ImportOutline(ctx, writer, "s", sdd.OutlineImport{CardKey: key, FromDocument: true})
+	wantErr(t, err, sdd.ErrConflict)
+	cards = must(e.ImportOutline(ctx, writer, "s", sdd.OutlineImport{CardKey: key, Markdown: "# New\n", Replace: true}))
+	if tree := must(e.Outline(ctx, writer, "s", key)); len(cards) != 1 || len(tree) != 1 || tree[0].Title != "New" {
+		t.Errorf("replaced tree = %+v", tree)
+	}
+	plan := sdd.OutlineImport{CardKey: planKey, Markdown: "Intro.\n\n## A\n"}
+	if cards := must(e.ImportOutline(ctx, writer, "s", plan)); cards[0].Title != "Spec title" {
+		t.Errorf("plan root = %+v", cards[0])
+	}
+	for _, bad := range []sdd.OutlineImport{
+		{CardKey: sdd.CardKey{Kind: "adr"}},
+		{CardKey: sdd.CardKey{Kind: "adr"}, Markdown: "# x", FromDocument: true},
+	} {
+		_, err = e.ImportOutline(ctx, writer, "s", bad)
+		wantErr(t, err, sdd.ErrInvalid)
+	}
+	_, err = e.ImportOutline(ctx, writer, "s", sdd.OutlineImport{CardKey: sdd.CardKey{Kind: "adr"}, FromDocument: true})
+	wantErr(t, err, sdd.ErrNotFound)
 }
 
 func TestEventsRecordedForEachWrite(t *testing.T) {

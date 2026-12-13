@@ -62,11 +62,12 @@ type (
 	}
 	docPutIn struct {
 		specIn
-		Kind     sdd.DocKind `json:"kind" jsonschema:"research, impl_plan or retro; plan is refused"`
-		Body     string      `json:"body"`
-		Note     string      `json:"note,omitempty"`
-		Topic    string      `json:"topic,omitempty" jsonschema:"research only"`
-		ImplPlan *implPlanIn `json:"impl_plan,omitempty" jsonschema:"impl_plan only, required there"`
+		Kind       sdd.DocKind `json:"kind" jsonschema:"plan, research (with topic), impl_plan, retro, or any custom kind name (lowercase, 2 to 40 of a-z 0-9 - _, e.g. adr, runbook)"`
+		Body       string      `json:"body"`
+		Note       string      `json:"note,omitempty"`
+		Topic      string      `json:"topic,omitempty" jsonschema:"research only"`
+		ImplPlan   *implPlanIn `json:"impl_plan,omitempty" jsonschema:"impl_plan only, required there"`
+		SplitLevel int         `json:"split_level,omitempty" jsonschema:"deepest heading level that becomes a card, 1 to 6 (default 6); deeper headings stay in the body"`
 	}
 	implPlanIn struct {
 		Goal         string   `json:"goal"`
@@ -77,7 +78,7 @@ type (
 	}
 	docGetIn struct {
 		specIn
-		Kind    sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
+		Kind    sdd.DocKind `json:"kind" jsonschema:"plan, research (with topic), impl_plan, retro, or any custom kind name (lowercase, 2 to 40 of a-z 0-9 - _, e.g. adr, runbook)"`
 		Version int         `json:"version,omitempty" jsonschema:"0 or absent for the latest"`
 		Topic   string      `json:"topic,omitempty" jsonschema:"research only: the latest version of this topic (spec_get lists the topics)"`
 	}
@@ -101,10 +102,11 @@ type (
 	}
 	outlineImportIn struct {
 		cardKeyIn
-		Markdown   string `json:"markdown"`
-		Title      string `json:"title,omitempty" jsonschema:"root card title, needed when the markdown has no single top-level heading"`
-		SplitLevel int    `json:"split_level,omitempty" jsonschema:"deepest heading level that starts a card, 1 to 6 (default 6); deeper headings stay in the body"`
-		Replace    bool   `json:"replace,omitempty" jsonschema:"delete the existing tree first; without it a tree that has cards is a conflict"`
+		Markdown     string `json:"markdown,omitempty" jsonschema:"the markdown to import; leave empty with from_document"`
+		Title        string `json:"title,omitempty" jsonschema:"root card title when the markdown has no single top-level heading (default: the spec title for plan, the topic for research, else the kind)"`
+		SplitLevel   int    `json:"split_level,omitempty" jsonschema:"deepest heading level that starts a card, 1 to 6 (default 6); deeper headings stay in the body"`
+		Replace      bool   `json:"replace,omitempty" jsonschema:"delete the existing tree first; without it a tree that has cards is a conflict"`
+		FromDocument bool   `json:"from_document,omitempty" jsonschema:"import the latest published version of this kind (and topic) instead of markdown, e.g. a document stored before doc_put built cards"`
 	}
 	outlineImportOut struct {
 		Root  int `json:"root" jsonschema:"id of the root card"`
@@ -143,7 +145,7 @@ type (
 	// cardKeyIn names one card tree of a spec.
 	cardKeyIn struct {
 		specIn
-		Kind  sdd.DocKind `json:"kind" jsonschema:"plan, research, impl_plan or retro"`
+		Kind  sdd.DocKind `json:"kind" jsonschema:"plan, research (with topic), impl_plan, retro, or any custom kind name (lowercase, 2 to 40 of a-z 0-9 - _, e.g. adr, runbook)"`
 		Topic string      `json:"topic,omitempty" jsonschema:"research only"`
 	}
 	cardAddIn struct {
@@ -308,8 +310,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, rw("spec_update", "Change a spec's title, labels or status. Manual transitions: draft->review|archived, review->draft|archived, approved->in_progress|archived, in_progress->done|archived, done->in_progress|archived. review->approved only via approve; the first started task moves approved to in_progress."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
 		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
 	})
-	add(s, t, rw("doc_put", "Store a new version of a spec document: research (topic), impl_plan (impl_plan header required) or retro. A plan is refused: author it with the card tools and outline_publish."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
-		di := sdd.DocInput{Kind: in.Kind, Topic: in.Topic, Body: in.Body, Note: in.Note}
+	add(s, t, rw("doc_put", "Store a new version of a spec document of any kind: plan, research (topic), impl_plan (impl_plan header required), retro or a custom kind. The body is split at its headings into the kind's card tree, replacing the tree, and the stored version is that tree compiled; edit it afterwards with the card tools and outline_publish."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
+		di := sdd.DocInput{Kind: in.Kind, Topic: in.Topic, Body: in.Body, Note: in.Note, SplitLevel: in.SplitLevel}
 		if ip := in.ImplPlan; ip != nil {
 			di.ImplPlan = &sdd.ImplPlan{Goal: ip.Goal, Architecture: ip.Architecture, TechStack: ip.TechStack, Constraints: ip.Constraints, ReviewFocus: ip.ReviewFocus}
 		}
@@ -442,28 +444,9 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		v, err := svc.AddCardTree(ctx, p, in.Spec, sdd.CardKey{Kind: in.Kind, Topic: in.Topic}, in.Parent, in.Position, in.Nodes)
 		return list(v), err
 	})
-	add(s, t, rw("outline_import", "Build a card tree from markdown: each heading becomes a card (title = heading, body = text up to the next heading), nested by level. Use it to bring an existing document in instead of pasting it into one card. Then outline_get to check, outline_publish to compile."), func(ctx context.Context, p sdd.Principal, in outlineImportIn) (outlineImportOut, error) {
-		key := sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
-		root, err := sdd.ParseOutline(in.Markdown, in.Title, in.SplitLevel)
-		if err == nil {
-			err = sdd.ValidateCardTree([]sdd.CardNode{root})
-		}
-		if err != nil {
-			return outlineImportOut{}, err
-		}
-		old, err := svc.Outline(ctx, p, in.Spec, key)
-		if err != nil {
-			return outlineImportOut{}, err
-		}
-		if len(old) > 0 {
-			if !in.Replace {
-				return outlineImportOut{}, fmt.Errorf("%w: the tree already has cards; pass replace true to swap it", sdd.ErrConflict)
-			}
-			if err := svc.DeleteCard(ctx, p, in.Spec, old[0].ID); err != nil {
-				return outlineImportOut{}, err
-			}
-		}
-		cards, err := svc.AddCardTree(ctx, p, in.Spec, key, 0, 0, []sdd.CardNode{root})
+	add(s, t, rw("outline_import", "Build a card tree from markdown, or from the latest published version with from_document: each heading becomes a card (title = heading, body = text up to the next heading), nested by level. Any kind works, custom kinds too. Use it to bring an existing document in instead of pasting it into one card. Then outline_get to check, outline_publish to compile."), func(ctx context.Context, p sdd.Principal, in outlineImportIn) (outlineImportOut, error) {
+		cards, err := svc.ImportOutline(ctx, p, in.Spec, sdd.OutlineImport{CardKey: sdd.CardKey{Kind: in.Kind, Topic: in.Topic},
+			Markdown: in.Markdown, Title: in.Title, SplitLevel: in.SplitLevel, Replace: in.Replace, FromDocument: in.FromDocument})
 		if err != nil {
 			return outlineImportOut{}, err
 		}
@@ -579,7 +562,7 @@ func nullableObject(values string) *jsonschema.Schema {
 var inputTypes = map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[sdd.SpecStatus](): enum(sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived),
 	reflect.TypeFor[sdd.TaskStatus](): enum(sdd.TaskTodo, sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone, sdd.TaskDropped),
-	reflect.TypeFor[sdd.DocKind]():    enum(sdd.DocKinds...),
+	reflect.TypeFor[sdd.DocKind]():    {Type: "string", Pattern: sdd.CustomKindPattern, Description: "plan, research, impl_plan, retro or a custom kind name"},
 	reflect.TypeFor[sdd.TaskKind]():   enum(sdd.KindTask, sdd.KindBlocker),
 	reflect.TypeFor[sdd.Relation]():   enum(sdd.RelPartOf, sdd.RelDependsOn),
 	reflect.TypeFor[sdd.Verdict]():    enum(sdd.VerdictApprove, sdd.VerdictReject),

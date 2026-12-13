@@ -2,15 +2,16 @@ package engine
 
 import (
 	"context"
-	"fmt"
 	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/store"
 )
 
-// PutDoc stores the next version of a document; an archived spec is sdd.ErrConflict.
-// The plan is authored through cards, so kind plan is sdd.ErrInvalid.
+// PutDoc stores the next version of a document and rebuilds the kind's card
+// tree from its body (headings up to in.SplitLevel become cards), so the
+// cards and the latest version agree. The stored body is the compiled tree.
+// An archived spec is sdd.ErrConflict.
 func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd.DocInput) (d sdd.Document, err error) {
 	if err = e.allow(p, sdd.RoleWrite); err != nil {
 		return d, err
@@ -18,17 +19,24 @@ func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd
 	if err = in.Validate(); err != nil {
 		return d, err
 	}
-	if in.Kind == sdd.DocPlan {
-		return d, fmt.Errorf("%w: plan is authored through cards; use outline_publish", sdd.ErrInvalid)
-	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
-		s, err := spec(ctx, tx, p.TenantID, ref)
+		s, err := writableSpec(ctx, tx, p.TenantID, ref)
 		if err != nil {
 			return err
 		}
-		if err := writable(s); err != nil {
+		key := sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
+		root, err := parseTree(s, key, in.Body, "", in.SplitLevel)
+		if err != nil {
 			return err
 		}
+		if _, err := replaceTree(ctx, tx, p, s, key, root, true); err != nil {
+			return err
+		}
+		cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+		if err != nil {
+			return err
+		}
+		in.Body = Compile(nest(cards, 0))
 		d, err = putDoc(ctx, tx, p, s, in)
 		return err
 	})
