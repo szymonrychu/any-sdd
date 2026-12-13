@@ -19,35 +19,107 @@ func (e *Engine) CreateTask(ctx context.Context, p sdd.Principal, in sdd.TaskInp
 		return t, err
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
-		s, err := spec(ctx, tx, p.TenantID, in.Spec)
+		s, err := writableSpec(ctx, tx, p.TenantID, in.Spec)
 		if err != nil {
 			return err
 		}
-		if err := writable(s); err != nil {
+		t, err = createTask(ctx, tx, p, s, in)
+		return err
+	})
+	return t, err
+}
+
+// createTask inserts one task of s, with its part_of edge when in.PartOf is set.
+func createTask(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in sdd.TaskInput) (sdd.Task, error) {
+	parent := sdd.Ref{Type: sdd.NodeTask, ID: int64(in.PartOf)}
+	if in.PartOf != 0 {
+		pt, err := tx.GetTask(ctx, p.TenantID, in.PartOf)
+		if errors.Is(err, sdd.ErrNotFound) || err == nil && pt.Spec != s.Name {
+			return sdd.Task{}, fmt.Errorf("%w: part_of %s must be a task of spec %s", sdd.ErrInvalid, parent, s.Name)
+		}
+		if err != nil {
+			return sdd.Task{}, err
+		}
+	}
+	t, err := tx.InsertTask(ctx, p.TenantID, s.ID, in, p.Subject)
+	if err != nil {
+		return t, err
+	}
+	if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskCreated, nil); err != nil {
+		return t, err
+	}
+	if in.PartOf == 0 {
+		return t, nil
+	}
+	return t, insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: t.Ref(), Relation: sdd.RelPartOf, To: parent})
+}
+
+// CreateTaskTree adds nested tasks under partOf (0 for top level) in one
+// transaction: all or nothing. Children get part_of their parent; depends_on
+// names a key of this call or an existing T-<id> / S-<id>. It returns the new
+// tasks depth first.
+func (e *Engine) CreateTaskTree(ctx context.Context, p sdd.Principal, ref string, partOf sdd.TaskID, nodes []sdd.TaskNode) (out []sdd.Task, err error) {
+	if err = e.allow(p, sdd.RoleWrite); err != nil {
+		return nil, err
+	}
+	if err = sdd.ValidateTaskTree(nodes); err != nil {
+		return nil, err
+	}
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		s, err := writableSpec(ctx, tx, p.TenantID, ref)
+		if err != nil {
 			return err
 		}
-		parent := sdd.Ref{Type: sdd.NodeTask, ID: int64(in.PartOf)}
-		if in.PartOf != 0 {
-			pt, err := tx.GetTask(ctx, p.TenantID, in.PartOf)
-			if errors.Is(err, sdd.ErrNotFound) || err == nil && pt.Spec != s.Name {
-				return fmt.Errorf("%w: part_of %s must be a task of spec %s", sdd.ErrInvalid, parent, s.Name)
+		keys := map[string]sdd.Ref{}
+		type dep struct {
+			from sdd.Ref
+			to   string
+		}
+		var deps []dep
+		var insert func(parent sdd.TaskID, nodes []sdd.TaskNode) error
+		insert = func(parent sdd.TaskID, nodes []sdd.TaskNode) error {
+			for _, n := range nodes {
+				t, err := createTask(ctx, tx, p, s, sdd.TaskInput{Spec: s.Name, Title: n.Title, Body: n.Body, Kind: n.Kind, Assignee: n.Assignee, PartOf: parent})
+				if err != nil {
+					return err
+				}
+				out = append(out, t)
+				if n.Key != "" {
+					keys[n.Key] = t.Ref()
+				}
+				for _, d := range n.DependsOn {
+					deps = append(deps, dep{t.Ref(), d})
+				}
+				if err := insert(t.ID, n.Children); err != nil {
+					return err
+				}
 			}
-			if err != nil {
+			return nil
+		}
+		if err := insert(partOf, nodes); err != nil {
+			return err
+		}
+		for _, d := range deps {
+			to, ok := keys[d.to]
+			if !ok {
+				if to, err = sdd.ParseRef(d.to); err != nil {
+					return fmt.Errorf("%w: depends_on %q is neither a key of this call nor S-<id> / T-<id>", sdd.ErrInvalid, d.to)
+				}
+				if _, err := nodeSpec(ctx, tx, p.TenantID, to); err != nil {
+					return err
+				}
+			}
+			if err := insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: d.from, Relation: sdd.RelDependsOn, To: to}); err != nil {
 				return err
 			}
 		}
-		if t, err = tx.InsertTask(ctx, p.TenantID, s.ID, in, p.Subject); err != nil {
-			return err
-		}
-		if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskCreated, nil); err != nil {
-			return err
-		}
-		if in.PartOf == 0 {
-			return nil
-		}
-		return insertEdge(ctx, tx, p, s.ID, sdd.Edge{From: t.Ref(), Relation: sdd.RelPartOf, To: parent})
+		out, err = withBlocked(ctx, tx, p.TenantID, out)
+		return err
 	})
-	return t, err
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // GetTask returns the task with Blocked derived.

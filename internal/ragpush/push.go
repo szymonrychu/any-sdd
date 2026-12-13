@@ -100,7 +100,7 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	}
 	var docs []sdd.Document
 	for _, m := range v.Docs {
-		d, err := p.Svc.GetDoc(ctx, pr, name, m.Kind, 0)
+		d, err := p.Svc.GetDoc(ctx, pr, name, m.Kind, m.Version)
 		if err != nil {
 			return 0, err
 		}

@@ -5,6 +5,7 @@ package ragpush
 import (
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -22,7 +23,8 @@ var docFile = map[sdd.DocKind]string{
 }
 
 // Render returns the files of one spec: index.md, one file per document kind in
-// docs, and tasks.md when there are tasks.
+// docs (research with a topic as research-<topic>.md), and tasks.md when there
+// are tasks.
 func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) []File {
 	name := v.Spec.Name
 	var out []File
@@ -35,7 +37,11 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) 
 	}
 	add("index", "index", renderIndex(v, g))
 	for _, d := range docs {
-		add(string(d.Kind), docFile[d.Kind], renderDoc(v.Spec.Title, d))
+		base := docFile[d.Kind]
+		if d.Topic != "" {
+			base += "-" + slug(d.Topic)
+		}
+		add(string(d.Kind), base, renderDoc(v.Spec.Title, d))
 	}
 	if len(tasks) > 0 {
 		add("tasks", "tasks", renderTasks(v.Spec.Title, tasks, g))
@@ -56,6 +62,10 @@ func renderIndex(v sdd.SpecView, g sdd.Graph) string {
 	}
 	b.WriteString("\n## Documents\n\n")
 	for _, d := range v.Docs {
+		if d.Topic != "" {
+			fmt.Fprintf(&b, "- %s (%s) version %d\n", d.Kind, d.Topic, d.Version)
+			continue
+		}
 		fmt.Fprintf(&b, "- %s version %d\n", d.Kind, d.Version)
 	}
 	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(g))
@@ -127,6 +137,25 @@ func renderTasks(title string, tasks []sdd.Task, g sdd.Graph) string {
 		if t.Body != "" {
 			fmt.Fprintf(&b, "\n%s\n", t.Body)
 		}
+	}
+	return b.String()
+}
+
+// slug lowercases s and keeps letters and digits, joining runs of anything
+// else with one hyphen.
+func slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+			continue
+		}
+		dash = true
 	}
 	return b.String()
 }

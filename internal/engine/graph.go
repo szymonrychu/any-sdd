@@ -27,15 +27,27 @@ func blockers(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, refs []sdd
 	return edges, sdd.BlockedBy(edges, status), nil
 }
 
-// withBlocked sets Blocked on each task.
+// withBlocked sets Blocked, BlockedBy, PartOf and DependsOn on each task.
 func withBlocked(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, ts []sdd.Task) ([]sdd.Task, error) {
 	refs := make([]sdd.Ref, len(ts))
 	for i, t := range ts {
 		refs[i] = t.Ref()
 	}
-	_, blocked, err := blockers(ctx, tx, tenant, refs)
+	edges, blocked, err := blockers(ctx, tx, tenant, refs)
 	for i := range ts {
-		ts[i].Blocked = len(blocked[ts[i].Ref()]) > 0
+		r := ts[i].Ref()
+		ts[i].Blocked = len(blocked[r]) > 0
+		ts[i].BlockedBy = blocked[r]
+		ts[i].PartOf, ts[i].DependsOn = nil, nil
+		for _, e := range edges {
+			switch {
+			case e.From != r:
+			case e.Relation == sdd.RelPartOf:
+				ts[i].PartOf = &e.To
+			case e.Relation == sdd.RelDependsOn:
+				ts[i].DependsOn = append(ts[i].DependsOn, e.To)
+			}
+		}
 	}
 	return ts, err
 }

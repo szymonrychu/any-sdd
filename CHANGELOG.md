@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- MCP `outline_import`: builds a card tree from markdown, one card per heading (up to `split_level`), nested by level; headings in fenced code stay in the body. `replace` swaps an existing tree. The inverse of publishing: a compiled document imports back to the same tree.
+- MCP `task_tree_create` (and `POST /api/v1/specs/{spec}/tasks/tree`, `sdd.Service.CreateTaskTree`): nested tasks in one transaction, children `part_of` their parent, `depends_on` by a key of the call or an existing `T-<id>` / `S-<id>`, all or nothing (at most 200 tasks).
+- Tasks carry `part_of`, `depends_on` and `blocked_by` refs on every read; MCP `task_list` takes `brief` to omit bodies.
+- MCP `doc_get` takes `topic` for research. `spec_get` lists the latest research version of each topic, and document metadata carries `topic`.
+- Server instructions gain a "Bringing in existing work" section.
+
+### Changed
+
+- rag push: research with a topic is pushed as `research-<topic>.md` (one file per topic) instead of `research.md`; an earlier pushed `research.md` of such a spec is left in any-rag.
+
 ### Fixed
 
 - MCP `graph` and `history` failed output validation on every spec with data: the output schema declared task and spec references as objects (they encode as `S-<id>` / `T-<id>` strings) and event `detail` as a non-null object (it is null when an event has none). The schemas now match the encoded JSON.

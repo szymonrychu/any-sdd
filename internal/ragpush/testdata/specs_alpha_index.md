@@ -9,7 +9,7 @@
 ## Documents
 
 - plan version 2
-- research version 1
+- research (storage) version 1
 - impl_plan version 1
 - retro version 1
 

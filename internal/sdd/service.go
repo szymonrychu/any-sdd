@@ -19,6 +19,9 @@ type Service interface {
 	// ListApprovals returns newest first.
 	ListApprovals(ctx context.Context, p Principal, spec string) ([]Approval, error)
 	CreateTask(ctx context.Context, p Principal, in TaskInput) (Task, error)
+	// CreateTaskTree adds nested tasks under partOf (0 for none), all or
+	// nothing, and returns them depth first.
+	CreateTaskTree(ctx context.Context, p Principal, spec string, partOf TaskID, nodes []TaskNode) ([]Task, error)
 	GetTask(ctx context.Context, p Principal, id TaskID) (Task, error)
 	UpdateTask(ctx context.Context, p Principal, id TaskID, patch TaskPatch) (Task, error)
 	ListTasks(ctx context.Context, p Principal, f TaskFilter) ([]Task, error)

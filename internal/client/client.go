@@ -271,6 +271,12 @@ func (s *Service) CreateTask(ctx context.Context, _ sdd.Principal, in sdd.TaskIn
 	return v, s.call(ctx, http.MethodPost, "/tasks", nil, in, &v)
 }
 
+// CreateTaskTree implements sdd.Service.
+func (s *Service) CreateTaskTree(ctx context.Context, _ sdd.Principal, spec string, partOf sdd.TaskID, nodes []sdd.TaskNode) (v []sdd.Task, err error) {
+	in := map[string]any{"part_of": partOf, "nodes": nodes}
+	return v, s.call(ctx, http.MethodPost, specPath(spec)+"/tasks/tree", nil, in, &v)
+}
+
 // GetTask implements sdd.Service.
 func (s *Service) GetTask(ctx context.Context, _ sdd.Principal, id sdd.TaskID) (v sdd.Task, err error) {
 	return v, s.call(ctx, http.MethodGet, taskPath(id), nil, nil, &v)

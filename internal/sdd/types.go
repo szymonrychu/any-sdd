@@ -203,6 +203,7 @@ type DocMeta struct {
 	Spec      string    `json:"spec"`
 	Kind      DocKind   `json:"kind"`
 	Version   int       `json:"version"`
+	Topic     string    `json:"topic,omitempty"` // research only
 	Note      string    `json:"note"`
 	CreatedBy string    `json:"created_by"`
 	CreatedAt time.Time `json:"created_at"`
@@ -211,7 +212,6 @@ type DocMeta struct {
 // Document is one document version with its body.
 type Document struct {
 	DocMeta
-	Topic    string    `json:"topic,omitempty"`     // research only
 	ImplPlan *ImplPlan `json:"impl_plan,omitempty"` // impl_plan only, required there
 	Body     string    `json:"body"`
 }
@@ -314,7 +314,10 @@ type Task struct {
 	Kind      TaskKind   `json:"kind"`
 	Status    TaskStatus `json:"status"`
 	Assignee  string     `json:"assignee"`
-	Blocked   bool       `json:"blocked"` // derived on read
+	Blocked   bool       `json:"blocked"`              // derived on read
+	PartOf    *Ref       `json:"part_of,omitempty"`    // parent task, derived on read
+	DependsOn []Ref      `json:"depends_on,omitempty"` // depends_on targets, derived on read
+	BlockedBy []Ref      `json:"blocked_by,omitempty"` // targets not yet done, derived on read
 	CreatedBy string     `json:"created_by"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
@@ -331,6 +334,17 @@ type TaskInput struct {
 	Kind     TaskKind `json:"kind"`
 	Assignee string   `json:"assignee"`
 	PartOf   TaskID   `json:"part_of"`
+}
+
+// TaskNode is one task of a nested tree created in one call.
+type TaskNode struct {
+	Key       string     `json:"key,omitempty"` // local name other nodes' depends_on may use
+	Title     string     `json:"title"`
+	Body      string     `json:"body,omitempty"`
+	Kind      TaskKind   `json:"kind,omitempty"`
+	Assignee  string     `json:"assignee,omitempty"`
+	DependsOn []string   `json:"depends_on,omitempty"` // keys of this call, T-<id> or S-<id>
+	Children  []TaskNode `json:"children,omitempty"`
 }
 
 // TaskPatch updates a task; nil fields are unchanged.

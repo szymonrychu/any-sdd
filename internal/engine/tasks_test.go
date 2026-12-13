@@ -393,3 +393,52 @@ func TestListSpecsCarriesEachSpecProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateTaskTreeLinksPartOfAndDependsOn(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ext := newTask(t, e, "s", "external", 0)
+	nodes := []sdd.TaskNode{
+		{Key: "p1", Title: "Phase 1", Children: []sdd.TaskNode{
+			{Key: "a", Title: "1a"},
+			{Title: "1b", DependsOn: []string{"a", ext.Ref().String()}},
+		}},
+		{Title: "Phase 2", DependsOn: []string{"p1"}},
+	}
+	got := must(e.CreateTaskTree(ctx, writer, "s", 0, nodes))
+	if len(got) != 4 {
+		t.Fatalf("tasks = %+v", got)
+	}
+	p1, a, b, p2 := got[0], got[1], got[2], got[3]
+	if p1.PartOf != nil || a.PartOf == nil || *a.PartOf != p1.Ref() || *b.PartOf != p1.Ref() {
+		t.Errorf("part_of: p1 %v a %v b %v", p1.PartOf, a.PartOf, b.PartOf)
+	}
+	if len(b.DependsOn) != 2 || !slices.Contains(b.DependsOn, a.Ref()) || !slices.Contains(b.DependsOn, ext.Ref()) || !b.Blocked || len(b.BlockedBy) != 2 {
+		t.Errorf("1b = %+v", b)
+	}
+	if !slices.Equal(p2.DependsOn, []sdd.Ref{p1.Ref()}) {
+		t.Errorf("phase 2 = %+v", p2)
+	}
+	if read := must(e.GetTask(ctx, writer, b.ID)); !reflect.DeepEqual(read.DependsOn, b.DependsOn) || *read.PartOf != p1.Ref() {
+		t.Errorf("task_get = %+v", read)
+	}
+}
+
+func TestCreateTaskTreeIsAllOrNothing(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "seed", 0)
+	for name, nodes := range map[string][]sdd.TaskNode{
+		"unknown key":   {{Title: "a", DependsOn: []string{"nope"}}},
+		"missing task":  {{Title: "a", DependsOn: []string{"T-999"}}},
+		"cycle":         {{Key: "a", Title: "a", DependsOn: []string{"b"}}, {Key: "b", Title: "b", DependsOn: []string{"a"}}},
+		"duplicate key": {{Key: "a", Title: "a"}, {Key: "a", Title: "b"}},
+	} {
+		if _, err := e.CreateTaskTree(ctx, writer, "s", 0, nodes); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if ts := must(e.ListTasks(ctx, writer, sdd.TaskFilter{Spec: "s"})); len(ts) != 1 {
+		t.Errorf("tasks after failed trees = %d, want 1", len(ts))
+	}
+}
