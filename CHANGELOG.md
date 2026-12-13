@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.4.0 - 2026-12-13
+
+Web UI redesign: compact sidebar layout and a card tree editor.
+
 ### Changed
 
 - Web UI redesign: a compact layout with a sidebar (app, nav, tenant, user), self-hosted Inter and JetBrains Mono (Latin subsets, SIL OFL), status badges, light and dark themes. The CSP adds `font-src 'self'`.
