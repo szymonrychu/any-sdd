@@ -518,3 +518,12 @@ func TestDecisionAddDefaultsToOpenWithoutRecommendation(t *testing.T) {
 		t.Errorf("comment_list: %v", res.Content[0].(*mcp.TextContent).Text)
 	}
 }
+
+func TestDecisionAddPassesCard(t *testing.T) {
+	svc := &notesSvc{}
+	cs := connect(t, svc)
+	res := call(t, cs, "decision_add", map[string]any{"target": "s", "question": "Which?", "options": []string{"a", "b"}, "card": 5})
+	if res.IsError || svc.got.Card != 5 {
+		t.Errorf("result %+v input %+v, want card 5", res, svc.got)
+	}
+}
