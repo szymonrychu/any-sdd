@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Cards show their full text: spec editor cards grow vertically instead of clipping the title and body, and graph nodes wrap the whole title instead of cutting it at two or three lines. The tree and the graph layout follow the taller cards.
+
 ## v0.8.0 - 2026-12-14
 
 Decisions in cards and rendered prose: a marker line places a decision in a card, the review page answers decisions, and decisions can be replaced or withdrawn.

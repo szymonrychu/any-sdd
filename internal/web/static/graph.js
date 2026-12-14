@@ -41,24 +41,26 @@
     };
   }
 
-  // Wrap words into at most max lines of about width characters.
-  function wrap(text, width, max) {
+  // Wrap words into lines of about width characters, never dropping text: a
+  // word longer than width is split, and the node grows by one line per line.
+  function wrap(text, width) {
     var words = String(text || "").split(/\s+/), lines = [], cur = "";
     for (var i = 0; i < words.length; i++) {
       var w = words[i];
       if (!w) continue;
+      while (w.length > width) {
+        if (cur) { lines.push(cur); cur = ""; }
+        lines.push(w.slice(0, width));
+        w = w.slice(width);
+      }
+      if (!w) continue;
       if (cur && (cur + " " + w).length > width) {
         lines.push(cur);
         cur = "";
-        if (lines.length === max) break;
       }
       cur = cur ? cur + " " + w : w;
     }
-    if (lines.length < max && cur) lines.push(cur);
-    else if (lines.length === max && (cur || i < words.length)) {
-      var last = lines[max - 1];
-      lines[max - 1] = (last.length > width - 3 ? last.slice(0, width - 3) : last) + "...";
-    }
+    if (cur) lines.push(cur);
     return lines.length ? lines : ["(untitled)"];
   }
 
@@ -67,7 +69,7 @@
     var head = d.id + "  " + d.status.replace("_", " ");
     if (d.kind === "blocker") head += "  blocker";
     if (d.blocked_by && d.blocked_by.length) head += "  BLOCKED";
-    var lines = [head].concat(wrap(d.title, spec ? 38 : 33, spec ? 3 : 2));
+    var lines = [head].concat(wrap(d.title, spec ? 38 : 33));
     if (d.parent && d.total) lines.push(d.done + "/" + d.total + " done (" + Math.floor(d.done * 100 / d.total) + "%)");
     if (d.external) lines.push("other spec");
     return lines;
