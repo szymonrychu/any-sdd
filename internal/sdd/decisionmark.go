@@ -54,6 +54,17 @@ func SplitDecisions(body string) []BodyPart {
 	return parts
 }
 
+// OpenFence returns the fence (for example "```") that body ends inside, or ""
+// when it ends outside fenced code. A marker appended inside a fence would be
+// code, so the caller closes the fence first.
+func OpenFence(body string) string {
+	fence := ""
+	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+		fenceLine(&fence, line)
+	}
+	return fence
+}
+
 // fenceLine reports whether line opens, closes or is inside fenced code and
 // tracks the open fence in fence. Markdown parsing here shares it.
 func fenceLine(fence *string, line string) bool {

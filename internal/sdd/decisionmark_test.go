@@ -130,3 +130,20 @@ func TestResolveDecisionFollowsReplacements(t *testing.T) {
 		})
 	}
 }
+
+func TestOpenFence(t *testing.T) {
+	tests := []struct{ name, body, want string }{
+		{"none", "text", ""},
+		{"closed", "```\nx\n```", ""},
+		{"open backticks", "a\n```go\nx", "```"},
+		{"open longer tildes", "~~~~\nx", "~~~~"},
+		{"inner shorter fence does not close", "````\n```\nx", "````"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := sdd.OpenFence(tc.body); got != tc.want {
+				t.Errorf("OpenFence(%q) = %q, want %q", tc.body, got, tc.want)
+			}
+		})
+	}
+}

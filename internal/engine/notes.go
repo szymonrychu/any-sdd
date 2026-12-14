@@ -77,6 +77,12 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := writable(s); err != nil {
 			return err
 		}
+		if in.Replaces != 0 {
+			// before reading the decision it replaces; see Decide
+			if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+				return err
+			}
+		}
 		var card sdd.Card
 		if in.Card != 0 {
 			if card, err = markableCard(ctx, tx, p.TenantID, s, in.Card); err != nil {
@@ -131,6 +137,16 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			return err
 		}
 		if err := writable(s); err != nil {
+			return err
+		}
+		// Lock the spec as card writes do, then read the decision again: under
+		// READ COMMITTED two calls would otherwise both see it open (and each
+		// other's targets unretired), so two replacements, or A and B replacing
+		// each other, could both succeed.
+		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+			return err
+		}
+		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
 			return err
 		}
 		if d.Retired() {
@@ -253,7 +269,11 @@ func markableCard(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec,
 func placeMarker(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, c sdd.Card, id int64) error {
 	body := sdd.DecisionMarker(id)
 	if c.Body != "" {
-		body = c.Body + "\n\n" + body
+		sep := "\n\n"
+		if fence := sdd.OpenFence(c.Body); fence != "" {
+			sep = "\n" + fence + sep // a marker inside a code fence would stay code
+		}
+		body = c.Body + sep + body
 	}
 	patch := sdd.CardPatch{Body: &body}
 	if err := patch.Validate(); err != nil {

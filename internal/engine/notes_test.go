@@ -257,3 +257,22 @@ func TestAddDecisionReplacesAnOlderOne(t *testing.T) {
 		t.Errorf("refused calls left %d decisions, want 2", n)
 	}
 }
+
+func TestDecisionCardClosesAnOpenCodeFenceBeforeTheMarker(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	for name, body := range map[string]string{"backticks": "Run:\n```sh\nmake", "tildes": "~~~~\ncode"} {
+		t.Run(name, func(t *testing.T) {
+			must(e.UpdateCard(ctx, writer, "s", ids["b"], sdd.CardPatch{Body: &body}))
+			d := must(e.AddDecision(ctx, writer, "s", decisionOn(ids["b"])))
+			parts := sdd.SplitDecisions(cardBody(t, e, ids["b"]))
+			if last := parts[len(parts)-1]; last.Decision != d.ID {
+				t.Errorf("the marker is not seen after the fence: %q", cardBody(t, e, ids["b"]))
+			}
+			if got := cardBody(t, e, ids["b"]); !strings.HasPrefix(got, body+"\n") {
+				t.Errorf("the original text changed: %q", got)
+			}
+		})
+	}
+}
