@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- Decisions in cards: a line holding only `[[decision:<id>]]` (outside fenced code) in a card or document body marks where a decision belongs, and `decision_add` takes an optional `card` (MCP, `POST /api/v1/decisions`, the client) that appends the line to a card of the same spec in the same write. The stored text keeps the line; any-rag files show the question, options, recommended and chosen option, who answered and when, and `index.md` gains a "Decisions" section listing every decision of the spec and its tasks. A client that does not send `card` sees no change.
+- `docs/reference/api.md` lists the decision routes.
+
+### Changed
+
+- `ragpush.Render` takes the decisions of the spec as a fifth argument.
+
 ## v0.7.0 - 2026-12-13
 
 Spec list multi-select status filter and status icons, and custom document kinds with doc_put into card trees.

@@ -16,7 +16,7 @@ The any-sdd tenant name is sent unchanged as the any-rag tenant, so each tenant 
 
 ## Files
 
-Per spec, under `specs/<name>/`: `index.md` (status, progress, approval, Mermaid graph), one file per document kind that exists (`plan.md`, `research-<topic>.md`, `impl-plan.md`, `retro.md`, and `<kind>.md` for a custom kind) and `tasks.md` when there are tasks. Each file carries the meta keys `sdd_spec`, `sdd_kind` (`index`, a document kind or `tasks`) and `sdd_status`.
+Per spec, under `specs/<name>/`: `index.md` (status, progress, approval, Mermaid graph), one file per document kind that exists (`plan.md`, `research-<topic>.md`, `impl-plan.md`, `retro.md`, and `<kind>.md` for a custom kind) and `tasks.md` when there are tasks. A line `[[decision:<id>]]` in a document becomes the decision (question, options, recommended and chosen option, who answered when, note), and `index.md` has a "Decisions" section listing every decision of the spec and its tasks with its state, so decisions that no card places are searchable too. Answering a decision records an event, so the next pass uploads the spec again with the new answer. Specs that have had no event since an upgrade are uploaded again after their next one (a comment is enough). Each file carries the meta keys `sdd_spec`, `sdd_kind` (`index`, a document kind or `tasks`) and `sdd_status`.
 
 ## Pushing
 
