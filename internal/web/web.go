@@ -63,7 +63,7 @@ type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
 func New(o Options) http.Handler {
-	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph)
+	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph, registerDecisions)
 }
 
 // build mounts the given areas; tests add their own.
@@ -212,6 +212,9 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	data["Nav"] = navSection(r.URL.Path)
 	if h.o.OIDC != nil {
 		data["Login"] = h.o.OIDC.header(r)
+	}
+	if _, ok := data["Back"]; !ok {
+		data["Back"] = r.URL.RequestURI()
 	}
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = csrfToken(w, r)

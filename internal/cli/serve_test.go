@@ -226,3 +226,42 @@ func TestRagPushRefusedRemote(t *testing.T) {
 		t.Fatalf("exit %d (%v), want 78", cli.ExitCode(err), err)
 	}
 }
+
+// mcpInstructions initializes MCP at url and returns the instructions text.
+func mcpInstructions(t *testing.T, url string) string {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}`
+	req, _ := http.NewRequest("POST", url+"/mcp", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, _ := io.ReadAll(resp.Body)
+	text := string(raw)
+	if i := strings.Index(text, "{"); i >= 0 {
+		text = text[i:]
+	}
+	var out struct {
+		Result struct {
+			Instructions string `json:"instructions"`
+		} `json:"result"`
+	}
+	if err := json.NewDecoder(strings.NewReader(text)).Decode(&out); err != nil {
+		t.Fatalf("initialize response %q: %v", raw, err)
+	}
+	return out.Result.Instructions
+}
+
+func TestServeMCPInstructionsNameTheReviewAddress(t *testing.T) {
+	base := startServe(t, "server: {roles: [api, mcp, ui], public_url: \"https://sdd.example.com/\"}\n")
+	if got := mcpInstructions(t, base); !strings.Contains(got, "https://sdd.example.com/specs/<spec>/approvals") {
+		t.Errorf("instructions lack the review address:\n%s", got)
+	}
+	base = startServe(t, "server: {roles: [api, mcp, ui]}\n")
+	if got := mcpInstructions(t, base); strings.Contains(got, "/approvals") || !strings.Contains(got, "decision_add") {
+		t.Errorf("instructions without public_url = %q", got)
+	}
+}

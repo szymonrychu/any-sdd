@@ -124,7 +124,20 @@ func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"Title": "Approvals of " + name, "Subject": p.Subject, "Spec": v.Spec, "Approvals": list, "CanDecide": v.Spec.Status == sdd.SpecReview}, nil
+	ds, err := h.o.Service.ListDecisions(r.Context(), p, sdd.DecisionFilter{Spec: v.Spec.Name})
+	if err != nil {
+		return nil, err
+	}
+	var open, answered []*decisionView
+	for _, d := range ds {
+		if d.Open() {
+			open = append(open, newDecisionView(d))
+		} else {
+			answered = append(answered, newDecisionView(d))
+		}
+	}
+	return map[string]any{"Title": "Review of " + name, "Subject": p.Subject, "Spec": v.Spec, "Approvals": list, "CanDecide": v.Spec.Status == sdd.SpecReview,
+		"Docs": v.Docs, "OpenDecisions": open, "AnsweredDecisions": answered}, nil
 }
 
 func (h *handler) approvalsPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {

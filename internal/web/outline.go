@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"html/template"
 	"net/http"
 	"net/url"
 	"slices"
@@ -29,14 +28,14 @@ type docCard struct {
 	ID    int
 	Level int
 	Title string
-	Body  template.HTML
+	Parts []bodyPart
 }
 
 // flattenCards lists the tree depth first with the heading level of each card.
-func flattenCards(tree []sdd.OutlineNode) []docCard {
+func flattenCards(tree []sdd.OutlineNode, byID map[int64]sdd.Decision) []docCard {
 	var out []docCard
 	sdd.WalkCards(tree, func(level int, n sdd.OutlineNode) {
-		out = append(out, docCard{ID: n.ID, Level: level, Title: n.Title, Body: renderMarkdown(n.Body)})
+		out = append(out, docCard{ID: n.ID, Level: level, Title: n.Title, Parts: bodyParts(n.Body, byID)})
 	})
 	return out
 }
@@ -56,6 +55,10 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return err
 	}
+	byID, err := h.decisionsByID(r, p, spec)
+	if err != nil {
+		return err
+	}
 	// The latest impl_plan version prefills the header fields.
 	var ip sdd.ImplPlan
 	if key.Kind == sdd.DocImplPlan {
@@ -69,7 +72,7 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	}
 	h.render(w, r, http.StatusOK, "outlinedoc.html", map[string]any{
 		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
-		"TopicQuery": url.QueryEscape(key.Topic), "Cards": flattenCards(tree),
+		"TopicQuery": url.QueryEscape(key.Topic), "Cards": flattenCards(tree, byID),
 		"Plan": ip, "Constraints": strings.Join(ip.Constraints, "\n"), "ReviewFocus": strings.Join(ip.ReviewFocus, "\n"),
 	})
 	return nil
