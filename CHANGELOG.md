@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.8.1 - 2026-12-14
+
+Cards in the spec editor and graph show their whole text.
+
+### Changed
+
+- Cards show their full text: spec editor cards grow vertically instead of clipping the title and body, and graph nodes wrap the whole title instead of cutting it at two or three lines. The tree and the graph layout follow the taller cards. Card bodies in the cards view render as Markdown (lists, code blocks, long URLs wrap) and a `[[decision:<id>]]` marker shows a read-only decision block instead of the raw marker. Links in a card body are clickable.
+
 ## v0.8.0 - 2026-12-14
 
 Decisions in cards and rendered prose: a marker line places a decision in a card, the review page answers decisions, and decisions can be replaced or withdrawn.

@@ -117,6 +117,7 @@ type outCard struct {
 	Dim         bool
 	Kids        []outCard
 	Href, Zoom  string
+	Parts       []bodyPart
 }
 
 // Class is the class list of the card's tree node.
@@ -174,7 +175,7 @@ func intParam(r *http.Request, name string) int {
 
 // buildTree marks every card relative to the active one and returns the
 // tree, the active card and the depth of the deepest card (1 for a lone root).
-func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (tree []outCard, act *outCard, depth int) {
+func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int, byID map[int64]sdd.Decision) (tree []outCard, act *outCard, depth int) {
 	parent := map[int]int{}
 	sdd.WalkCards(roots, func(_ int, n sdd.OutlineNode) {
 		for _, c := range n.Children {
@@ -202,7 +203,7 @@ func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int) (tree
 		out := make([]outCard, len(ns))
 		last := -1
 		for i, n := range ns {
-			c := outCard{Card: n.Card, Dim: dim || (d == 2 && branch != 0 && n.ID != branch), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID)}
+			c := outCard{Card: n.Card, Dim: dim || (d == 2 && branch != 0 && n.ID != branch), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID), Parts: bodyParts(n.Body, byID)}
 			switch {
 			case n.ID == active:
 				c.State = "active"
@@ -296,7 +297,11 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if findCard(roots, active) == nil && len(roots) > 0 {
 		active = roots[0].ID
 	}
-	cards, act, depth := buildTree(roots, key, active, zoom)
+	byID, err := h.decisionsByID(r, p, spec)
+	if err != nil {
+		return err
+	}
+	cards, act, depth := buildTree(roots, key, active, zoom, byID)
 	isRoot := len(tree) > 0 && active == tree[0].ID
 	h.render(w, r, http.StatusOK, "outline.html", map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
