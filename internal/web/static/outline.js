@@ -171,6 +171,17 @@
     if (card && card.dataset.paused) { card.draggable = true; delete card.dataset.paused; }
   });
 
+  // The body sits above the card's link overlay so its links work; a draggable
+  // card would swallow text selection there, so dragging pauses while the
+  // pointer is down in the body.
+  outline.addEventListener("mousedown", function (e) {
+    var body = e.target.closest && e.target.closest(".ol-snip");
+    var card = body && body.closest(".ol-card");
+    if (!card || !card.draggable) { return; }
+    card.draggable = false;
+    document.addEventListener("mouseup", function () { card.draggable = true; }, { once: true });
+  });
+
   // Focus the active card after load so shortcuts work without a click and
   // chained presses keep working across page loads.
   (function focusActive() {

@@ -153,7 +153,7 @@ h1 .si { width: 18px; height: 18px; }
 .ol-card h2 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .ol-card h2 a { color: var(--ink); }
 .ol-card h2 a::after { content: ""; position: absolute; inset: 0; }
-.ol-snip { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
+.ol-snip { position: relative; z-index: 1; user-select: text; cursor: auto; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
 .ol-snip > :first-child { margin-top: 0; }
 .ol-snip p, .ol-snip ul, .ol-snip ol, .ol-snip pre, .ol-snip blockquote { margin: 0 0 6px; }
 .ol-snip ul, .ol-snip ol { padding-left: 18px; }
