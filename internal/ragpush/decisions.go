@@ -2,6 +2,7 @@ package ragpush
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -15,12 +16,12 @@ func resolveMarkers(body string, byID map[int64]sdd.Decision) string {
 	}
 	var b strings.Builder
 	for _, part := range sdd.SplitDecisions(body) {
-		d, ok := byID[part.Decision]
+		d, replaces, ok := sdd.ResolveDecision(byID, part.Decision)
 		switch {
 		case part.Decision == 0:
 			b.WriteString(part.Text)
 		case ok:
-			b.WriteString(decisionBlock(d))
+			b.WriteString(decisionBlock(d, replaces))
 		default:
 			b.WriteString(sdd.DecisionMarker(part.Decision) + "\n")
 		}
@@ -36,7 +37,12 @@ func trailingNewline(body string) string {
 }
 
 func decisionState(d sdd.Decision) string {
-	if d.Open() {
+	switch {
+	case d.Withdrawn:
+		return "withdrawn"
+	case d.ReplacedBy != 0:
+		return "replaced by decision " + strconv.FormatInt(d.ReplacedBy, 10)
+	case d.Open():
 		return "open"
 	}
 	return "answered"
@@ -44,9 +50,16 @@ func decisionState(d sdd.Decision) string {
 
 // decisionBlock renders one decision with its options, the recommended and
 // chosen ones marked, and who answered when.
-func decisionBlock(d sdd.Decision) string {
+func decisionBlock(d sdd.Decision, replaces []int64) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "**Decision %d (%s):** %s\n\n", d.ID, decisionState(d), d.Question)
+	if len(replaces) > 0 {
+		ids := make([]string, len(replaces))
+		for i, id := range replaces {
+			ids[i] = strconv.FormatInt(id, 10)
+		}
+		fmt.Fprintf(&b, "Replaces decision %s.\n\n", strings.Join(ids, ", "))
+	}
 	for i, o := range d.Options {
 		b.WriteString("- " + o)
 		if i == d.Recommended {
@@ -80,7 +93,7 @@ func renderDecisionIndex(ds []sdd.Decision) string {
 			fmt.Fprintf(&b, " on %s", d.Task)
 		}
 		fmt.Fprintf(&b, ": %s", d.Question)
-		if !d.Open() {
+		if d.Chosen >= 0 {
 			fmt.Fprintf(&b, " Answer: %s.", d.Options[d.Chosen])
 		}
 		b.WriteString("\n")

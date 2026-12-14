@@ -7,6 +7,8 @@
 <p class="muted">{{len .OpenDecisions}} open decision{{if ne (len .OpenDecisions) 1}}s{{end}}; open decisions do not block approval.</p>
 {{range .OpenDecisions}}{{template "decision" ctx $ .}}{{end}}
 {{range .AnsweredDecisions}}{{template "decision" ctx $ .}}{{end}}
+{{if .RetiredDecisions}}<h3>Replaced and withdrawn</h3>
+<ul>{{range .RetiredDecisions}}<li id="decision-{{.ID}}">Decision {{.ID}}: {{.Question}} <span class="muted">{{if .Withdrawn}}withdrawn{{else}}replaced by decision {{.ReplacedBy}}{{end}}</span></li>{{end}}</ul>{{end}}
 <h2>Approval</h2>
 {{if .CanDecide}}
 <form method="post" action="{{specURL .Spec.Name}}/approvals">
