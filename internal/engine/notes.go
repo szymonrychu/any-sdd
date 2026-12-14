@@ -83,6 +83,15 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 				return err
 			}
 		}
+		var old sdd.Decision
+		if in.Replaces != 0 {
+			if old, err = tx.GetDecision(ctx, p.TenantID, in.Replaces); err != nil {
+				return err
+			}
+			if err = replaceable(old, s); err != nil {
+				return err
+			}
+		}
 		if d, err = tx.InsertDecision(ctx, p.TenantID, s.ID, task, in, p.Subject); err != nil {
 			return err
 		}
@@ -91,23 +100,31 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 				return err
 			}
 		}
-		return record(ctx, tx, p, s.ID, entity, sdd.EvDecision, decisionDetail(d, "added"))
+		if err := record(ctx, tx, p, s.ID, entity, sdd.EvDecision, decisionDetail(d, "added")); err != nil {
+			return err
+		}
+		if in.Replaces == 0 {
+			return nil
+		}
+		if err := tx.RetireDecision(ctx, p.TenantID, old.ID, d.ID, ""); err != nil {
+			return err
+		}
+		old.ReplacedBy = d.ID
+		return record(ctx, tx, p, s.ID, decisionEntity(s, old), sdd.EvDecision, decisionDetail(old, "replaced"))
 	})
 	return d, err
 }
 
-// Decide chooses an option of an existing decision; choosing again changes it.
-func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, chosen int, note string) (d sdd.Decision, err error) {
+// Decide chooses an option of an existing decision (choosing again changes
+// it), marks it replaced by a newer decision of its spec, or withdraws it. A
+// replaced or withdrawn decision accepts no further action (sdd.ErrConflict).
+func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.DecideInput) (d sdd.Decision, err error) {
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
-		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
-			return err
-		}
-		in := sdd.DecisionInput{Question: d.Question, Options: d.Options, Recommended: d.Recommended, Chosen: chosen, Note: note}
 		if err := in.Validate(); err != nil {
 			return err
 		}
-		if chosen < 0 {
-			return fmt.Errorf("%w: chosen must be an option index 0 to %d", sdd.ErrInvalid, len(d.Options)-1)
+		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
+			return err
 		}
 		s, err := tx.SpecByName(ctx, p.TenantID, d.Spec)
 		if err != nil {
@@ -116,25 +133,83 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, chosen i
 		if err := writable(s); err != nil {
 			return err
 		}
-		if err := tx.SetDecision(ctx, p.TenantID, id, chosen, note, p.Subject); err != nil {
-			return err
+		if d.Retired() {
+			return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, id, retiredState(d))
+		}
+		op := "decided"
+		switch {
+		case in.Chosen != nil:
+			check := sdd.DecisionInput{Question: d.Question, Options: d.Options, Recommended: d.Recommended, Chosen: *in.Chosen, Note: in.Note}
+			if err := check.Validate(); err != nil {
+				return err
+			}
+			if err := tx.SetDecision(ctx, p.TenantID, id, *in.Chosen, in.Note, p.Subject); err != nil {
+				return err
+			}
+		case in.ReplacedBy != 0:
+			if in.ReplacedBy == id {
+				return fmt.Errorf("%w: a decision cannot replace itself", sdd.ErrInvalid)
+			}
+			target, err := tx.GetDecision(ctx, p.TenantID, in.ReplacedBy)
+			if err != nil {
+				return err
+			}
+			if err := replaceable(target, s); err != nil {
+				return err
+			}
+			op = "replaced"
+			if err := tx.RetireDecision(ctx, p.TenantID, id, in.ReplacedBy, in.Note); err != nil {
+				return err
+			}
+		default:
+			op = "withdrawn"
+			if err := tx.RetireDecision(ctx, p.TenantID, id, 0, in.Note); err != nil {
+				return err
+			}
 		}
 		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
 			return err
 		}
-		entity := s.Ref()
-		if d.Task != nil {
-			entity = *d.Task
-		}
-		return record(ctx, tx, p, s.ID, entity, sdd.EvDecision, decisionDetail(d, "decided"))
+		return record(ctx, tx, p, s.ID, decisionEntity(s, d), sdd.EvDecision, decisionDetail(d, op))
 	})
 	return d, err
 }
 
+func retiredState(d sdd.Decision) string {
+	if d.Withdrawn {
+		return "withdrawn"
+	}
+	return "replaced by decision " + strconv.FormatInt(d.ReplacedBy, 10)
+}
+
+// replaceable checks that d may take part in a replacement within spec s: it
+// belongs to s (sdd.ErrInvalid) and is not itself replaced or withdrawn
+// (sdd.ErrConflict), which also rules out loops.
+func replaceable(d sdd.Decision, s sdd.Spec) error {
+	if d.Spec != s.Name {
+		return fmt.Errorf("%w: decision %d belongs to spec %s, not %s", sdd.ErrInvalid, d.ID, d.Spec, s.Name)
+	}
+	if d.Retired() {
+		return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, d.ID, retiredState(d))
+	}
+	return nil
+}
+
+// decisionEntity is the spec or task a decision belongs to.
+func decisionEntity(s sdd.Spec, d sdd.Decision) sdd.Ref {
+	if d.Task != nil {
+		return *d.Task
+	}
+	return s.Ref()
+}
+
 func decisionDetail(d sdd.Decision, op string) map[string]string {
 	m := map[string]string{"decision": strconv.FormatInt(d.ID, 10), "op": op}
-	if !d.Open() {
+	if d.Chosen >= 0 {
 		m["chosen"] = d.Options[d.Chosen]
+	}
+	if d.ReplacedBy != 0 {
+		m["replaced_by"] = strconv.FormatInt(d.ReplacedBy, 10)
 	}
 	return m
 }

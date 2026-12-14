@@ -2,6 +2,7 @@ package sdd
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -67,4 +68,28 @@ func fenceLine(fence *string, line string) bool {
 		return true
 	}
 	return false
+}
+
+// ResolveDecision returns the decision a marker of id shows: a replaced one
+// gives way to the newest decision of its chain, a withdrawn one is shown as
+// it is. replaces lists, ascending, the decisions the shown one replaced
+// directly. ok is false for an unknown id and for a chain that does not end.
+func ResolveDecision(byID map[int64]Decision, id int64) (d Decision, replaces []int64, ok bool) {
+	d, ok = byID[id]
+	for hops := 0; ok && d.ReplacedBy != 0; hops++ {
+		if hops > len(byID) {
+			return Decision{}, nil, false
+		}
+		d, ok = byID[d.ReplacedBy]
+	}
+	if !ok {
+		return Decision{}, nil, false
+	}
+	for _, o := range byID {
+		if o.ReplacedBy == d.ID {
+			replaces = append(replaces, o.ID)
+		}
+	}
+	slices.Sort(replaces)
+	return d, replaces, true
 }

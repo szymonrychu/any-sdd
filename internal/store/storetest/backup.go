@@ -64,7 +64,22 @@ func Fill(t *testing.T, s *store.Store) {
 			if _, err := tx.InsertDecision(ctx, tenant, sp.ID, 0, sdd.DecisionInput{Question: "open?", Options: []string{"x", "y"}, Recommended: 1, Chosen: -1}, "alice"); err != nil {
 				return err
 			}
-			if _, err := tx.InsertDecision(ctx, tenant, sp.ID, a.ID, sdd.DecisionInput{Question: "chosen?", Options: []string{"x", "y"}, Recommended: 0, Chosen: 0, Note: "n"}, "bob"); err != nil {
+			chosen, err := tx.InsertDecision(ctx, tenant, sp.ID, a.ID, sdd.DecisionInput{Question: "chosen?", Options: []string{"x", "y"}, Recommended: 0, Chosen: 0, Note: "n"}, "bob")
+			if err != nil {
+				return err
+			}
+			replaced, err := tx.InsertDecision(ctx, tenant, sp.ID, 0, sdd.DecisionInput{Question: "replaced?", Options: []string{"x", "y"}, Recommended: -1, Chosen: -1}, "alice")
+			if err != nil {
+				return err
+			}
+			if err := tx.RetireDecision(ctx, tenant, replaced.ID, chosen.ID, ""); err != nil {
+				return err
+			}
+			withdrawn, err := tx.InsertDecision(ctx, tenant, sp.ID, 0, sdd.DecisionInput{Question: "withdrawn?", Options: []string{"x", "y"}, Recommended: -1, Chosen: -1}, "alice")
+			if err != nil {
+				return err
+			}
+			if err := tx.RetireDecision(ctx, tenant, withdrawn.ID, 0, "why"); err != nil {
 				return err
 			}
 			if _, err := tx.AppendEvent(ctx, tenant, sp.ID, sdd.Event{Entity: sp.Ref(), Kind: "spec_created", Actor: "alice", Detail: map[string]string{"k": "v"}}); err != nil {
