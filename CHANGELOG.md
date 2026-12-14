@@ -2,16 +2,23 @@
 
 ## Unreleased
 
+## v0.8.0 - 2026-12-14
+
+Decisions in cards and rendered prose: a marker line places a decision in a card, the review page answers decisions, and decisions can be replaced or withdrawn.
+
 ### Added
 
 - Decisions in cards: a line holding only `[[decision:<id>]]` (outside fenced code) in a card or document body marks where a decision belongs, and `decision_add` takes an optional `card` (MCP, `POST /api/v1/decisions`, the client) that appends the line to a card of the same spec in the same write. The stored text keeps the line; any-rag files show the question, options, recommended and chosen option, who answered and when, and `index.md` gains a "Decisions" section listing every decision of the spec and its tasks. A client that does not send `card` sees no change.
 - Web: `/specs/{spec}/approvals` becomes the review page (also `/specs/S-<n>/approvals`): the spec's documents, open decisions with answer forms, answered ones, then the approval form; the spec page button reads "Review (N open decisions)". Published documents and the document view of a card tree show a decision block at each marker. `POST /specs/{spec}/decisions/{id}` answers a decision (CSRF token, write role, return to the page by a validated local path); the note field starts with the stored note, so an answer no longer erases the question's context there.
 - With the `mcp` and `ui` roles and `server.public_url` set, the MCP instructions name the review address `<public_url>/specs/<spec>/approvals`.
 - `docs/reference/api.md` lists the decision routes.
+- Replace and withdraw: `decision_add` takes `replaces` (an older decision of the same spec, marked replaced in the same write) and `decision_decide` takes `replaced_by` or `withdraw` instead of `chosen`. A replaced or withdrawn decision is no longer open, takes no answer (409) and keeps its row; `decision_list` and `GET /api/v1/decisions` show `replaced_by` and `withdrawn` when set, and `open` false lists everything no longer open. A marker of a replaced decision shows the newest decision of its chain with "replaces decision N", on pages and in any-rag files. Each change records the `decision` event with op `replaced` or `withdrawn`. Stored in the new columns `replaced_by` and `withdrawn` (migration 00006, included in admin export and import).
 
 ### Changed
 
 - `ragpush.Render` takes the decisions of the spec as a fifth argument.
+- `decision_decide` and `POST /api/v1/decisions/{id}/decide` take `chosen` as optional: exactly one of `chosen`, `replaced_by` and `withdraw`. An HTTP call that sent none used to choose option 0 and is now a 400. `sdd.Service.Decide` takes a `sdd.DecideInput`.
+- The schema version is 6. Admin import accepts only an archive of the same version, so an archive exported by 0.7.0 cannot be imported by 0.8.0: export again after upgrading.
 
 ## v0.7.0 - 2026-12-13
 
