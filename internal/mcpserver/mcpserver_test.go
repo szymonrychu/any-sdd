@@ -527,3 +527,46 @@ func TestDecisionAddPassesCard(t *testing.T) {
 		t.Errorf("result %+v input %+v, want card 5", res, svc.got)
 	}
 }
+
+type decideSvc struct {
+	sdd.Service
+	id  int64
+	got sdd.DecideInput
+	add sdd.DecisionInput
+}
+
+func (d *decideSvc) Decide(_ context.Context, _ sdd.Principal, id int64, in sdd.DecideInput) (sdd.Decision, error) {
+	d.id, d.got = id, in
+	return sdd.Decision{ID: id}, nil
+}
+
+func (d *decideSvc) AddDecision(_ context.Context, _ sdd.Principal, _ string, in sdd.DecisionInput) (sdd.Decision, error) {
+	d.add = in
+	return sdd.Decision{ID: 1}, nil
+}
+
+func TestDecisionDecideTakesChosenReplacedByOrWithdraw(t *testing.T) {
+	svc := &decideSvc{}
+	cs := connect(t, svc)
+	call(t, cs, "decision_decide", map[string]any{"decision": 3, "chosen": 0, "note": "n"})
+	if svc.id != 3 || svc.got.Chosen == nil || *svc.got.Chosen != 0 || svc.got.Note != "n" {
+		t.Errorf("chosen: id %d input %+v", svc.id, svc.got)
+	}
+	call(t, cs, "decision_decide", map[string]any{"decision": 4, "replaced_by": 9})
+	if svc.id != 4 || svc.got.Chosen != nil || svc.got.ReplacedBy != 9 {
+		t.Errorf("replaced_by: id %d input %+v", svc.id, svc.got)
+	}
+	call(t, cs, "decision_decide", map[string]any{"decision": 5, "withdraw": true})
+	if svc.id != 5 || !svc.got.Withdraw {
+		t.Errorf("withdraw: id %d input %+v", svc.id, svc.got)
+	}
+}
+
+func TestDecisionAddPassesReplaces(t *testing.T) {
+	svc := &decideSvc{}
+	cs := connect(t, svc)
+	call(t, cs, "decision_add", map[string]any{"target": "s", "question": "Which?", "options": []string{"a", "b"}, "replaces": 11})
+	if svc.add.Replaces != 11 {
+		t.Errorf("input %+v, want replaces 11", svc.add)
+	}
+}

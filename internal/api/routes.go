@@ -301,14 +301,11 @@ func (s *Server) routes() {
 		if err != nil {
 			return nil, badRequest{"decision id must be a number"}
 		}
-		var in struct {
-			Chosen int    `json:"chosen"`
-			Note   string `json:"note"`
-		}
+		var in sdd.DecideInput
 		if err := decode(r, &in); err != nil {
 			return nil, err
 		}
-		return svc.Decide(r.Context(), p, id, in.Chosen, in.Note)
+		return svc.Decide(r.Context(), p, id, in)
 	})
 	h("GET /api/v1/decisions", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		q := r.URL.Query()
