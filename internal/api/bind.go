@@ -3,6 +3,8 @@ package api
 import (
 	"fmt"
 	"net"
+
+	"github.com/szymonrychu/any-sdd/internal/config"
 )
 
 // CheckBind refuses a listen address reachable beyond the host unless
@@ -16,10 +18,7 @@ func CheckBind(listen string, authConfigured, insecure bool) error {
 	if err != nil {
 		return fmt.Errorf("server.listen %q: %w", listen, err)
 	}
-	if host == "localhost" {
-		return nil
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+	if config.Loopback(host) {
 		return nil
 	}
 	return fmt.Errorf("server.listen %q is not a loopback address and authentication is not configured: pass --insecure to serve everyone as the local principal", listen)
