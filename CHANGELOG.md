@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped.
+
 ## v0.8.1 - 2026-12-14
 
 Cards in the spec editor and graph show their whole text.

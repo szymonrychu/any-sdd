@@ -10,5 +10,7 @@
 <dt>Constraints</dt><dd><ul>{{range .Constraints}}<li>{{.}}</li>{{else}}<li class="muted">none</li>{{end}}</ul></dd>
 <dt>Review focus</dt><dd><ul>{{range .ReviewFocus}}<li>{{.}}</li>{{else}}<li class="muted">none</li>{{end}}</ul></dd>
 </dl>{{end}}
+<div class="doc-body">
 {{template "parts" ctx $ .Parts}}
+</div>
 {{template "foot" .}}
