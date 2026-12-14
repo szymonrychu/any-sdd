@@ -46,7 +46,7 @@
 {{define "tnode"}}{{$c := .Link}}{{$r := .Root}}<li class="t-node {{$c.Class}}">
 <article class="ol-card{{with $c.State}} {{.}}{{end}}" id="card-{{$c.ID}}" data-id="{{$c.ID}}" data-parent="{{$c.Parent}}" data-position="{{$c.Position}}" data-children-count="{{len $c.Kids}}"{{if $c.Parent}} draggable="true"{{end}}{{if eq $c.State "active"}} aria-current="true" tabindex="0"{{end}}>
 <h2><a href="{{$r.Base}}{{$c.Href}}">{{$c.Title}}</a></h2>
-<div class="ol-snip">{{$c.Body}}</div>
+<div class="ol-snip">{{range $c.Parts}}{{if .Decision}}{{template "carddecision" .Decision}}{{else}}{{.HTML}}{{end}}{{end}}</div>
 <p class="ol-meta">{{with len $c.Kids}}{{.}} {{if eq . 1}}child{{else}}children{{end}}{{end}}</p>
 {{if eq $c.State "active"}}{{template "icons" $r}}{{end}}
 </article>
@@ -62,3 +62,6 @@
 <a class="ic btn{{if eq .Zoom $a.ID}} on{{end}}" href="{{.Base}}{{if eq .Zoom $a.ID}}{{.Unzoom}}{{else}}{{$a.Zoom}}{{end}}" title="Focus this branch" aria-label="Focus this branch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></a>
 <form method="post" action="{{.Base}}/card/delete" class="ic">{{template "cardfields" .}}<button type="submit" class="danger" title="Delete with its branch" aria-label="Delete card with its branch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></form>
 </div>{{end}}
+{{define "carddecision"}}<div class="ol-dec"><b>Decision {{.ID}}</b> <span class="muted">{{if .Withdrawn}}withdrawn{{else if .Open}}open{{else}}answered{{end}}</span>{{with .Replaces}} <span class="muted">replaces{{range .}} {{.}}{{end}}</span>{{end}}
+<p>{{.Question}}</p>
+<ul>{{range .Choices}}<li{{if .Chosen}} class="chosen"{{end}}>{{.Text}}{{if .Recommended}} <em>(recommended)</em>{{end}}{{if .Chosen}} <b>(chosen)</b>{{end}}</li>{{end}}</ul></div>{{end}}

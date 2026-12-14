@@ -314,3 +314,23 @@ func TestOutlineDragHooks(t *testing.T) {
 		`id="card-1" data-id="1" data-parent="0" data-position="0" data-children-count="3">`,
 		`id="card-2" data-id="2" data-parent="1" data-position="0" data-children-count="2" draggable="true"`)
 }
+
+func TestOutlineCardsShowTheWholeBody(t *testing.T) {
+	long := strings.Repeat("A very long card title that must never be cut off ", 8)
+	var paras []string
+	for i := 1; i <= 12; i++ {
+		paras = append(paras, fmt.Sprintf("Paragraph %d of the body %s end%d.", i, strings.Repeat("lorem ipsum ", 30), i))
+	}
+	url := "https://example.com/" + strings.Repeat("unbroken", 40)
+	bodyText := strings.Join(paras, "\n\n") + "\n\n- item one\n- item two\n\n```\ncode line\n```\n\n" + url + "\n\nLast paragraph.\n\n[[decision:1]]"
+	f := newDecisionService()
+	f.tree = []sdd.OutlineNode{node(1, long, bodyText)}
+	_, page := get(t, start(t, f, local())+"/specs/alpha/outline/plan")
+	for i := 1; i <= 12; i++ {
+		wantAll(t, page, fmt.Sprintf("end%d.", i))
+	}
+	wantAll(t, page, strings.TrimSpace(long), "<li>item two</li>", "code line", url, "Last paragraph.", "Decision 1", "Which &lt;b&gt;image&lt;/b&gt;?", "existing")
+	if strings.Contains(page, "[[decision:1]]") {
+		t.Errorf("marker left raw in the card")
+	}
+}
