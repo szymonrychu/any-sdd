@@ -57,8 +57,9 @@ type Service interface {
 	ListComments(ctx context.Context, p Principal, target string) ([]Comment, error)
 	// AddDecision records a decision on target (spec or task).
 	AddDecision(ctx context.Context, p Principal, target string, in DecisionInput) (Decision, error)
-	// Decide sets the chosen option of decision id (again to change it).
-	Decide(ctx context.Context, p Principal, id int64, chosen int, note string) (Decision, error)
+	// Decide chooses an option of decision id (again to change it), marks it
+	// replaced by another decision of its spec, or withdraws it.
+	Decide(ctx context.Context, p Principal, id int64, in DecideInput) (Decision, error)
 	// ListDecisions returns the decisions of a spec and its tasks, oldest first.
 	ListDecisions(ctx context.Context, p Principal, f DecisionFilter) ([]Decision, error)
 	// History returns events in ascending seq.

@@ -204,11 +204,14 @@ type (
 		Chosen      *int     `json:"chosen,omitempty" jsonschema:"index of the chosen option when the decision is already taken (an import); absent leaves it open"`
 		Note        string   `json:"note,omitempty"`
 		Card        int      `json:"card,omitempty" jsonschema:"card id of the same spec; the decision marker is appended to that card's body, so the decision shows there"`
+		Replaces    int64    `json:"replaces,omitempty" jsonschema:"id of an older decision of the same spec that this one replaces; the old one no longer counts as open"`
 	}
 	decideIn struct {
-		Decision int64  `json:"decision" jsonschema:"decision id"`
-		Chosen   int    `json:"chosen" jsonschema:"index of the chosen option"`
-		Note     string `json:"note,omitempty"`
+		Decision   int64  `json:"decision" jsonschema:"decision id"`
+		Chosen     *int   `json:"chosen,omitempty" jsonschema:"index of the chosen option; give exactly one of chosen, replaced_by and withdraw"`
+		Note       string `json:"note,omitempty" jsonschema:"replaces the stored note when not empty"`
+		ReplacedBy int64  `json:"replaced_by,omitempty" jsonschema:"id of a newer decision of the same spec that replaces this one; it then no longer counts as open"`
+		Withdraw   bool   `json:"withdraw,omitempty" jsonschema:"retire this decision without an answer"`
 	}
 	decisionListIn struct {
 		specIn
@@ -461,7 +464,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		return list(v), err
 	})
 	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision). Give card to place it in a card of the same spec: it appends the line [[decision:<id>]] to the card body, and pages and RAG show the question and answer there. Do not copy rendered decisions into documents."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
-		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note, Card: in.Card}
+		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note, Card: in.Card, Replaces: in.Replaces}
 		if in.Recommended != nil {
 			di.Recommended = *in.Recommended
 		}
@@ -470,8 +473,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.AddDecision(ctx, p, in.Target, di)
 	})
-	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it). Update the plan if the choice differs from what it assumed."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
-		return svc.Decide(ctx, p, in.Decision, in.Chosen, in.Note)
+	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. Update the plan if the choice differs from what it assumed."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
+		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw})
 	})
 	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
 		v, err := svc.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: in.Spec, Open: in.Open})

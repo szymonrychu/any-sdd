@@ -403,13 +403,16 @@ func (s *Service) AddDecision(ctx context.Context, _ sdd.Principal, target strin
 	if in.Card != 0 { // an older server rejects unknown fields
 		body["card"] = in.Card
 	}
+	if in.Replaces != 0 {
+		body["replaces"] = in.Replaces
+	}
 	return v, s.call(ctx, http.MethodPost, "/decisions", nil, body, &v)
 }
 
 // Decide implements sdd.Service.
-func (s *Service) Decide(ctx context.Context, _ sdd.Principal, id int64, chosen int, note string) (v sdd.Decision, err error) {
+func (s *Service) Decide(ctx context.Context, _ sdd.Principal, id int64, in sdd.DecideInput) (v sdd.Decision, err error) {
 	path := "/decisions/" + strconv.FormatInt(id, 10) + "/decide"
-	return v, s.call(ctx, http.MethodPost, path, nil, map[string]any{"chosen": chosen, "note": note}, &v)
+	return v, s.call(ctx, http.MethodPost, path, nil, in, &v)
 }
 
 // ListDecisions implements sdd.Service.

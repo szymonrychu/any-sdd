@@ -43,7 +43,7 @@ func (tx *Tx) ListComments(ctx context.Context, t sdd.TenantID, spec sdd.SpecID,
 }
 
 const decisionSelect = `SELECT d.id, s.name, d.task_id, d.question, d.options, d.recommended, d.chosen, d.note,
-	d.decided_by, d.decided_at, d.created_by, d.created_at
+	d.replaced_by, d.withdrawn, d.decided_by, d.decided_at, d.created_by, d.created_at
 	FROM decisions d JOIN specs s ON s.tenant_id = d.tenant_id AND s.id = d.spec_id WHERE d.tenant_id = ?`
 
 // nullTS scans a nullable timestamp into a nil or set pointer.
@@ -64,10 +64,11 @@ func (n nullTS) Scan(v any) error {
 
 func scanDecision(r scanner) (sdd.Decision, error) {
 	var d sdd.Decision
-	var task int64
+	var task, withdrawn int64
 	err := r.Scan(&d.ID, &d.Spec, &task, &d.Question, strList{&d.Options}, &d.Recommended, &d.Chosen, &d.Note,
-		&d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
+		&d.ReplacedBy, &withdrawn, &d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
 	d.Task = taskRef(task)
+	d.Withdrawn = withdrawn != 0
 	return d, err
 }
 
@@ -98,6 +99,21 @@ func (tx *Tx) GetDecision(ctx context.Context, t sdd.TenantID, id int64) (sdd.De
 func (tx *Tx) SetDecision(ctx context.Context, t sdd.TenantID, id int64, chosen int, note, by string) error {
 	n, err := tx.exec(ctx, `UPDATE decisions SET chosen = ?, note = ?, decided_by = ?, decided_at = {now}
 		WHERE tenant_id = ? AND id = ?`, chosen, note, by, t, id)
+	if err == nil && n == 0 {
+		return sdd.NotFound("decision %d", id)
+	}
+	return err
+}
+
+// RetireDecision marks decision id as replaced by replacedBy (when not 0) or
+// withdrawn, and replaces its note when note is not empty.
+func (tx *Tx) RetireDecision(ctx context.Context, t sdd.TenantID, id, replacedBy int64, note string) error {
+	withdrawn := 0
+	if replacedBy == 0 {
+		withdrawn = 1
+	}
+	n, err := tx.exec(ctx, `UPDATE decisions SET replaced_by = ?, withdrawn = ?, note = CASE WHEN ? = '' THEN note ELSE ? END
+		WHERE tenant_id = ? AND id = ?`, replacedBy, withdrawn, note, note, t, id)
 	if err == nil && n == 0 {
 		return sdd.NotFound("decision %d", id)
 	}

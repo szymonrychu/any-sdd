@@ -48,6 +48,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"CardReposition":              cardReposition,
 		"CardDelete":                  cardDelete,
 		"CardDeleteMany":              cardDeleteMany,
+		"DecisionRetire":              decisionRetire,
 		"BackupRoundTrip":             backupRoundTrip,
 		"BackupNeedsReplace":          backupNeedsReplace,
 		"BackupRejectsBadRows":        backupRejectsBadRows,

@@ -51,8 +51,8 @@ func (f *decisionService) ListDecisions(_ context.Context, _ sdd.Principal, fl s
 	return out, nil
 }
 
-func (f *decisionService) Decide(_ context.Context, _ sdd.Principal, id int64, chosen int, note string) (sdd.Decision, error) {
-	f.decided = append(f.decided, strings.Join([]string{itoa(id), itoa(int64(chosen)), note}, "|"))
+func (f *decisionService) Decide(_ context.Context, _ sdd.Principal, id int64, in sdd.DecideInput) (sdd.Decision, error) {
+	f.decided = append(f.decided, strings.Join([]string{itoa(id), itoa(int64(*in.Chosen)), in.Note}, "|"))
 	return sdd.Decision{ID: id}, f.decideErr
 }
 
@@ -167,5 +167,42 @@ func TestAnsweringWithoutTheWriteRoleIsForbidden(t *testing.T) {
 	resp, body := post(t, start(t, f, local())+"/specs/alpha/decisions/1", url.Values{"chosen": {"0"}}, "tok")
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(body, "forbidden") {
 		t.Errorf("status %d body %s", resp.StatusCode, body)
+	}
+}
+
+func TestMarkerOfAReplacedDecisionShowsTheNewestOne(t *testing.T) {
+	f := newDecisionService()
+	f.body = "[[decision:11]]\n"
+	f.decisions = []sdd.Decision{
+		{ID: 11, Spec: "alpha", Question: "Old question?", Options: []string{"a", "b"}, Chosen: -1, ReplacedBy: 15},
+		{ID: 15, Spec: "alpha", Question: "New question?", Options: []string{"a", "b"}, Chosen: -1},
+	}
+	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	wantAll(t, body, "Decision 15", "New question?", "replaces decision 11", `action="/specs/alpha/decisions/15"`)
+	if strings.Contains(body, "Old question?") || strings.Contains(body, `decisions/11"`) {
+		t.Errorf("the replaced decision is shown:\n%s", body)
+	}
+}
+
+func TestMarkerOfAWithdrawnDecisionShowsNoForm(t *testing.T) {
+	f := newDecisionService()
+	f.body = "[[decision:12]]\n"
+	f.decisions = []sdd.Decision{{ID: 12, Spec: "alpha", Question: "Dropped?", Options: []string{"a", "b"}, Chosen: -1, Withdrawn: true}}
+	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	wantAll(t, body, "Decision 12", "withdrawn", "Dropped?")
+	if strings.Contains(body, "<form") {
+		t.Errorf("a withdrawn decision has a form:\n%s", body)
+	}
+}
+
+func TestReviewPageListsRetiredDecisionsApart(t *testing.T) {
+	f := newDecisionService()
+	f.decisions = append(f.decisions,
+		sdd.Decision{ID: 5, Spec: "alpha", Question: "Replaced one?", Options: []string{"a", "b"}, Chosen: -1, ReplacedBy: 1},
+		sdd.Decision{ID: 6, Spec: "alpha", Question: "Withdrawn one?", Options: []string{"a", "b"}, Chosen: -1, Withdrawn: true})
+	_, body := get(t, start(t, f, local())+"/specs/alpha/approvals")
+	wantAll(t, body, "1 open decision", "Replaced one?", "replaced by decision 1", "Withdrawn one?", "withdrawn")
+	if strings.Contains(body, `decisions/5"`) || strings.Contains(body, `decisions/6"`) {
+		t.Errorf("a retired decision has an answer form:\n%s", body)
 	}
 }

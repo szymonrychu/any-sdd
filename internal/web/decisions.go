@@ -29,6 +29,9 @@ type decisionView struct {
 	Question   string
 	Choices    []optionView
 	Open       bool
+	Withdrawn  bool
+	ReplacedBy int64
+	Replaces   []int64
 	ChosenText string
 	Note       string
 	DecidedBy  string
@@ -36,7 +39,8 @@ type decisionView struct {
 }
 
 func newDecisionView(d sdd.Decision) *decisionView {
-	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
+	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
+		Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
 	for i, o := range d.Options {
 		v.Choices = append(v.Choices, optionView{Index: i, Text: o, Recommended: i == d.Recommended, Chosen: i == d.Chosen})
 		if i == d.Chosen {
@@ -64,13 +68,15 @@ func bodyParts(body string, byID map[int64]sdd.Decision) []bodyPart {
 		}
 	}
 	for _, part := range sdd.SplitDecisions(body) {
-		d, ok := byID[part.Decision]
+		d, replaces, ok := sdd.ResolveDecision(byID, part.Decision)
 		switch {
 		case part.Decision == 0:
 			text += part.Text
 		case ok:
 			flush()
-			out = append(out, bodyPart{Decision: newDecisionView(d)})
+			v := newDecisionView(d)
+			v.Replaces = replaces
+			out = append(out, bodyPart{Decision: v})
 		default:
 			text += sdd.DecisionMarker(part.Decision) + "\n"
 		}
@@ -114,7 +120,7 @@ func (h *handler) decisionAnswer(p sdd.Principal, w http.ResponseWriter, r *http
 	if err != nil {
 		return badInput("choose one of the options")
 	}
-	if _, err := h.o.Service.Decide(r.Context(), p, id, chosen, r.PostFormValue("note")); err != nil {
+	if _, err := h.o.Service.Decide(r.Context(), p, id, sdd.DecideInput{Chosen: &chosen, Note: r.PostFormValue("note")}); err != nil {
 		return err
 	}
 	http.Redirect(w, r, back(r, specURL(v.Spec.Name)+"/approvals")+"#decision-"+strconv.FormatInt(id, 10), http.StatusSeeOther)

@@ -25,8 +25,13 @@ func TestRenderDecisionsGolden(t *testing.T) {
 		Body: "Intro.\n\n[[decision:1]]\n\nMiddle.\n\n[[decision:2]]\n\n[[decision:99]]\n\n```\n[[decision:3]]\n```\n"}}
 	v := sdd.SpecView{Spec: spec, Docs: []sdd.DocMeta{docs[0].DocMeta}}
 	files := ragpush.Render(v, docs, nil, sdd.Graph{Spec: "beta"}, decisions)
+	checkGolden(t, "decisions_", files)
+}
+
+func checkGolden(t *testing.T, prefix string, files []ragpush.File) {
+	t.Helper()
 	for _, f := range files {
-		name := filepath.Join("testdata", "decisions_"+strings.ReplaceAll(f.Path, "/", "_"))
+		name := filepath.Join("testdata", prefix+strings.ReplaceAll(f.Path, "/", "_"))
 		got := f.Body + "\n--- meta: " + f.Meta["sdd_spec"] + " " + f.Meta["sdd_kind"] + " " + f.Meta["sdd_status"] + "\n"
 		if *update {
 			if err := os.WriteFile(name, []byte(got), 0o644); err != nil {
@@ -38,6 +43,20 @@ func TestRenderDecisionsGolden(t *testing.T) {
 			t.Errorf("%s differs from %s (run with -update to rewrite)\ngot:\n%s", f.Path, name, got)
 		}
 	}
+}
+
+func TestRenderRetiredDecisionsGolden(t *testing.T) {
+	spec := sdd.Spec{ID: 2, Name: "gamma", Title: "Gamma", Status: sdd.SpecDraft}
+	decisions := []sdd.Decision{
+		{ID: 11, Spec: "gamma", Question: "Which image (first try)?", Options: []string{"own", "existing"}, Recommended: 0, Chosen: -1, ReplacedBy: 15},
+		{ID: 12, Spec: "gamma", Question: "Which image (second try)?", Options: []string{"own", "existing"}, Recommended: 0, Chosen: -1, ReplacedBy: 15},
+		{ID: 15, Spec: "gamma", Question: "Which image?", Options: []string{"own", "existing"}, Recommended: 0, Chosen: -1},
+		{ID: 16, Spec: "gamma", Question: "Needed at all?", Options: []string{"yes", "no"}, Recommended: -1, Chosen: -1, Withdrawn: true, Note: "not needed"},
+	}
+	docs := []sdd.Document{{DocMeta: sdd.DocMeta{Spec: "gamma", Kind: sdd.DocPlan, Version: 1},
+		Body: "[[decision:11]]\n\n[[decision:16]]\n"}}
+	v := sdd.SpecView{Spec: spec, Docs: []sdd.DocMeta{docs[0].DocMeta}}
+	checkGolden(t, "retired_", ragpush.Render(v, docs, nil, sdd.Graph{Spec: "gamma"}, decisions))
 }
 
 func TestAnsweringADecisionPushesItsNewText(t *testing.T) {
@@ -65,7 +84,8 @@ func TestAnsweringADecisionPushesItsNewText(t *testing.T) {
 	if !strings.Contains(first["specs/alpha/index.md"], "Which road?") {
 		t.Errorf("index.md lacks the decision: %q", first["specs/alpha/index.md"])
 	}
-	if _, err := f.svc.Decide(ctx, f.p, d.ID, 1, "south it is"); err != nil {
+	south := 1
+	if _, err := f.svc.Decide(ctx, f.p, d.ID, sdd.DecideInput{Chosen: &south, Note: "south it is"}); err != nil {
 		t.Fatal(err)
 	}
 	if rep, err := f.pushOnce(); err != nil || rep.Specs != 1 {
