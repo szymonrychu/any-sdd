@@ -67,6 +67,8 @@ fieldset { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 6
 /* tables and panels */
 table { border-collapse: collapse; width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }
 th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th[align=right], td[align=right] { text-align: right; }
+th[align=center], td[align=center] { text-align: center; }
 th { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; background: var(--sunk); }
 tr:last-child td { border-bottom: 0; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px 12px; }
@@ -161,6 +163,8 @@ h1 .si { width: 18px; height: 18px; }
 .ol-snip pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg, transparent); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
 .ol-snip a { position: relative; z-index: 1; }
 .ol-snip code { overflow-wrap: anywhere; }
+.ol-snip table { position: relative; z-index: 1; display: block; overflow-x: auto; width: max-content; max-width: 100%; margin: 0 0 6px; }
+.ol-snip th, .ol-snip td { padding: 2px 5px; font-size: 11px; }
 .ol-dec { border: 1px solid var(--accent-line); border-radius: 4px; padding: 4px 6px; margin: 0 0 6px; }
 .ol-dec p { margin: 2px 0; } .ol-dec ul { margin: 0; } .ol-dec .chosen { color: var(--ink); }
 .ol-meta { margin: auto 0 0; font-size: 11px; line-height: 22px; min-height: 22px; color: var(--muted); }
@@ -201,6 +205,9 @@ kbd { border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 
 .page section > p.muted:first-of-type { position: absolute; right: 0; top: 2px; margin: 0; }
 .page h1, .page h2, .page h3, .page h4, .page h5, .page h6 { margin: 12px 0 2px; }
 .page h1 { font-size: 18px; } .page h2 { font-size: 15px; } .page h3 { font-size: 14px; }
+.page table, .doc-body table { display: block; overflow-x: auto; width: max-content; max-width: 100%; margin: 6px 0 10px; }
+.page th, .page td, .doc-body th, .doc-body td { border: 1px solid var(--line); padding: 4px 8px; }
+.page input[type=checkbox][disabled], .doc-body input[type=checkbox][disabled] { margin-right: 4px; }
 main > form > p > label:has(.ce-title) { flex: 1 1 100%; }
 
 /* spec graph */

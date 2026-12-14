@@ -19,6 +19,7 @@ type docService struct {
 	putCall int
 	putErr  error
 	asked   int
+	body    string // replaces the default document body when set
 }
 
 func (f *docService) GetDoc(_ context.Context, _ sdd.Principal, spec string, kind sdd.DocKind, version int) (sdd.Document, error) {
@@ -30,6 +31,9 @@ func (f *docService) GetDoc(_ context.Context, _ sdd.Principal, spec string, kin
 		version = 3
 	}
 	d := sdd.Document{DocMeta: sdd.DocMeta{Spec: spec, Kind: kind, Version: version, CreatedBy: "ann", CreatedAt: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}, Body: "body v" + string(rune('0'+version)) + " <script>x</script> [x](javascript:alert(1))"}
+	if f.body != "" {
+		d.Body = f.body
+	}
 	switch kind {
 	case sdd.DocResearch:
 		d.Topic = "cache <i>design</i>"
@@ -203,4 +207,41 @@ func TestInvalidPostRerendersForm(t *testing.T) {
 		t.Fatalf("status %d, want 400", resp.StatusCode)
 	}
 	wantAll(t, string(b), "body is required", `value="my &lt;topic&gt;"`, "draft text</textarea>", `name="csrf"`)
+}
+
+func TestTablesRenderOnEveryPage(t *testing.T) {
+	table := "| a | b |\n|:--|--:|\n| 1 | 2 |\n"
+	check := func(t *testing.T, page, marker string) {
+		t.Helper()
+		i := strings.Index(page, marker)
+		if i < 0 {
+			t.Fatalf("page lacks %q:\n%s", marker, page)
+		}
+		rest := page[i:]
+		j := strings.Index(rest, "<table")
+		if j < 0 {
+			t.Fatalf("no <table after %q:\n%s", marker, rest)
+		}
+		end := strings.Index(rest[j:], "</table>")
+		if end < 0 {
+			t.Fatalf("unclosed table:\n%s", rest)
+		}
+		if tbl := rest[j : j+end]; strings.Contains(tbl, "style=") || !strings.Contains(tbl, `align="right"`) {
+			t.Errorf("table has a style attribute or lost its alignment:\n%s", tbl)
+		}
+	}
+	t.Run("document", func(t *testing.T) {
+		_, page := get(t, start(t, &docService{body: table}, local())+"/specs/alpha/docs/plan")
+		check(t, page, `class="doc-body"`)
+	})
+	t.Run("card tree document", func(t *testing.T) {
+		f := &outlineService{tree: []sdd.OutlineNode{node(1, "Root", table)}}
+		_, page := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc")
+		check(t, page, `class="page"`)
+	})
+	t.Run("cards view", func(t *testing.T) {
+		f := &outlineService{tree: []sdd.OutlineNode{node(1, "Root", table)}}
+		_, page := get(t, start(t, f, local())+"/specs/alpha/outline/plan")
+		check(t, page, `class="ol-snip"`)
+	})
 }
