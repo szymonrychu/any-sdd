@@ -2,7 +2,7 @@
 <div class="crumbs"><a href="/specs">Specs</a> / {{$s.Name}}</div>
 <div class="ed-head">
 <h1 class="si-cell">{{specIcon $s}}{{$s.Name}} <span class="badge {{$s.Status}}">{{$s.Status}}</span></h1>
-<div class="push"><a class="btn" href="{{$o}}/graph">Graph</a> <a class="btn" href="{{$o}}/approvals">Approvals</a> <a class="btn" href="{{$o}}/edit">Edit</a> <a class="btn primary" href="{{$o}}/outline/plan">Open editor</a></div>
+<div class="push"><a class="btn" href="{{$o}}/graph">Graph</a> <a class="btn" href="{{$o}}/approvals">Review{{with .OpenDecisions}} ({{.}} open decision{{if ne . 1}}s{{end}}){{end}}</a> <a class="btn" href="{{$o}}/edit">Edit</a> <a class="btn primary" href="{{$o}}/outline/plan">Open editor</a></div>
 </div>
 <p>{{$s.Title}}</p>
 <p class="muted">Labels: {{range $s.Labels}}<span class="badge">{{.}}</span> {{else}}none{{end}}</p>

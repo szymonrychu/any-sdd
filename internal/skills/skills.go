@@ -18,6 +18,17 @@ const (
 	description = "Run spec-driven development with any-sdd: specs, plans, approvals, tasks, blockers and the deliverable graph. Use it to plan, track and review work."
 )
 
+// Instructions is Text plus, when reviewURL (the public base URL of the web UI)
+// is set, the address of the page where the owner answers a spec's decisions
+// and approves it.
+func Instructions(reviewURL string) string {
+	if reviewURL == "" {
+		return Text()
+	}
+	return Text() + "\nThe owner answers a spec's decisions and approves it on one page: " + strings.TrimRight(reviewURL, "/") +
+		"/specs/<spec>/approvals (the spec name or S-<n> for <spec>). Give that link whenever you ask the owner to answer or approve.\n"
+}
+
 // Text is the skill body, used as the MCP server instructions.
 func Text() string { return strings.TrimSpace(body) + "\n" }
 

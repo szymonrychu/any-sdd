@@ -223,3 +223,6 @@ main > form > p > label:has(.ce-title) { flex: 1 1 100%; }
 details.mermaid-src { margin-top: 12px; }
 details.mermaid-src summary { cursor: pointer; font-weight: 600; }
 details.mermaid-src button { margin: 6px 0; }
+
+.decision { margin: 12px 0; }
+.decision details { margin-top: 6px; }

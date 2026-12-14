@@ -54,8 +54,12 @@ func (h *handler) docPage(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
+	byID, err := h.decisionsByID(r, p, spec)
+	if err != nil {
+		return err
+	}
 	h.render(w, r, http.StatusOK, "doc.html", map[string]any{
-		"Title": spec + " " + string(kind), "Subject": p.Subject, "Spec": spec, "Kind": kind, "Doc": d,
+		"Title": spec + " " + string(kind), "Subject": p.Subject, "Spec": spec, "Kind": kind, "Doc": d, "Parts": bodyParts(d.Body, byID),
 	})
 	return nil
 }

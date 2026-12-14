@@ -103,12 +103,16 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		o.Service = e
 	}
 	if cfg.Server.Has(config.RoleMCP) {
+		reviewURL := ""
+		if cfg.Server.Has(config.RoleUI) {
+			reviewURL = cfg.Server.PublicURL
+		}
 		o.MCP = mcpserver.Handler(e, func(ctx context.Context) (sdd.Principal, error) {
 			if p, ok := api.PrincipalFrom(ctx); ok {
 				return p, nil
 			}
 			return sdd.Principal{}, &sdd.Unauthenticated{Reason: "no principal"}
-		}, log, mcpserver.Options{Instructions: skills.Text()})
+		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL)})
 	}
 	if cfg.Server.Has(config.RoleWorker) {
 		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),

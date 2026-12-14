@@ -106,7 +106,12 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	}
 	v.Spec.Blocked = len(v.BlockedBy) > 0
 	docs := docRows(v)
-	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status)})
+	yes := true
+	open, err := h.o.Service.ListDecisions(r.Context(), p, sdd.DecisionFilter{Spec: v.Spec.Name, Open: &yes})
+	if err != nil {
+		return err
+	}
+	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "OpenDecisions": len(open)})
 	return nil
 }
 
