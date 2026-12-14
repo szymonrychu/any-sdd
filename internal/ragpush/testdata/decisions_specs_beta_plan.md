@@ -1,0 +1,29 @@
+# plan: Beta
+
+Intro.
+
+**Decision 1 (open):** Which image?
+
+- own image (recommended)
+- existing image
+
+Note: context for the owner
+
+Middle.
+
+**Decision 2 (answered):** Who answers?
+
+- writers (recommended)
+- approvers (chosen)
+
+Answered by owner on 2026-12-14.
+
+Note: approvers only
+
+[[decision:99]]
+
+```
+[[decision:3]]
+```
+
+--- meta: beta plan draft

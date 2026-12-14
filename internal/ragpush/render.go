@@ -24,9 +24,15 @@ var docFile = map[sdd.DocKind]string{
 
 // Render returns the files of one spec: index.md, one file per document kind in
 // docs (research with a topic as research-<topic>.md), and tasks.md when there
-// are tasks.
-func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) []File {
+// are tasks. Decision markers in document bodies become the rendered decision
+// from decisions, which are those of the spec and its tasks; index.md lists all
+// of them.
+func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph, decisions []sdd.Decision) []File {
 	name := v.Spec.Name
+	byID := make(map[int64]sdd.Decision, len(decisions))
+	for _, d := range decisions {
+		byID[d.ID] = d
+	}
 	var out []File
 	add := func(kind, base, body string) {
 		out = append(out, File{
@@ -35,7 +41,7 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) 
 			Meta: map[string]string{"sdd_spec": name, "sdd_kind": kind, "sdd_status": string(v.Spec.Status)},
 		})
 	}
-	add("index", "index", renderIndex(v, g))
+	add("index", "index", renderIndex(v, g, decisions))
 	for _, d := range docs {
 		base, ok := docFile[d.Kind]
 		if !ok {
@@ -44,7 +50,7 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) 
 		if d.Topic != "" {
 			base += "-" + slug(d.Topic)
 		}
-		add(string(d.Kind), base, renderDoc(v.Spec.Title, d))
+		add(string(d.Kind), base, renderDoc(v.Spec.Title, d, byID))
 	}
 	if len(tasks) > 0 {
 		add("tasks", "tasks", renderTasks(v.Spec.Title, tasks, g))
@@ -52,7 +58,7 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph) 
 	return out
 }
 
-func renderIndex(v sdd.SpecView, g sdd.Graph) string {
+func renderIndex(v sdd.SpecView, g sdd.Graph, decisions []sdd.Decision) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n\n- Spec: %s (%s)\n- Status: %s\n- Labels: %s\n", v.Spec.Title, v.Spec.Name, v.Spec.Ref(), v.Spec.Status, strings.Join(v.Spec.Labels, ", "))
 	fmt.Fprintf(&b, "- Progress: %d of %d tasks done (%d%%)\n", v.Progress.Done, v.Progress.Total, v.Progress.Percent)
@@ -71,11 +77,12 @@ func renderIndex(v sdd.SpecView, g sdd.Graph) string {
 		}
 		fmt.Fprintf(&b, "- %s version %d\n", d.Kind, d.Version)
 	}
+	b.WriteString(renderDecisionIndex(decisions))
 	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(g))
 	return b.String()
 }
 
-func renderDoc(title string, d sdd.Document) string {
+func renderDoc(title string, d sdd.Document, byID map[int64]sdd.Decision) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s: %s\n\n", d.Kind, title)
 	if d.Topic != "" {
@@ -88,7 +95,7 @@ func renderDoc(title string, d sdd.Document) string {
 		section(&b, "Constraints", bullets(p.Constraints))
 		section(&b, "Review focus", bullets(p.ReviewFocus))
 	}
-	b.WriteString(d.Body)
+	b.WriteString(resolveMarkers(d.Body, byID))
 	return b.String()
 }
 
