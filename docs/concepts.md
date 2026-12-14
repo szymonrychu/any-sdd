@@ -24,6 +24,8 @@
 
 **Approvals.** `approve --verdict approve|reject` works on a spec in review and needs the approvers group (the local user has every role). One approval suffices. It records the verdict, note, person and the latest document versions it covered. A reject returns the spec to draft. `approvals` lists them.
 
+**Decisions.** A question with 2 to 10 options and a recommended one, on a spec or a task (`decision_add`), open until `decision_decide` chooses one. A card shows a decision where its body holds a line with only `[[decision:<id>]]` (outside fenced code): `decision_add` with `card` appends that line to the card. Pages and the any-rag files replace the line with the question, options and current answer when they are produced, so the answer is always current; the stored text keeps the line, and `doc_get` and `outline_get` return it unchanged. A marker of a decision of another spec, or of none, stays plain text.
+
 **Tasks.** `T-<n>`, belonging to one spec, of kind `task` or `blocker` (something outside the work that must resolve first), with an optional assignee. Statuses:
 
 | From | To |

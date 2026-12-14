@@ -1,8 +1,10 @@
 package engine_test
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/szymonrychu/any-sdd/internal/engine"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
@@ -60,4 +62,68 @@ func TestDecisionLifecycle(t *testing.T) {
 	if last := hist[len(hist)-1]; last.Kind != sdd.EvDecision || last.Detail["chosen"] != "v1.0.2" {
 		t.Errorf("history = %+v", hist)
 	}
+}
+
+func decisionOn(card int) sdd.DecisionInput {
+	return sdd.DecisionInput{Question: "Which?", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1, Card: card}
+}
+
+func cardBody(t *testing.T, e *engine.Engine, id int) string {
+	t.Helper()
+	body, found := "", false
+	sdd.WalkCards(must(e.Outline(t.Context(), writer, "s", planKey)), func(_ int, n sdd.OutlineNode) {
+		if n.ID == id {
+			body, found = n.Body, true
+		}
+	})
+	if !found {
+		t.Fatalf("card %d not found", id)
+	}
+	return body
+}
+
+func TestDecisionCardAppendsMarker(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	prose := "Some prose."
+	must(e.UpdateCard(ctx, writer, "s", ids["b"], sdd.CardPatch{Body: &prose}))
+	d := must(e.AddDecision(ctx, writer, "s", decisionOn(ids["b"])))
+	want := "Some prose.\n\n" + sdd.DecisionMarker(d.ID)
+	if got := cardBody(t, e, ids["b"]); got != want {
+		t.Errorf("body = %q, want %q", got, want)
+	}
+	d2 := must(e.AddDecision(ctx, writer, "s", decisionOn(ids["c"])))
+	if got := cardBody(t, e, ids["c"]); got != sdd.DecisionMarker(d2.ID) {
+		t.Errorf("empty body became %q", got)
+	}
+}
+
+func TestDecisionCardRefusals(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	ids := cardTree(t, e)
+	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "o", Title: "Other"}))
+	foreign := must(e.AddCard(ctx, writer, "o", sdd.CardInput{Kind: sdd.DocPlan, Title: "root"})).ID
+	big := strings.Repeat("x", sdd.MaxBody-5)
+	must(e.UpdateCard(ctx, writer, "s", ids["a"], sdd.CardPatch{Body: &big}))
+
+	_, err := e.AddDecision(ctx, writer, "s", decisionOn(foreign))
+	wantErr(t, err, sdd.ErrNotFound)
+	_, err = e.AddDecision(ctx, writer, "s", decisionOn(9999))
+	wantErr(t, err, sdd.ErrNotFound)
+	_, err = e.AddDecision(ctx, writer, "s", decisionOn(ids["a"]))
+	wantErr(t, err, sdd.ErrInvalid)
+	in := decisionOn(-1)
+	_, err = e.AddDecision(ctx, writer, "s", in)
+	wantErr(t, err, sdd.ErrInvalid)
+	if got := must(e.ListDecisions(ctx, writer, sdd.DecisionFilter{Spec: "s"})); len(got) != 0 {
+		t.Errorf("refused calls stored decisions: %+v", got)
+	}
+	if got := cardBody(t, e, ids["a"]); got != big {
+		t.Error("an oversized marker changed the card")
+	}
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecArchived)))
+	_, err = e.AddDecision(ctx, writer, "s", decisionOn(ids["b"]))
+	wantErr(t, err, sdd.ErrConflict)
 }

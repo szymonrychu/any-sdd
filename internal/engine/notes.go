@@ -77,8 +77,19 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := writable(s); err != nil {
 			return err
 		}
+		var card sdd.Card
+		if in.Card != 0 {
+			if card, err = markableCard(ctx, tx, p.TenantID, s, in.Card); err != nil {
+				return err
+			}
+		}
 		if d, err = tx.InsertDecision(ctx, p.TenantID, s.ID, task, in, p.Subject); err != nil {
 			return err
+		}
+		if in.Card != 0 {
+			if err := placeMarker(ctx, tx, p, s, card, d.ID); err != nil {
+				return err
+			}
 		}
 		return record(ctx, tx, p, s.ID, entity, sdd.EvDecision, decisionDetail(d, "added"))
 	})
@@ -148,4 +159,34 @@ func (e *Engine) ListDecisions(ctx context.Context, p sdd.Principal, f sdd.Decis
 		}
 	}
 	return kept, nil
+}
+
+// markableCard locks the spec as every card write does and returns card id,
+// which must belong to s (else sdd.ErrNotFound).
+func markableCard(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, id int) (sdd.Card, error) {
+	if err := tx.LockSpec(ctx, t, s.ID); err != nil {
+		return sdd.Card{}, err
+	}
+	c, err := tx.GetCard(ctx, t, id)
+	if err == nil && c.Spec != s.Name {
+		err = sdd.NotFound("card %d in spec %s", id, s.Name)
+	}
+	return c, err
+}
+
+// placeMarker appends the marker of decision id to the body of card c.
+func placeMarker(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, c sdd.Card, id int64) error {
+	body := sdd.DecisionMarker(id)
+	if c.Body != "" {
+		body = c.Body + "\n\n" + body
+	}
+	patch := sdd.CardPatch{Body: &body}
+	if err := patch.Validate(); err != nil {
+		return err
+	}
+	if err := tx.UpdateCardFields(ctx, p.TenantID, c.ID, patch); err != nil {
+		return err
+	}
+	c.Body = body
+	return cardEvent(ctx, tx, p, s, "update", c)
 }

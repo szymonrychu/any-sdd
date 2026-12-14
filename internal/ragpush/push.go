@@ -114,7 +114,11 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
-	files := Render(v, docs, tasks, g)
+	decisions, err := p.Svc.ListDecisions(ctx, pr, sdd.DecisionFilter{Spec: name})
+	if err != nil {
+		return 0, err
+	}
+	files := Render(v, docs, tasks, g, decisions)
 	return len(files), p.upload(ctx, pr.TenantID, files)
 }
 

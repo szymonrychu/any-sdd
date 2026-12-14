@@ -63,15 +63,7 @@ func ParseSections(markdown string, splitLevel int) (string, []CardNode, error) 
 		nodes[len(nodes)-1].body = append(nodes[len(nodes)-1].body, line)
 	}
 	for _, line := range strings.Split(strings.ReplaceAll(markdown, "\r\n", "\n"), "\n") {
-		if fence != "" {
-			if strings.HasPrefix(strings.TrimLeft(line, " "), fence) {
-				fence = ""
-			}
-			appendLine(line)
-			continue
-		}
-		if m := fenceOpen.FindStringSubmatch(line); m != nil {
-			fence = m[1]
+		if fenceLine(&fence, line) {
 			appendLine(line)
 			continue
 		}

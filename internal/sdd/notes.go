@@ -33,13 +33,15 @@ type Decision struct {
 func (d Decision) Open() bool { return d.Chosen < 0 }
 
 // DecisionInput creates a decision; Chosen set records one already taken
-// (an import), else it stays open.
+// (an import), else it stays open. Card, when not 0, is a card of the same
+// spec that gets the decision marker appended to its body in the same write.
 type DecisionInput struct {
 	Question    string   `json:"question"`
 	Options     []string `json:"options"`
 	Recommended int      `json:"recommended"`
 	Chosen      int      `json:"chosen"`
 	Note        string   `json:"note"`
+	Card        int      `json:"card,omitempty"`
 }
 
 // DecisionFilter narrows ListDecisions; Open nil means any.
@@ -66,6 +68,9 @@ func (in DecisionInput) Validate() error {
 	}
 	if err := validChoice("chosen", in.Chosen, len(in.Options)); err != nil {
 		return err
+	}
+	if in.Card < 0 {
+		return invalid("card must not be negative")
 	}
 	return runesBetween("note", in.Note, 0, 2000)
 }

@@ -203,6 +203,7 @@ type (
 		Recommended *int     `json:"recommended,omitempty" jsonschema:"index of the recommended option, absent for none"`
 		Chosen      *int     `json:"chosen,omitempty" jsonschema:"index of the chosen option when the decision is already taken (an import); absent leaves it open"`
 		Note        string   `json:"note,omitempty"`
+		Card        int      `json:"card,omitempty" jsonschema:"card id of the same spec; the decision marker is appended to that card's body, so the decision shows there"`
 	}
 	decideIn struct {
 		Decision int64  `json:"decision" jsonschema:"decision id"`
@@ -459,8 +460,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		v, err := svc.ListComments(ctx, p, in.Target)
 		return list(v), err
 	})
-	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision)."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
-		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note}
+	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision). Give card to place it in a card of the same spec: it appends the line [[decision:<id>]] to the card body, and pages and RAG show the question and answer there. Do not copy rendered decisions into documents."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
+		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note, Card: in.Card}
 		if in.Recommended != nil {
 			di.Recommended = *in.Recommended
 		}

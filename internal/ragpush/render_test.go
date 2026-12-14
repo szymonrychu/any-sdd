@@ -50,7 +50,7 @@ func TestRenderFileSet(t *testing.T) {
 	}
 	g.Mermaid = sdd.Mermaid(g)
 
-	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3, t4}, g)
+	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3, t4}, g, nil)
 	var paths []string
 	for _, f := range files {
 		paths = append(paths, f.Path)
