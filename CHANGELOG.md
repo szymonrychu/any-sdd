@@ -5,6 +5,8 @@
 ### Added
 
 - Decisions in cards: a line holding only `[[decision:<id>]]` (outside fenced code) in a card or document body marks where a decision belongs, and `decision_add` takes an optional `card` (MCP, `POST /api/v1/decisions`, the client) that appends the line to a card of the same spec in the same write. The stored text keeps the line; any-rag files show the question, options, recommended and chosen option, who answered and when, and `index.md` gains a "Decisions" section listing every decision of the spec and its tasks. A client that does not send `card` sees no change.
+- Web: `/specs/{spec}/approvals` becomes the review page (also `/specs/S-<n>/approvals`): the spec's documents, open decisions with answer forms, answered ones, then the approval form; the spec page button reads "Review (N open decisions)". Published documents and the document view of a card tree show a decision block at each marker. `POST /specs/{spec}/decisions/{id}` answers a decision (CSRF token, write role, return to the page by a validated local path); the note field starts with the stored note, so an answer no longer erases the question's context there.
+- With the `mcp` and `ui` roles and `server.public_url` set, the MCP instructions name the review address `<public_url>/specs/<spec>/approvals`.
 - `docs/reference/api.md` lists the decision routes.
 
 ### Changed

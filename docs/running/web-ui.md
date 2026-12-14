@@ -17,10 +17,13 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 | `/specs/{name}` | one spec: documents and versions, tasks, status; `/edit` edits it and has the status buttons |
 | `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version, except for `plan`: its `/edit` and save redirect (303) to `/specs/{name}/outline/plan`, since a plan is authored as cards); bodies show as plain text |
 | `/specs/{name}/outline/{kind}` | the card editor: the tree laid out right and down with connector lines, the path to the active card highlighted; icons on the active card add a child or a card below, split, join, focus the branch and delete; `/doc` is the document view with the publish form |
-| `/specs/{name}/approvals` | approvals and the approve or reject form (approvers) |
+| `/specs/{name}/approvals` | the review page of a spec, also reachable as `/specs/S-<n>/approvals`: links to its documents, its open decisions with answer forms, the answered ones, then the approve or reject form (approvers). Open decisions do not block approval. The spec page button shows how many are open |
+| `/specs/{name}/decisions/{id}` | POST only: answers a decision (`chosen`, `note`, CSRF token) and returns to the page the form was on; needs the write role |
 | `/specs/{name}/graph` | deliverable graph, blocked nodes marked, with the Mermaid text |
 | `/tasks`, `/tasks/{id}` | tasks filtered by spec, status, assignee, blocked; create, edit, status, edges |
 | `/history` | the event log, filtered by spec or task |
+
+A line `[[decision:<id>]]` in a published document or in the document view of a card tree shows as the decision block: the question, its options with the recommended one marked, and the current answer with who gave it and when (a form to answer while open, "Change answer" once answered). The stored text keeps the line. With `server.public_url` set and the `ui` role on, the MCP instructions name the review address, so agents can hand the owner the link.
 
 Status buttons offer only the allowed transitions, and review to approved only happens through approvals.
 
