@@ -24,6 +24,9 @@ func TestRenderMarkdownGFM(t *testing.T) {
 		{"javascript autolink has empty href", "<javascript:alert(1)>", []string{`<a href="">`}, []string{`href="javascript`}},
 		{"mixed case javascript autolink has empty href", "<JavaScript:alert(1)>", []string{`<a href="">`}, []string{`href="JavaScript`}},
 		{"data autolink has empty href", "<data:text/html,x>", []string{`<a href="">`}, []string{`href="data`}},
+		{"data image link kept", "[x](data:image/png;base64,AAAA)", []string{`href="data:image/png`}, nil},
+		{"data image autolink kept", "<data:image/png;base64,AAAA>", []string{`href="data:image/png`}, nil},
+		{"www linkify gets http", "see www.example.com now", []string{`href="http://www.example.com"`}, nil},
 		{"https autolink kept", "<https://example.com>", []string{`<a href="https://example.com">https://example.com</a>`}, nil},
 		{"email autolink gets mailto", "<a@example.com>", []string{`<a href="mailto:a@example.com">a@example.com</a>`}, nil},
 	}

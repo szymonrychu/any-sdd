@@ -17,9 +17,10 @@ import (
 // html.WithUnsafe is set, which is never done here. Table cell alignment is an
 // align attribute, not the default style attribute, because the CSP
 // (style-src 'self') blocks inline styles. extension.GFM takes no options, so
-// its parts are listed. goldmark empties dangerous URLs (javascript:, data:,
-// vbscript:, file:) in links and images but not in autolinks, so autolinks are
-// drawn by autoLinkRenderer, which also checks case-insensitively.
+// its parts are listed. goldmark empties dangerous URLs (javascript:, vbscript:,
+// file: and data: except png, gif, jpeg, webp and svg+xml images) in links and
+// images but not in autolinks, so autolinks are drawn by autoLinkRenderer, which
+// applies the same html.IsDangerousURL check.
 var md = goldmark.New(
 	goldmark.WithExtensions(
 		extension.NewTable(extension.WithTableCellAlignMethod(extension.TableCellAlignAttribute)),
@@ -45,7 +46,7 @@ func renderAutoLink(w util.BufWriter, source []byte, node ast.Node, entering boo
 	n := node.(*ast.AutoLink)
 	url := n.URL(source)
 	_, _ = w.WriteString(`<a href="`)
-	if !html.IsDangerousURL(bytes.ToLower(url)) {
+	if !html.IsDangerousURL(url) {
 		if n.AutoLinkType == ast.AutoLinkEmail && !bytes.HasPrefix(bytes.ToLower(url), []byte("mailto:")) {
 			_, _ = w.WriteString("mailto:")
 		}
