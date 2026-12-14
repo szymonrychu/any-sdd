@@ -153,12 +153,13 @@ h1 .si { width: 18px; height: 18px; }
 .ol-card h2 { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .ol-card h2 a { color: var(--ink); }
 .ol-card h2 a::after { content: ""; position: absolute; inset: 0; }
-.ol-snip { position: relative; z-index: 1; user-select: text; cursor: auto; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
+.ol-snip { font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; min-width: 0; }
 .ol-snip > :first-child { margin-top: 0; }
 .ol-snip p, .ol-snip ul, .ol-snip ol, .ol-snip pre, .ol-snip blockquote { margin: 0 0 6px; }
 .ol-snip ul, .ol-snip ol { padding-left: 18px; }
 .ol-snip h1, .ol-snip h2, .ol-snip h3, .ol-snip h4 { font-size: 12px; margin: 6px 0 2px; }
 .ol-snip pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg, transparent); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; }
+.ol-snip a { position: relative; z-index: 1; }
 .ol-snip code { overflow-wrap: anywhere; }
 .ol-dec { border: 1px solid var(--accent-line); border-radius: 4px; padding: 4px 6px; margin: 0 0 6px; }
 .ol-dec p { margin: 2px 0; } .ol-dec ul { margin: 0; } .ol-dec .chosen { color: var(--ink); }
