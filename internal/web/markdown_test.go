@@ -19,6 +19,13 @@ func TestRenderMarkdownGFM(t *testing.T) {
 		{"task list", "- [x] done\n- [ ] open\n", []string{`type="checkbox"`, "disabled", "checked"}, nil},
 		{"raw html dropped", "<script>alert(1)</script>\n\n<b>x</b>", nil, []string{"<script", "<b>"}},
 		{"javascript link has empty href", "[x](javascript:alert(1))", []string{`href=""`}, []string{"javascript:"}},
+		{"mixed case javascript link has empty href", "[x](JavaScript:alert(1))", []string{`href=""`}, []string{"avascript:"}},
+		{"data link has empty href", "[x](data:text/html,x)", []string{`href=""`}, []string{"data:"}},
+		{"javascript autolink has empty href", "<javascript:alert(1)>", []string{`<a href="">`}, []string{`href="javascript`}},
+		{"mixed case javascript autolink has empty href", "<JavaScript:alert(1)>", []string{`<a href="">`}, []string{`href="JavaScript`}},
+		{"data autolink has empty href", "<data:text/html,x>", []string{`<a href="">`}, []string{`href="data`}},
+		{"https autolink kept", "<https://example.com>", []string{`<a href="https://example.com">https://example.com</a>`}, nil},
+		{"email autolink gets mailto", "<a@example.com>", []string{`<a href="mailto:a@example.com">a@example.com</a>`}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

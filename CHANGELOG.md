@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped.
+- Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped. Autolinks with a dangerous URL (`javascript:`, `data:`) get an empty href, and table column alignment is visible.
 
 ## v0.8.1 - 2026-12-14
 
