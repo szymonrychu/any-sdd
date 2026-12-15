@@ -4,9 +4,10 @@ Use any-sdd to run spec-driven development: every change starts as a spec, is ap
 
 1. `spec_create` (status draft), then author the plan as a card tree (see Authoring below): what, why, scope, design.
 2. Optional research cards (kind `research`, set `topic`) for findings that back the plan.
-3. `spec_update` status `review` when the plan is ready (it publishes every card tree that changed). Review the plan: check scope, design and open questions against the spec's goal before it goes on. A human with the approvers group calls `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
+3. `spec_update` status `review` when the plan is ready (it publishes every card tree that changed). Review the plan: check scope, design and open questions against the spec's goal before it goes on. Anyone in the approvers group, human or agent, approves: in the web UI with the Approve and Reject buttons on the spec page, or over MCP with `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
 4. Author the `impl_plan` the same way, give the `impl_plan` header (goal, architecture, tech_stack, constraints, review_focus) on `outline_publish`, then cut it into tasks: `task_tree_create` takes the whole breakdown (phases with their subtasks and depends_on between them) in one call.
 5. Starting the first task moves the spec to `in_progress`. When every task is done or dropped, set the spec `done` and author a `retro` the same way. `archived` retires a spec from any state.
+   Claim flow: an agent that claims a spec's work approves it when it claims it (if the spec is in review). Once finished it closes the tasks, sets the spec `done`, writes the retro and archives the spec.
 
 Documents are append-only versions: publishing never overwrites, `doc_get` without a version returns the latest. Spec arguments take the name or `S-<id>`; tasks are `T-<id>`.
 
@@ -51,4 +52,4 @@ When a plan, research or task list already exists elsewhere (another tracker, a 
 1. `spec_create` with `external_ref` (the source id or URL), then `outline_import` (or `doc_put`) each document into its kind (plan, research with a topic, impl_plan, retro, or a custom kind for anything else) and `outline_publish` it. Check the tree with `outline_get`: one card per thought, not one card per document.
 2. Cut the work into tasks with one `task_tree_create`, keeping the source's breakdown and dependencies. Give every task its source `external_ref`, its `labels` and its current `status` (set directly, recorded as imported).
    Then bring each source decision in with `decision_add` (with `chosen` when it was already taken) and each source comment with `comment_add`, on the spec or task it belongs to.
-3. `external_ref` makes the import idempotent: re-running a create returns the existing spec or task, so a failed or partial import is safe to run again. Leave the spec in `review`: only a human approves. Tasks may already be in progress while the spec is in review.
+3. `external_ref` makes the import idempotent: re-running a create returns the existing spec or task, so a failed or partial import is safe to run again. Leave the spec in `review` for an approver (a human or an agent in the approvers group) to approve. Tasks may already be in progress while the spec is in review.

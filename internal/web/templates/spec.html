@@ -1,5 +1,6 @@
 {{template "head" .}}{{$s := .View.Spec}}{{$o := specURL $s.Name}}
 <div class="crumbs"><a href="/specs">Specs</a> / {{$s.Name}}</div>
+{{with .Error}}<p class="err">{{.}}</p>{{end}}
 <div class="ed-head">
 <h1 class="si-cell">{{specIcon $s}}{{$s.Name}} <span class="badge {{$s.Status}}">{{$s.Status}}</span></h1>
 <div class="push"><a class="btn" href="{{$o}}/graph">Graph</a> <a class="btn" href="{{$o}}/approvals">Review{{with .OpenDecisions}} ({{.}} open decision{{if ne . 1}}s{{end}}){{end}}</a> <a class="btn" href="{{$o}}/edit">Edit</a> <a class="btn primary" href="{{$o}}/outline/plan">Open editor</a></div>
@@ -7,6 +8,12 @@
 <p>{{$s.Title}}</p>
 <p class="muted">Labels: {{range $s.Labels}}<span class="badge">{{.}}</span> {{else}}none{{end}}</p>
 <ol class="steps" aria-label="Lifecycle">{{range .Steps}}<li class="{{.Class}}"{{if eq .Class "now"}} aria-current="step"{{end}}>{{.Status}}</li>{{end}}</ol>
+<section class="panel lifecycle-actions" aria-label="Next step"><h2>Next step</h2>
+{{if eq $s.Status "review"}}<form method="post" action="{{$o}}/approvals" class="bar"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{$o}}"><input type="hidden" name="verdict" value="approve"><label>Note <input type="text" name="note"></label> <button class="primary" type="submit">Approve</button></form>
+<form method="post" action="{{$o}}/approvals" class="bar"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{$o}}"><input type="hidden" name="verdict" value="reject"><label>Note <input type="text" name="note" required></label> <button type="submit">Reject</button></form>{{end}}
+<div class="bar">{{range .Actions}}<form method="post" action="{{$o}}/status"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="{{$o}}"><input type="hidden" name="status" value="{{.Status}}"><button type="submit" class="{{.Class}}">{{.Label}}</button></form>
+{{else}}{{if ne $s.Status "review"}}<span class="muted">No further moves from {{$s.Status}}.</span>{{end}}{{end}}</div>
+</section>
 <div class="grid">
 <section class="panel"><h2>Progress</h2>
 <p><b>{{.View.Progress.Done}} / {{.View.Progress.Total}} tasks</b> <span class="muted">{{.View.Progress.Percent}}%</span></p>

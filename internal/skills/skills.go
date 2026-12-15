@@ -19,14 +19,15 @@ const (
 )
 
 // Instructions is Text plus, when reviewURL (the public base URL of the web UI)
-// is set, the address of the page where the owner answers a spec's decisions
-// and approves it.
+// is set, the address of the review page where the owner answers a spec's
+// decisions; the owner can approve there or on the spec page.
 func Instructions(reviewURL string) string {
 	if reviewURL == "" {
 		return Text()
 	}
-	return Text() + "\nThe owner answers a spec's decisions and approves it on one page: " + strings.TrimRight(reviewURL, "/") +
-		"/specs/<spec>/approvals (the spec name or S-<n> for <spec>). Give that link whenever you ask the owner to answer or approve.\n"
+	return Text() + "\nThe owner answers a spec's decisions on its review page: " + strings.TrimRight(reviewURL, "/") +
+		"/specs/<spec>/approvals (the spec name or S-<n> for <spec>); approving works there and on the spec page " +
+		strings.TrimRight(reviewURL, "/") + "/specs/<spec>. Give the review link whenever you ask the owner to answer or approve.\n"
 }
 
 // Text is the skill body, used as the MCP server instructions.
