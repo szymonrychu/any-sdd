@@ -149,3 +149,43 @@ func TestConflictRerendersWithMessage(t *testing.T) {
 		t.Errorf("forbidden = %d", resp.StatusCode)
 	}
 }
+
+func TestSpecPageLifecycleActions(t *testing.T) {
+	for _, c := range []struct {
+		status sdd.SpecStatus
+		want   []string
+		not    []string
+	}{
+		{sdd.SpecDraft, []string{`value="review"`, `value="archived"`, "Move to review", "Archive"}, []string{`value="approve"`, `value="done"`}},
+		{sdd.SpecReview, []string{`value="approve"`, `value="reject"`, `value="draft"`, `value="archived"`, "required"}, []string{`value="done"`}},
+		{sdd.SpecInProgress, []string{`value="done"`, "Mark done"}, []string{`value="approve"`}},
+	} {
+		t.Run(string(c.status), func(t *testing.T) {
+			base := start(t, &editService{status: c.status}, local())
+			_, body := get(t, base+"/specs/alpha")
+			wantAll(t, body, append(c.want, `lifecycle-actions`, `name="csrf"`)...)
+			for _, n := range c.not {
+				if strings.Contains(body, n) {
+					t.Errorf("page has %s:\n%s", n, body)
+				}
+			}
+		})
+	}
+}
+
+func TestLifecycleFormsReturnToBack(t *testing.T) {
+	for _, c := range []struct{ name, path, back, want string }{
+		{"status", "/specs/alpha/status", "/specs/alpha", "/specs/alpha"},
+		{"status foreign", "/specs/alpha/status", "https://evil.example.com", "/specs/alpha"},
+		{"approvals", "/specs/alpha/approvals", "/specs/alpha", "/specs/alpha"},
+		{"approvals foreign", "/specs/alpha/approvals", "//evil.example.com", "/specs/alpha/approvals"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			base := start(t, &editService{status: sdd.SpecReview}, local())
+			resp, _ := post(t, base+c.path, url.Values{"status": {"draft"}, "verdict": {"approve"}, "back": {c.back}}, "tok")
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != c.want {
+				t.Errorf("%d %q, want %q", resp.StatusCode, resp.Header.Get("Location"), c.want)
+			}
+		})
+	}
+}

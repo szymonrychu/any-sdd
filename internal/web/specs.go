@@ -111,7 +111,7 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return err
 	}
-	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "OpenDecisions": len(open)})
+	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "Actions": lifecycleActions(v.Spec.Status), "OpenDecisions": len(open)})
 	return nil
 }
 
@@ -138,6 +138,38 @@ func lifecycle(cur sdd.SpecStatus) []step {
 		case i == now:
 			out[i].Class = "now"
 		}
+	}
+	return out
+}
+
+// action is one button of the next-step bar on the spec page.
+type action struct {
+	Status sdd.SpecStatus
+	Label  string
+	Class  string
+}
+
+var actionLabels = map[sdd.SpecStatus]string{
+	sdd.SpecDraft: "Back to draft", sdd.SpecReview: "Move to review", sdd.SpecApproved: "Mark approved",
+	sdd.SpecInProgress: "Start (in_progress)", sdd.SpecDone: "Mark done", sdd.SpecArchived: "Archive",
+}
+
+// lifecycleActions lists the manual transitions allowed from cur; archiving
+// is secondary and going back to draft is plain.
+func lifecycleActions(cur sdd.SpecStatus) []action {
+	var out []action
+	for _, t := range specStatuses {
+		if sdd.SpecTransition(cur, t) != nil {
+			continue
+		}
+		a := action{Status: t, Label: actionLabels[t], Class: "primary"}
+		switch t {
+		case sdd.SpecArchived:
+			a.Class = "secondary"
+		case sdd.SpecDraft:
+			a.Class = ""
+		}
+		out = append(out, a)
 	}
 	return out
 }

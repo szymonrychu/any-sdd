@@ -100,7 +100,7 @@ func (h *handler) specMutate(p sdd.Principal, w http.ResponseWriter, r *http.Req
 		}
 		return h.formFail(w, r, err, "specform.html", editData(p, v.Spec, r.PostFormValue("title"), r.PostFormValue("labels")))
 	}
-	http.Redirect(w, r, specURL(name), http.StatusSeeOther)
+	http.Redirect(w, r, back(r, specURL(name)), http.StatusSeeOther)
 	return nil
 }
 
@@ -169,6 +169,6 @@ func (h *handler) approvalsPost(p sdd.Principal, w http.ResponseWriter, r *http.
 		}
 		return h.formFail(w, r, err, "approvals.html", d)
 	}
-	http.Redirect(w, r, specURL(r.PathValue("spec"))+"/approvals", http.StatusSeeOther)
+	http.Redirect(w, r, back(r, specURL(r.PathValue("spec"))+"/approvals"), http.StatusSeeOther)
 	return nil
 }

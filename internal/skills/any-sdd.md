@@ -4,9 +4,10 @@ Use any-sdd to run spec-driven development: every change starts as a spec, is ap
 
 1. `spec_create` (status draft), then author the plan as a card tree (see Authoring below): what, why, scope, design.
 2. Optional research cards (kind `research`, set `topic`) for findings that back the plan.
-3. `spec_update` status `review` when the plan is ready (it publishes every card tree that changed). Review the plan: check scope, design and open questions against the spec's goal before it goes on. A human with the approvers group calls `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
+3. `spec_update` status `review` when the plan is ready (it publishes every card tree that changed). Review the plan: check scope, design and open questions against the spec's goal before it goes on. Anyone in the approvers group, human or agent, approves: in the web UI with the Approve and Reject buttons on the spec page, or over MCP with `approve` (verdict approve or reject). Reject returns the spec to draft with the note; approve is the only way to reach `approved`.
 4. Author the `impl_plan` the same way, give the `impl_plan` header (goal, architecture, tech_stack, constraints, review_focus) on `outline_publish`, then cut it into tasks: `task_tree_create` takes the whole breakdown (phases with their subtasks and depends_on between them) in one call.
 5. Starting the first task moves the spec to `in_progress`. When every task is done or dropped, set the spec `done` and author a `retro` the same way. `archived` retires a spec from any state.
+   Claim flow: an agent that claims a spec's work approves it when it claims it (if the spec is in review). Once finished it closes the tasks, sets the spec `done`, writes the retro and archives the spec.
 
 Documents are append-only versions: publishing never overwrites, `doc_get` without a version returns the latest. Spec arguments take the name or `S-<id>`; tasks are `T-<id>`.
 

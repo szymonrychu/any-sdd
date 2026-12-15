@@ -124,6 +124,11 @@ h1 .si { width: 18px; height: 18px; }
 .steps li.now { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .steps li.now::before { background: var(--accent-ink); }
 
+.lifecycle-actions { margin: 10px 0; border-left: 4px solid var(--accent); }
+.lifecycle-actions h2 { margin-top: 0; }
+.lifecycle-actions .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; }
+.lifecycle-actions button.secondary { background: transparent; color: var(--muted); }
+
 /* spec editor: tabs and view switch */
 .ed-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
 .ed-head h1 { margin: 0; }
