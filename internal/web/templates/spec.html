@@ -1,5 +1,6 @@
 {{template "head" .}}{{$s := .View.Spec}}{{$o := specURL $s.Name}}
 <div class="crumbs"><a href="/specs">Specs</a> / {{$s.Name}}</div>
+{{with .Error}}<p class="err">{{.}}</p>{{end}}
 <div class="ed-head">
 <h1 class="si-cell">{{specIcon $s}}{{$s.Name}} <span class="badge {{$s.Status}}">{{$s.Status}}</span></h1>
 <div class="push"><a class="btn" href="{{$o}}/graph">Graph</a> <a class="btn" href="{{$o}}/approvals">Review{{with .OpenDecisions}} ({{.}} open decision{{if ne . 1}}s{{end}}){{end}}</a> <a class="btn" href="{{$o}}/edit">Edit</a> <a class="btn primary" href="{{$o}}/outline/plan">Open editor</a></div>

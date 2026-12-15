@@ -89,11 +89,24 @@ func (h *handler) specEditForm(p sdd.Principal, w http.ResponseWriter, r *http.R
 	return nil
 }
 
+// fromSpecPage reports whether the form was posted from the spec page itself.
+func fromSpecPage(r *http.Request) bool {
+	return back(r, "") == specURL(r.PathValue("spec"))
+}
+
 // specMutate applies patch to the spec and redirects to its page; a service
-// refusal re-renders the edit form with the message.
+// refusal re-renders the edit form (the spec page when the form came from
+// it) with the message.
 func (h *handler) specMutate(p sdd.Principal, w http.ResponseWriter, r *http.Request, patch sdd.SpecPatch) error {
 	name := r.PathValue("spec")
 	if _, err := h.o.Service.UpdateSpec(r.Context(), p, name, patch); err != nil {
+		if fromSpecPage(r) {
+			d, derr := h.specPageData(p, r)
+			if derr != nil {
+				return derr
+			}
+			return h.formFail(w, r, err, "spec.html", d)
+		}
 		v, gerr := h.o.Service.GetSpec(r.Context(), p, name)
 		if gerr != nil {
 			return gerr
@@ -163,11 +176,15 @@ func (h *handler) approvalsPage(p sdd.Principal, w http.ResponseWriter, r *http.
 func (h *handler) approvalsPost(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	in := sdd.ApprovalInput{Verdict: sdd.Verdict(r.PostFormValue("verdict")), Note: r.PostFormValue("note")}
 	if _, err := h.o.Service.Approve(r.Context(), p, r.PathValue("spec"), in); err != nil {
-		d, derr := h.approvalsData(p, r)
+		name, build := "approvals.html", h.approvalsData
+		if fromSpecPage(r) {
+			name, build = "spec.html", h.specPageData
+		}
+		d, derr := build(p, r)
 		if derr != nil {
 			return derr
 		}
-		return h.formFail(w, r, err, "approvals.html", d)
+		return h.formFail(w, r, err, name, d)
 	}
 	http.Redirect(w, r, back(r, specURL(r.PathValue("spec"))+"/approvals"), http.StatusSeeOther)
 	return nil

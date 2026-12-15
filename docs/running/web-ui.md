@@ -14,7 +14,7 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 | Path | Shows |
 |---|---|
 | `/specs` | spec list with status and progress; `/specs/new` creates one |
-| `/specs/{name}` | one spec: documents and versions, tasks, status, and a next-step bar under the lifecycle stepper with a button per allowed move (plus Approve and Reject while in review); `/edit` edits it and has the status buttons |
+| `/specs/{name}` | one spec: documents and versions, tasks, status, and a next-step bar under the lifecycle stepper with a button per allowed move (plus Approve and Reject while in review; a refused move shows its message on the spec page); `/edit` edits it and has the status buttons |
 | `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version, except for `plan`: its `/edit` and save redirect (303) to `/specs/{name}/outline/plan`, since a plan is authored as cards); bodies render as Markdown (GitHub flavour: tables, strikethrough, autolinks, task lists; raw HTML is dropped) |
 | `/specs/{name}/outline/{kind}` | the card editor: the tree laid out right and down with connector lines, the path to the active card highlighted; icons on the active card add a child or a card below, split, join, focus the branch and delete; `/doc` is the document view with the publish form |
 | `/specs/{name}/approvals` | the review page of a spec, also reachable as `/specs/S-<n>/approvals`: links to its documents, its open decisions with answer forms, the answered ones, then the approve or reject form (approvers). Open decisions do not block approval. The spec page button shows how many are open |

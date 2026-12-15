@@ -14,11 +14,12 @@ import (
 
 type editService struct {
 	sdd.Service
-	status    sdd.SpecStatus
-	created   sdd.SpecInput
-	patch     sdd.SpecPatch
-	approved  sdd.ApprovalInput
-	updateErr error
+	status     sdd.SpecStatus
+	created    sdd.SpecInput
+	patch      sdd.SpecPatch
+	approved   sdd.ApprovalInput
+	updateErr  error
+	approveErr error
 }
 
 func (f *editService) CreateSpec(_ context.Context, _ sdd.Principal, in sdd.SpecInput) (sdd.Spec, error) {
@@ -37,7 +38,7 @@ func (f *editService) UpdateSpec(_ context.Context, _ sdd.Principal, name string
 
 func (f *editService) Approve(_ context.Context, _ sdd.Principal, _ string, in sdd.ApprovalInput) (sdd.Approval, error) {
 	f.approved = in
-	return sdd.Approval{}, nil
+	return sdd.Approval{}, f.approveErr
 }
 
 func (f *editService) ListApprovals(context.Context, sdd.Principal, string) ([]sdd.Approval, error) {
@@ -157,7 +158,9 @@ func TestSpecPageLifecycleActions(t *testing.T) {
 		not    []string
 	}{
 		{sdd.SpecDraft, []string{`value="review"`, `value="archived"`, "Move to review", "Archive"}, []string{`value="approve"`, `value="done"`}},
-		{sdd.SpecReview, []string{`value="approve"`, `value="reject"`, `value="draft"`, `value="archived"`, "required"}, []string{`value="done"`}},
+		{sdd.SpecReview, []string{`value="approve"`, `value="reject"`, `value="draft"`, `value="archived"`, `name="note" required`}, []string{`value="done"`, `value="approved"`}},
+		{sdd.SpecDone, []string{`value="in_progress"`, "Reopen"}, []string{"Start (in_progress)", `value="approve"`}},
+		{sdd.SpecApproved, []string{`value="in_progress"`, "Start (in_progress)"}, []string{"Reopen"}},
 		{sdd.SpecInProgress, []string{`value="done"`, "Mark done"}, []string{`value="approve"`}},
 	} {
 		t.Run(string(c.status), func(t *testing.T) {
@@ -181,10 +184,59 @@ func TestLifecycleFormsReturnToBack(t *testing.T) {
 		{"approvals foreign", "/specs/alpha/approvals", "//evil.example.com", "/specs/alpha/approvals"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			base := start(t, &editService{status: sdd.SpecReview}, local())
+			f := &editService{status: sdd.SpecReview}
+			base := start(t, f, local())
 			resp, _ := post(t, base+c.path, url.Values{"status": {"draft"}, "verdict": {"approve"}, "back": {c.back}}, "tok")
 			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != c.want {
 				t.Errorf("%d %q, want %q", resp.StatusCode, resp.Header.Get("Location"), c.want)
+			}
+			if strings.HasSuffix(c.path, "/status") && (f.patch.Status == nil || *f.patch.Status != sdd.SpecDraft) {
+				t.Errorf("patch = %+v, want status draft", f.patch)
+			}
+			if strings.HasSuffix(c.path, "/approvals") && f.approved.Verdict != sdd.VerdictApprove {
+				t.Errorf("approved = %+v, want approve", f.approved)
+			}
+		})
+	}
+}
+
+func TestSpecPageArchivedHasNoMoves(t *testing.T) {
+	base := start(t, &editService{status: sdd.SpecArchived}, local())
+	_, body := get(t, base+"/specs/alpha")
+	wantAll(t, body, "No further moves from archived.")
+	for _, n := range []string{`/status"`, `name="status"`, `value="approve"`} {
+		if strings.Contains(body, n) {
+			t.Errorf("archived page has %s:\n%s", n, body)
+		}
+	}
+}
+
+func TestRefusedMoveFromSpecPageShowsSpecPage(t *testing.T) {
+	for _, c := range []struct {
+		name, path string
+		form       url.Values
+		status     sdd.SpecStatus
+		fail       func(*editService)
+		code       int
+		msg        string
+	}{
+		{"conflict", "/specs/alpha/status", url.Values{"status": {"done"}}, sdd.SpecInProgress,
+			func(f *editService) { f.updateErr = fmt.Errorf("%w: 2 tasks are still open", sdd.ErrConflict) }, http.StatusConflict, "2 tasks are still open"},
+		{"forbidden approve", "/specs/alpha/approvals", url.Values{"verdict": {"approve"}}, sdd.SpecReview,
+			func(f *editService) { f.approveErr = sdd.ErrForbidden }, http.StatusForbidden, "you are not allowed to do that"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := &editService{status: c.status}
+			c.fail(f)
+			base := start(t, f, local())
+			c.form.Set("back", "/specs/alpha")
+			resp, body := post(t, base+c.path, c.form, "tok")
+			if resp.StatusCode != c.code {
+				t.Errorf("status %d, want %d", resp.StatusCode, c.code)
+			}
+			wantAll(t, body, `class="err"`, c.msg, "lifecycle-actions")
+			if strings.Contains(body, `name="title"`) {
+				t.Errorf("edit form rendered instead of the spec page:\n%s", body)
 			}
 		})
 	}

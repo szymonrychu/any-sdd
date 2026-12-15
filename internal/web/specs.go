@@ -100,19 +100,27 @@ func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 }
 
 func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	v, err := h.o.Service.GetSpec(r.Context(), p, r.PathValue("spec"))
+	d, err := h.specPageData(p, r)
 	if err != nil {
 		return err
+	}
+	h.render(w, r, http.StatusOK, "spec.html", d)
+	return nil
+}
+
+func (h *handler) specPageData(p sdd.Principal, r *http.Request) (map[string]any, error) {
+	v, err := h.o.Service.GetSpec(r.Context(), p, r.PathValue("spec"))
+	if err != nil {
+		return nil, err
 	}
 	v.Spec.Blocked = len(v.BlockedBy) > 0
 	docs := docRows(v)
 	yes := true
 	open, err := h.o.Service.ListDecisions(r.Context(), p, sdd.DecisionFilter{Spec: v.Spec.Name, Open: &yes})
 	if err != nil {
-		return err
+		return nil, err
 	}
-	h.render(w, r, http.StatusOK, "spec.html", map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "Actions": lifecycleActions(v.Spec.Status), "OpenDecisions": len(open)})
-	return nil
+	return map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "Actions": lifecycleActions(v.Spec.Status), "OpenDecisions": len(open)}, nil
 }
 
 // step is one status of the spec lifecycle stepper: Class is "past", "now" or empty.
@@ -150,7 +158,7 @@ type action struct {
 }
 
 var actionLabels = map[sdd.SpecStatus]string{
-	sdd.SpecDraft: "Back to draft", sdd.SpecReview: "Move to review", sdd.SpecApproved: "Mark approved",
+	sdd.SpecDraft: "Back to draft", sdd.SpecReview: "Move to review",
 	sdd.SpecInProgress: "Start (in_progress)", sdd.SpecDone: "Mark done", sdd.SpecArchived: "Archive",
 }
 
@@ -163,6 +171,9 @@ func lifecycleActions(cur sdd.SpecStatus) []action {
 			continue
 		}
 		a := action{Status: t, Label: actionLabels[t], Class: "primary"}
+		if t == sdd.SpecInProgress && cur == sdd.SpecDone {
+			a.Label = "Reopen"
+		}
 		switch t {
 		case sdd.SpecArchived:
 			a.Class = "secondary"

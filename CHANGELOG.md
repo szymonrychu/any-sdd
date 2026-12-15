@@ -4,7 +4,7 @@
 
 ### Added
 
-- Web: the spec page has a next-step bar under the lifecycle stepper with a button for each allowed move (review, start, done, back to draft, archive) and Approve and Reject while in review. The forms return to the spec page through an optional validated `back` field.
+- Web: the spec page has a next-step bar under the lifecycle stepper with a button for each allowed move (review, start, done, back to draft, archive) and Approve and Reject while in review. The forms return to the spec page through an optional validated `back` field. A move the service refuses (for example done with open tasks) shows its message on the spec page when the form came from it.
 
 ### Changed
 
