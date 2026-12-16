@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Web: the task page renders the task body as GitHub flavoured Markdown (paragraphs, tables, code, task lists) with the same renderer as documents; raw HTML is dropped and dangerous links get an empty href. Decision questions, options and notes stay plain text.
 - The any-sdd skill documents the claim flow: approval works in the web UI and over MCP for anyone in the approvers group, and an agent that claims a spec's work approves it, then closes the tasks, sets done, writes the retro and archives.
 - Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped. Autolinks with a URL goldmark treats as dangerous in links (`javascript:`, `vbscript:`, `file:`, and `data:` except png, gif, jpeg, webp and svg+xml images) get an empty href, and table column alignment is visible.
 

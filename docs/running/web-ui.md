@@ -20,7 +20,7 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 | `/specs/{name}/approvals` | the review page of a spec, also reachable as `/specs/S-<n>/approvals`: links to its documents, its open decisions with answer forms, the answered ones, then the approve or reject form (approvers). Open decisions do not block approval. The spec page button shows how many are open |
 | `/specs/{name}/decisions/{id}` | POST only: answers a decision (`chosen`, `note`, CSRF token) and returns to the page the form was on; needs the write role |
 | `/specs/{name}/graph` | deliverable graph, blocked nodes marked, with the Mermaid text |
-| `/tasks`, `/tasks/{id}` | tasks filtered by spec, status, assignee, blocked; create, edit, status, edges |
+| `/tasks`, `/tasks/{id}` | tasks filtered by spec, status, assignee, blocked; create, edit, status, edges; the task body renders as Markdown (same flavour as documents, raw HTML dropped), while decision questions, options and notes stay plain text |
 | `/history` | the event log, filtered by spec or task |
 
 A line `[[decision:<id>]]` in a published document or in the document view of a card tree shows as the decision block: the question, its options with the recommended one marked, and the current answer with who gave it and when (a form to answer while open, "Change answer" once answered). The stored text keeps the line. With `server.public_url` set and the `ui` role on, the MCP instructions name the review address, so agents can hand the owner the link.

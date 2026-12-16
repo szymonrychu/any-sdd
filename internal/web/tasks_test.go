@@ -20,6 +20,7 @@ type taskService struct {
 	patch   sdd.TaskPatch
 	edge    sdd.Edge
 	removed bool
+	body    string
 	err     error
 }
 
@@ -34,7 +35,7 @@ func (f *taskService) CreateTask(_ context.Context, _ sdd.Principal, in sdd.Task
 }
 
 func (f *taskService) GetTask(_ context.Context, _ sdd.Principal, id sdd.TaskID) (sdd.Task, error) {
-	return sdd.Task{ID: id, Spec: "alpha", Title: "Do it", Kind: sdd.KindTask, Status: sdd.TaskInProgress}, nil
+	return sdd.Task{ID: id, Spec: "alpha", Title: "Do it", Kind: sdd.KindTask, Status: sdd.TaskInProgress, Body: f.body}, nil
 }
 
 func (f *taskService) UpdateTask(_ context.Context, _ sdd.Principal, id sdd.TaskID, p sdd.TaskPatch) (sdd.Task, error) {
@@ -204,5 +205,44 @@ func TestBackOnlyAllowsLocalPaths(t *testing.T) {
 		if got := web.Back(r, "/specs"); got != tc.want {
 			t.Errorf("back(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestTaskBodyRendersMarkdown(t *testing.T) {
+	f := &taskService{body: "First paragraph.\n\nSecond paragraph.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"}
+	base := start(t, f, local())
+	_, body := get(t, base+"/tasks/7")
+	for _, want := range []string{"<table>", "<p>First paragraph.</p>", "<p>Second paragraph.</p>", "<th>a</th>", "<td>2</td>"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("task page lacks %q:\n%s", want, body)
+		}
+	}
+}
+
+func TestTaskBodyPlainTextStillShown(t *testing.T) {
+	for body, want := range map[string]string{
+		"Just one line.":             "<p>Just one line.</p>",
+		"Line one\n\nLine two here.": "<p>Line two here.</p>",
+	} {
+		f := &taskService{body: body}
+		base := start(t, f, local())
+		_, page := get(t, base+"/tasks/7")
+		if !strings.Contains(page, want) {
+			t.Errorf("body %q: page lacks %q", body, want)
+		}
+	}
+}
+
+func TestTaskBodyDropsRawHTMLAndDangerousLinks(t *testing.T) {
+	f := &taskService{body: "<script>alert(1)</script>\n\nhi <b>x</b> [x](javascript:alert(1))\n"}
+	base := start(t, f, local())
+	_, body := get(t, base+"/tasks/7")
+	for _, bad := range []string{"<script>alert", "<b>x</b>", "javascript:"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("task page contains %q", bad)
+		}
+	}
+	if !strings.Contains(body, `<a href="">x</a>`) {
+		t.Errorf("dangerous link not emptied:\n%s", body)
 	}
 }
