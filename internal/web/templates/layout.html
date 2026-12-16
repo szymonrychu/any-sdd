@@ -17,7 +17,7 @@
 <a href="/tasks"{{if eq .Nav "tasks"}} class="on" aria-current="page"{{end}}>Tasks</a>
 <a href="/history"{{if eq .Nav "history"}} class="on" aria-current="page"{{end}}>History</a>
 </div>
-{{with .Login}}{{if .Tenants}}<form method="post" action="/auth/tenant"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><label>Tenant <select name="tenant">{{$cur := .Tenant}}{{if not $cur}}<option value="" selected disabled>Choose a tenant</option>{{end}}{{range .Tenants}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label> <button type="submit">Switch</button></form>{{end}}{{end}}
+{{with .Login}}{{if .Tenants}}<form method="post" action="/auth/tenant"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="next" value="{{.Next}}"><label>Tenant <select name="tenant" required>{{$cur := .Tenant}}{{if not $cur}}<option value="" selected disabled>Choose a tenant</option>{{end}}{{range .Tenants}}<option value="{{.}}"{{if eq . $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label> <button type="submit">Switch</button></form>{{end}}{{end}}
 <div class="who">{{with .Subject}}<b>{{.}}</b>{{end}}
 {{with .Login}}<form method="post" action="/auth/logout"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button type="submit">Log out</button></form>{{end}}</div>
 </nav>
