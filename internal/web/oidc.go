@@ -232,7 +232,7 @@ func (o *OIDC) header(r *http.Request) *loginHeader {
 	if err != nil {
 		return nil
 	}
-	l := &loginHeader{Next: r.URL.RequestURI()}
+	l := &loginHeader{Next: o.nextFor(r)}
 	if granted := o.c.Tenants(s.Groups); len(granted) > 1 {
 		l.Tenants = granted
 		if t := sdd.TenantID(o.chosen(r, s)); slices.Contains(granted, t) {
@@ -315,9 +315,8 @@ func registerOIDC(mux *http.ServeMux, h *handler) {
 			h.fail(w, r, errLogin)
 			return
 		}
-		if l.Previous.Subject != l.Session.Subject {
-			o.m.SetCookie(w, tenantCookie, "") // another person: no stored choice
-		}
+		// The tenant cookie is sealed to its subject and chosen() checks it, so
+		// another person's choice never applies and the same person's survives.
 		http.Redirect(w, r, safeNext(l.Next), http.StatusSeeOther)
 	})
 	post("POST "+tenantPath, o.choose)

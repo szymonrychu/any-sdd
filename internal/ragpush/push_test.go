@@ -395,3 +395,24 @@ func TestPushFetchesANewTokenBeforeExpiresInRunsOut(t *testing.T) {
 		t.Fatalf("uploads %+v, want tok-1 then tok-2", ups)
 	}
 }
+
+type closeSpy struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeSpy) Close() error { c.closed = true; return nil }
+
+func TestRequestBodyIsClosedWhenNoTokenCanBeHad(t *testing.T) {
+	idp := newTokenEndpoint(t, http.StatusUnauthorized)
+	client := ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	body := &closeSpy{Reader: strings.NewReader("x")}
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://127.0.0.1:1/", body)
+	if resp, err := client.Do(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("request went out without a token")
+	}
+	if !body.closed {
+		t.Error("the request body was not closed")
+	}
+}

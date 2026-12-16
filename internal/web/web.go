@@ -236,6 +236,9 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	}
 	if _, ok := data["Back"]; !ok {
 		data["Back"] = r.URL.RequestURI()
+		if h.o.OIDC != nil {
+			data["Back"] = h.o.OIDC.nextFor(r) // the page the person is on, not an htmx fragment URL
+		}
 	}
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = csrfToken(w, r)

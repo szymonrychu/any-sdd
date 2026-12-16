@@ -104,7 +104,7 @@ func TestEndedSessionOnHTMXReturnsToThePageThePersonWasOn(t *testing.T) {
 	}
 }
 
-func TestTenantChoiceIsKeptForTheSamePersonAndDroppedForAnother(t *testing.T) {
+func TestTenantChoiceIsKeptForTheSamePersonAndDoesNotApplyToAnother(t *testing.T) {
 	e, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}}, func(e *loginEnv) {
 		if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 			t.Fatalf("pick = %d", code)
@@ -114,11 +114,15 @@ func TestTenantChoiceIsKeptForTheSamePersonAndDroppedForAnother(t *testing.T) {
 	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK || e.svc.principal().TenantID != "gamma" {
 		t.Errorf("same person: %d tenant %q, want the chosen gamma", resp.StatusCode, e.svc.principal().TenantID)
 	}
+	// The browser has lost the old session (its row purged): the choice of the
+	// same person still counts, because the cookie is sealed to its subject.
+	e.setCookie("anysdd_session", "")
+	e.follow(t, e.base+"/auth/login")
+	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK || e.svc.principal().TenantID != "gamma" {
+		t.Errorf("same person, old row gone: %d tenant %q, want the chosen gamma", resp.StatusCode, e.svc.principal().TenantID)
+	}
 	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"ops"}})
 	e.follow(t, e.base+"/auth/login")
-	if e.cookie("anysdd_tenant") != "" {
-		t.Error("the tenant cookie of another person was kept")
-	}
 	resp, body := e.get(t, e.base+"/specs")
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Choose a tenant") {
 		t.Errorf("another person: %d, want the tenant choice: %s", resp.StatusCode, body)
@@ -149,5 +153,15 @@ func TestLogoutOfAnEndedSessionStillGoesToTheIssuer(t *testing.T) {
 	resp, body := e.postRaw(t, "/auth/logout", url.Values{"csrf": {e.cookie("anysdd_csrf")}})
 	if resp.StatusCode != http.StatusOK || !strings.Contains(body, e.issuer.URL+"/logout?client_id=any-sdd-ui") || strings.Contains(body, "id_token_hint") {
 		t.Errorf("logout = %d: %s", resp.StatusCode, body)
+	}
+}
+
+func TestTenantChoiceOnAnHTMXRequestReturnsToThePageNotTheFragment(t *testing.T) {
+	e := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
+	e.follow(t, e.base+"/specs") // several tenants, none chosen: the choice page answers
+	host := strings.TrimPrefix(e.base, "http://")
+	_, body := e.get(t, e.base+"/specs?frag=1", "HX-Request", "true", "HX-Current-URL", "http://"+host+"/specs?label=core")
+	if !strings.Contains(body, `name="next" value="/specs?label=core"`) || strings.Contains(body, "frag=1") {
+		t.Errorf("the choice form points at the fragment URL: %s", body)
 	}
 }

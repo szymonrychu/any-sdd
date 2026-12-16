@@ -74,6 +74,9 @@ func (t *tokenTransport) renew(src oauth2.TokenSource) {
 func (t *tokenTransport) send(req *http.Request, src oauth2.TokenSource) (*http.Response, error) {
 	tok, err := src.Token()
 	if err != nil {
+		if req.Body != nil {
+			_ = req.Body.Close() // the RoundTripper contract: always close the body
+		}
 		return nil, err
 	}
 	return (&oauth2.Transport{Source: oauth2.StaticTokenSource(tok), Base: t.base}).RoundTrip(req)
