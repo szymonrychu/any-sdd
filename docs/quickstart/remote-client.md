@@ -19,7 +19,7 @@ any-sdd whoami
 any-sdd spec list
 ```
 
-`login` caches the token per `remote.url` in the user config directory (mode 0600) and refreshes it; `any-sdd logout` forgets it. In CI skip `login` and export `ANY_SDD_REMOTE__TOKEN`. The same commands against a server on loopback without auth, with `remote.url` set from the environment:
+`login` caches the token per `remote.url` in the user config directory (mode 0600) and refreshes it on use, before each request; `any-sdd logout` revokes it at the identity provider and forgets it. In CI skip `login` and export `ANY_SDD_REMOTE__TOKEN`. The same commands against a server on loopback without auth, with `remote.url` set from the environment:
 
 ```sh ci
 (exec env ANY_SDD_DATABASE__URL="file:$PWD/remote-server.db" any-sdd serve --listen 127.0.0.1:7879 2>/dev/null) &
