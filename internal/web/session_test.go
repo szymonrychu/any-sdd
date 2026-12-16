@@ -208,6 +208,28 @@ func TestAuthRoutesKeepAPlainAnswerAfterSessionEnd(t *testing.T) {
 	}
 }
 
+func TestHTMXChooseTenantPageRetargetsTheBody(t *testing.T) {
+	e := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
+	e.follow(t, e.base+"/specs")
+	resp, body := e.get(t, e.base+"/specs", "HX-Request", "true")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("HX-Retarget") != "body" || resp.Header.Get("HX-Reswap") != "innerHTML" {
+		t.Errorf("htmx GET with no tenant = %d, retarget %q, reswap %q", resp.StatusCode, resp.Header.Get("HX-Retarget"), resp.Header.Get("HX-Reswap"))
+	}
+	wantAll(t, body, "Choose a tenant")
+	resp, _ = e.get(t, e.base+"/specs")
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("HX-Retarget") != "" {
+		t.Errorf("plain GET with no tenant = %d, retarget %q", resp.StatusCode, resp.Header.Get("HX-Retarget"))
+	}
+}
+
+func TestEndedPageWithNoTenantChosenShowsTextReadOnly(t *testing.T) {
+	e, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
+	resp, body := e.postRaw(t, "/_test/echo", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
+	if resp.StatusCode != http.StatusUnauthorized || strings.Contains(body, "Send again") || strings.Contains(body, `name="_resend"`) {
+		t.Fatalf("no tenant chosen = %d, want 401 with no Send again: %s", resp.StatusCode, body)
+	}
+	wantAll(t, body, "Nothing was saved", "<textarea readonly", "line &lt;two&gt;")
+}
 
 func TestSeveralTenantsNoneChosenStaysForbiddenForBearer(t *testing.T) {
 	o := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})

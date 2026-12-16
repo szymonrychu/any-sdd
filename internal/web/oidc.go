@@ -141,7 +141,9 @@ func (s session) principal() sdd.Principal {
 // ended (the browser still sends its cookies for resendTTL after the sealed
 // expiry). It authenticates nothing: it only names the login and the tenant
 // that a resend must still match. ok is false when the cookies are gone, forged,
-// of another key or older than resendTTL past the end.
+// of another key or older than resendTTL past the end, and when several
+// tenants are granted but none is chosen: a token for no tenant could never
+// match a later sign-in. Without tenancy the tenant is legitimately empty.
 func (o *OIDC) origin(r *http.Request) (name, subject, tenant string, ok bool) {
 	var s session
 	if o.open("session", r, sessionCookie, &s) != nil || s.Subject == "" || !o.c.Now().Before(time.Unix(s.Expiry, 0).Add(resendTTL)) {
@@ -154,6 +156,9 @@ func (o *OIDC) origin(r *http.Request) (name, subject, tenant string, ok bool) {
 	}
 	if p, err := o.c.Select(s.principal(), selected); err == nil {
 		tenant = string(p.TenantID)
+	}
+	if tenant == "" && len(o.c.Tenants(s.Groups)) > 1 {
+		return "", "", "", false
 	}
 	return s.Subject, s.Subject, tenant, true
 }
