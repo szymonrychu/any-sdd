@@ -36,6 +36,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `server.roles` | `ANY_SDD_SERVER__ROLES` | list of string | `api,mcp,ui` | Roles the server runs: api, mcp, ui, worker. |
 | `server.public_url` | `ANY_SDD_SERVER__PUBLIC_URL` | string |  | Externally visible base URL, used in OAuth metadata and links. |
 | `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. |
+| `ui.session_ttl` | `ANY_SDD_UI__SESSION_TTL` | duration | `8h0m0s` | How long a web UI session lasts from sign-in, a duration such as 8h between 5m and 24h, whatever the ID token's own expiry is. A group removed in the identity provider keeps working in the web UI until the session ends. |
 | `rag.url` | `ANY_SDD_RAG__URL` | string |  | Base URL of the any-rag instance; required by the worker role and rag push. |
 | `rag.token` | `ANY_SDD_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback. |
 | `rag.token_url` | `ANY_SDD_RAG__TOKEN_URL` | string |  | OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token. |

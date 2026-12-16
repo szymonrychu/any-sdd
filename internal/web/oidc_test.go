@@ -52,8 +52,10 @@ func (s *principalService) principal() sdd.Principal {
 type loginOpt struct {
 	now     func() time.Time
 	tenancy config.Tenancy
-	groups  []string // alice's groups; eng when nil
-	https   bool     // the public URL is https (the callback is then called by hand)
+	groups  []string       // alice's groups; eng when nil
+	https   bool           // the public URL is https (the callback is then called by hand)
+	login   map[string]any // extra claims of the login ID token
+	ttl     time.Duration  // ui.session_ttl; the default when zero
 }
 
 type loginEnv struct {
@@ -74,7 +76,11 @@ func startLogin(t *testing.T, o loginOpt) *loginEnv {
 		o.groups = []string{"eng"}
 	}
 	iss := authtest.New(t)
-	iss.SetLogin(map[string]any{"sub": "alice", "groups": o.groups})
+	claims := map[string]any{"sub": "alice", "groups": o.groups}
+	for k, v := range o.login {
+		claims[k] = v
+	}
+	iss.SetLogin(claims)
 	ctx := context.Background()
 	id := func(p sdd.Principal) sdd.Principal { return p }
 	v, err := auth.New(ctx, config.Auth{OIDC: config.OIDC{Issuer: iss.URL, Audience: authtest.Audience}, Claims: config.Claims{Groups: "groups"}}, o.tenancy, id)
@@ -88,13 +94,13 @@ func startLogin(t *testing.T, o loginOpt) *loginEnv {
 	}
 	login, err := web.NewOIDC(ctx, web.OIDCConfig{
 		Issuer: iss.URL, ClientID: "any-sdd-ui", RedirectURL: scheme + ts.Listener.Addr().String() + "/auth/callback",
-		SessionKey: testKey, SigningAlgs: auth.SigningAlgs, Map: v.MapClaims, Select: v.Select, Tenants: v.Tenants, Resolve: id, Now: o.now,
+		SessionKey: testKey, SigningAlgs: auth.SigningAlgs, Map: v.MapClaims, Select: v.Select, Tenants: v.Tenants, Resolve: id, Now: o.now, SessionTTL: o.ttl,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := &principalService{}
-	ts.Config.Handler = api.New(api.Options{UI: web.New(web.Options{Service: svc, Auth: v.Authenticate, OIDC: login})}).Handler()
+	ts.Config.Handler = api.New(api.Options{UI: web.NewWithPostPage(web.Options{Service: svc, Auth: v.Authenticate, OIDC: login})}).Handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
 	jar, _ := cookiejar.New(nil)
@@ -246,7 +252,7 @@ func TestTamperedOrExpiredSessionRedirectsToLogin(t *testing.T) {
 	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("restored session = %d", resp.StatusCode)
 	}
-	clock = clock.Add(2 * time.Hour) // the ID token lives one hour
+	clock = clock.Add(9 * time.Hour) // the session lives ui.session_ttl, 8h by default
 	resp, _ := e.get(t, e.base+"/specs")
 	wantLoginRedirect(t, "expired", resp)
 }
@@ -309,12 +315,21 @@ func TestTenantPickerWhenSeveralGrants(t *testing.T) {
 
 	e := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
 	resp, body := e.follow(t, e.base+"/specs")
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("several grants without a choice = %d, want 403", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("several grants without a choice = %d, want 200 with the choice page", resp.StatusCode)
 	}
-	wantAll(t, body, `name="tenant"`, `value="beta"`, `value="gamma"`)
-	if strings.Contains(body, `value="acme"`) {
-		t.Errorf("picker offers a tenant that is not granted: %s", body)
+	wantAll(t, body, "Choose a tenant", `name="tenant"`, `value="beta"`, `value="gamma"`)
+	if strings.Contains(body, `value="acme"`) || strings.Contains(body, `value="beta" selected`) || strings.Contains(body, `value="gamma" selected`) {
+		t.Errorf("page offers a tenant that is not granted, or shows one as chosen: %s", body)
+	}
+	if !strings.Contains(body, `<option value="" selected disabled>`) {
+		t.Errorf("sidebar picker shows no placeholder: %s", body)
+	}
+	if got := strings.Count(body, `<button type="submit" class="primary" name="tenant"`); got != 2 {
+		t.Errorf("one button per granted tenant: %d, want 2", got)
+	}
+	if code := e.post(t, "/_test/post", url.Values{"csrf": {e.cookie("anysdd_csrf")}}).StatusCode; code != http.StatusForbidden {
+		t.Errorf("POST without a tenant = %d, want 403", code)
 	}
 	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 		t.Fatalf("pick gamma = %d, want 303", code)

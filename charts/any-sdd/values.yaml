@@ -26,6 +26,10 @@ insecure: false
 config:
   server:
     roles: [api, mcp]
+  # ui:
+  #   # How long a web UI session lasts from sign-in, 5m to 24h (default 8h). A group
+  #   # removed at the identity provider keeps working in the web UI until then.
+  #   session_ttl: 8h
 
 database:
   # sqlite or postgres. Postgres is external: any-sdd does not deploy one.

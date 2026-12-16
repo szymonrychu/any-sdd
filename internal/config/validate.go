@@ -124,6 +124,9 @@ func (c Config) Validate() error {
 			p.add("rag.client_secret: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 		}
 	}
+	if c.UI.SessionTTL < MinSessionTTL || c.UI.SessionTTL > MaxSessionTTL {
+		p.add("ui.session_ttl: %s must be between 5m and 24h", c.UI.SessionTTL)
+	}
 	if c.RAG.Collection == "" {
 		p.add("rag.collection: required")
 	}

@@ -115,8 +115,16 @@ func (s Server) Has(r Role) bool { return slices.Contains(s.Roles, string(r)) }
 
 // UI configures the web UI.
 type UI struct {
-	SessionKey string `koanf:"session_key" yaml:"session_key"` // Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY.
+	SessionKey string        `koanf:"session_key" yaml:"session_key"` // Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY.
+	SessionTTL time.Duration `koanf:"session_ttl" yaml:"session_ttl"` // How long a web UI session lasts from sign-in, a duration such as 8h between 5m and 24h, whatever the ID token's own expiry is. A group removed in the identity provider keeps working in the web UI until the session ends.
 }
+
+// UI session lifetime: the default and the bounds of ui.session_ttl.
+const (
+	DefaultSessionTTL = 8 * time.Hour
+	MinSessionTTL     = 5 * time.Minute
+	MaxSessionTTL     = 24 * time.Hour
+)
 
 // RAG configures pushing rendered specs and tasks into an any-rag instance.
 type RAG struct {
@@ -139,7 +147,7 @@ func Default() Config {
 		Tenancy:  Tenancy{DefaultTenant: "default"},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP), string(RoleUI)}},
-		UI:       UI{SessionKey: varOpen + envSessionKey + "}"},
+		UI:       UI{SessionKey: varOpen + envSessionKey + "}", SessionTTL: DefaultSessionTTL},
 		RAG:      RAG{Collection: "sdd", Interval: 30 * time.Second},
 	}
 }

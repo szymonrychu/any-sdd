@@ -22,6 +22,7 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/szymonrychu/any-sdd/internal/api"
+	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
@@ -56,13 +57,18 @@ type OIDCConfig struct {
 	Resolve func(sdd.Principal) sdd.Principal
 	// Tenants lists the tenants groups grant; with several the UI shows a picker.
 	Tenants func(groups []string) []sdd.TenantID
-	Now     func() time.Time // time.Now when nil
+	// SessionTTL is how long a session (and the tenant choice) lasts from
+	// sign-in, whatever the ID token's own expiry is; config.DefaultSessionTTL
+	// when zero or less. The ID token is verified, expiry included, at the callback only.
+	SessionTTL time.Duration
+	Now        func() time.Time // time.Now when nil
 }
 
 // OIDC is the browser login: the /auth routes and the session authenticator.
-// The session is an AES-GCM sealed cookie: no server state, and no refresh
-// token is stored, so a session ends with the ID token and the user logs in
-// again.
+// The session is an AES-GCM sealed cookie: no server state, no refresh token
+// and no sliding renewal. It ends SessionTTL after sign-in, whatever the ID
+// token's expiry; a group removed at the identity provider therefore keeps
+// working here until then.
 type OIDC struct {
 	c        OIDCConfig
 	oauth    *oauth2.Config
@@ -76,6 +82,9 @@ type OIDC struct {
 func NewOIDC(ctx context.Context, c OIDCConfig) (*OIDC, error) {
 	if c.Now == nil {
 		c.Now = time.Now
+	}
+	if c.SessionTTL <= 0 {
+		c.SessionTTL = config.DefaultSessionTTL
 	}
 	client := &http.Client{Timeout: httpTimeout}
 	ctx = oidc.ClientContext(ctx, client)
@@ -108,7 +117,7 @@ func NewOIDC(ctx context.Context, c OIDCConfig) (*OIDC, error) {
 }
 
 // session is the session cookie payload: the mapped principal (its tenant
-// set only without tenancy.tenants) and when the ID token ends.
+// set only without tenancy.tenants) and when the session ends.
 type session struct {
 	Subject string   `json:"s"`
 	Tenant  string   `json:"t"`
@@ -122,6 +131,31 @@ type tenantChoice struct {
 	Subject string `json:"s"`
 	Tenant  string `json:"t"`
 	Expiry  int64  `json:"e"`
+}
+
+func (s session) principal() sdd.Principal {
+	return sdd.Principal{Subject: s.Subject, TenantID: sdd.TenantID(s.Tenant), Groups: s.Groups}
+}
+
+// origin reads who and where a form was sent from out of a session that has
+// ended (the browser still sends its cookies for resendTTL after the sealed
+// expiry). It authenticates nothing: it only names the login and the tenant
+// that a resend must still match. ok is false when the cookies are gone, forged,
+// of another key or older than resendTTL past the end.
+func (o *OIDC) origin(r *http.Request) (name, subject, tenant string, ok bool) {
+	var s session
+	if o.open("session", r, sessionCookie, &s) != nil || s.Subject == "" || !o.c.Now().Before(time.Unix(s.Expiry, 0).Add(resendTTL)) {
+		return "", "", "", false
+	}
+	var c tenantChoice
+	selected := ""
+	if o.open("tenant", r, tenantCookie, &c) == nil && c.Subject == s.Subject {
+		selected = c.Tenant
+	}
+	if p, err := o.c.Select(s.principal(), selected); err == nil {
+		tenant = string(p.TenantID)
+	}
+	return s.Subject, s.Subject, tenant, true
 }
 
 // pending is the state of a login in progress.
@@ -151,7 +185,12 @@ func (o *OIDC) open(purpose string, r *http.Request, name string, v any) error {
 	if err != nil {
 		return err
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(c.Value)
+	return o.openValue(purpose, c.Value, v)
+}
+
+// openValue reads a value sealed for purpose into v.
+func (o *OIDC) openValue(purpose, value string, v any) error {
+	raw, err := base64.RawURLEncoding.DecodeString(value)
 	n := o.aead.NonceSize()
 	if err != nil || len(raw) < n {
 		return errors.New("malformed cookie")
@@ -162,6 +201,12 @@ func (o *OIDC) open(purpose string, r *http.Request, name string, v any) error {
 	}
 	return json.Unmarshal(plain, v)
 }
+
+// resendTTL is how long the browser keeps the session and tenant cookies past
+// their sealed expiry, and how long a resend field stays valid. The sealed
+// expiry alone decides whether a session is alive; the extra time only lets the
+// "sign-in ended" page name who and where a form was sent from.
+const resendTTL = 24 * time.Hour
 
 // setCookie sets (or, with an empty value, clears) an HttpOnly cookie, Secure
 // when the public URL is https. SameSite is Lax: the callback is a cross-site
@@ -215,13 +260,20 @@ func (o *OIDC) authenticator(bearer api.Authenticator) api.Authenticator {
 		if selected == "" {
 			selected = o.chosen(r, s)
 		}
-		p, err := o.c.Select(sdd.Principal{Subject: s.Subject, TenantID: sdd.TenantID(s.Tenant), Groups: s.Groups}, selected)
+		if selected == "" && len(o.c.Tenants(s.Groups)) > 1 {
+			return sdd.Principal{}, errChooseTenant
+		}
+		p, err := o.c.Select(s.principal(), selected)
 		if err != nil {
 			return sdd.Principal{}, err
 		}
 		return o.c.Resolve(p), nil
 	}
 }
+
+// errChooseTenant is a login in several tenants that has chosen none: a page
+// shows the choice, anything else is refused as forbidden.
+var errChooseTenant = fmt.Errorf("%w: choose a tenant first: open a page and pick one", sdd.ErrForbidden)
 
 // loginHeader is the layout's login data: the tenants to offer (only when
 // several are granted), the one in force and the page to return to.
@@ -341,7 +393,7 @@ func (o *OIDC) choose(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	o.setCookie(w, tenantCookie, v, time.Unix(s.Expiry, 0))
+	o.setCookie(w, tenantCookie, v, time.Unix(s.Expiry, 0).Add(resendTTL))
 	http.Redirect(w, r, safeNext(r.PostFormValue("next")), http.StatusSeeOther)
 	return nil
 }
@@ -388,14 +440,17 @@ func (o *OIDC) callback(w http.ResponseWriter, r *http.Request) error {
 		return errors.New("id token claims unreadable")
 	}
 	pr := o.c.Map(claims, id.Subject)
-	v, err := o.seal("session", session{Subject: pr.Subject, Tenant: string(pr.TenantID), Groups: pr.Groups, Expiry: id.Expiry.Unix()})
+	// The ID token is verified above, expiry included; the session then lasts
+	// SessionTTL from now, whatever the token's own (often 60 s) expiry is.
+	end := o.c.Now().Add(o.c.SessionTTL)
+	v, err := o.seal("session", session{Subject: pr.Subject, Tenant: string(pr.TenantID), Groups: pr.Groups, Expiry: end.Unix()})
 	if err != nil {
 		return err
 	}
 	if len(v) > maxCookie {
 		return errCookieTooLarge
 	}
-	o.setCookie(w, sessionCookie, v, id.Expiry)
+	o.setCookie(w, sessionCookie, v, end.Add(resendTTL))
 	o.setCookie(w, tenantCookie, "", time.Time{}) // a new login starts without a stored choice
 	http.Redirect(w, r, p.Next, http.StatusSeeOther)
 	return nil
