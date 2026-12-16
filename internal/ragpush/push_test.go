@@ -403,16 +403,48 @@ type closeSpy struct {
 
 func (c *closeSpy) Close() error { c.closed = true; return nil }
 
-func TestRequestBodyIsClosedWhenNoTokenCanBeHad(t *testing.T) {
+func TestRoundTripClosesTheBodyWhenNoTokenCanBeHad(t *testing.T) {
 	idp := newTokenEndpoint(t, http.StatusUnauthorized)
-	client := ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	rt := ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL}).Transport
 	body := &closeSpy{Reader: strings.NewReader("x")}
 	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://127.0.0.1:1/", body)
-	if resp, err := client.Do(req); err == nil {
+	if resp, err := rt.RoundTrip(req); err == nil {
 		_ = resp.Body.Close()
 		t.Fatal("request went out without a token")
 	}
 	if !body.closed {
-		t.Error("the request body was not closed")
+		t.Error("the first try left the body open")
+	}
+}
+
+func TestRoundTripClosesTheRepeatBodyWhenNoNewTokenCanBeHad(t *testing.T) {
+	var mu sync.Mutex
+	tokens := 0
+	idp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		tokens++
+		n := tokens
+		mu.Unlock()
+		if n > 1 {
+			http.Error(w, "denied", http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"tok-1","token_type":"Bearer","expires_in":300}`))
+	}))
+	t.Cleanup(idp.Close)
+	rag := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
+	t.Cleanup(rag.Close)
+	rt := ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL}).Transport
+	first := &closeSpy{Reader: strings.NewReader("x")}
+	repeat := &closeSpy{Reader: strings.NewReader("x")}
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodPost, rag.URL, first)
+	req.GetBody = func() (io.ReadCloser, error) { return repeat, nil }
+	if resp, err := rt.RoundTrip(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("the repeat went out without a token")
+	}
+	if !repeat.closed {
+		t.Error("the repeat left its body open")
 	}
 }
