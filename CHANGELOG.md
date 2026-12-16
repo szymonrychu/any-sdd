@@ -11,6 +11,10 @@
 - The any-sdd skill documents the claim flow: approval works in the web UI and over MCP for anyone in the approvers group, and an agent that claims a spec's work approves it, then closes the tasks, sets done, writes the retro and archives.
 - Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped. Autolinks with a URL goldmark treats as dangerous in links (`javascript:`, `vbscript:`, `file:`, and `data:` except png, gif, jpeg, webp and svg+xml images) get an empty href, and table column alignment is visible.
 
+### Fixed
+
+- CLI: `any-sdd login --device` now sends a PKCE (S256) challenge with the device authorization request and the verifier with the token request, so it works with an identity provider whose client requires PKCE (it failed with "Missing parameter: code_challenge_method"). Refresh is unchanged.
+
 ## v0.8.1 - 2026-12-14
 
 Cards in the spec editor and graph show their whole text.
