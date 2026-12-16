@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
+	"github.com/szymonrychu/any-sdd/internal/oidcsession"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/store"
 )
@@ -34,6 +35,10 @@ func New(ctx context.Context, cfg *config.Config, tenant string) (*Engine, error
 
 // Close closes the store.
 func (e *Engine) Close() error { return e.st.Close() }
+
+// Sessions is the store of the web UI's browser sessions, for the web login:
+// internal/web must not import the store.
+func (e *Engine) Sessions() oidcsession.Store { return e.st.Sessions() }
 
 // Ping checks the store is reachable.
 func (e *Engine) Ping(ctx context.Context) error { return e.st.Ping(ctx) }

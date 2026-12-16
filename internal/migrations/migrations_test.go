@@ -16,7 +16,7 @@ import (
 
 var tables = []string{
 	"specs", "plan_docs", "research_docs", "impl_plan_docs", "retro_docs",
-	"approvals", "tasks", "cards", "edges", "events", "rag_cursor",
+	"approvals", "tasks", "cards", "edges", "events", "rag_cursor", "ui_sessions",
 }
 
 func openSQLite(t *testing.T) *sql.DB {
