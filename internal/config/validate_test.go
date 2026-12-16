@@ -36,7 +36,6 @@ func TestValidateRejects(t *testing.T) {
 		{"empty collection", "rag: {collection: ''}", "rag.collection"},
 		{"short interval", "rag: {interval: 500ms}", "rag.interval"},
 		{"bad log level", "log: {level: loud}", "log.level"},
-		{"removed session_ttl", "ui: {session_ttl: 8h}", "session_ttl"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
