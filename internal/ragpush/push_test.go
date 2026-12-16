@@ -2,6 +2,7 @@ package ragpush_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"maps"
 	"mime"
@@ -35,10 +36,13 @@ type upload struct {
 // fakeRAG records uploads and answers 500 while fail > 0.
 type fakeRAG struct {
 	*httptest.Server
-	mu      sync.Mutex
-	got     []upload
-	fail    int
-	attempt int
+	mu        sync.Mutex
+	got       []upload
+	fail      int
+	attempt   int
+	revoked   string // answers 401 to this bearer token
+	refuseAll bool   // answers 401 to every request
+	tried     int    // requests that reached the handler
 }
 
 func newFakeRAG(t *testing.T) *fakeRAG {
@@ -47,6 +51,11 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.attempt++
+		f.tried++
+		if f.refuseAll || (f.revoked != "" && r.Header.Get("Authorization") == "Bearer "+f.revoked) {
+			http.Error(w, "revoked", http.StatusUnauthorized)
+			return
+		}
 		if f.fail > 0 {
 			f.fail--
 			http.Error(w, "boom", http.StatusInternalServerError)
@@ -77,6 +86,12 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+func (f *fakeRAG) attempts() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.tried
 }
 
 func (f *fakeRAG) uploads() []upload {
@@ -293,5 +308,90 @@ func TestOnlyTouchedSpecsPushed(t *testing.T) {
 	}
 	if rep, err := f.pushOnce(); err != nil || rep.Specs != 0 || len(f.rag.uploads()) != 3 {
 		t.Fatalf("idle pass %+v %v uploads %d", rep, err, len(f.rag.uploads()))
+	}
+}
+
+// numberedTokenEndpoint issues tok-1, tok-2, ... each valid for expiresIn
+// seconds, and counts the requests.
+type numberedTokenEndpoint struct {
+	*httptest.Server
+	mu sync.Mutex
+	n  int
+}
+
+func newNumberedTokenEndpoint(t *testing.T, expiresIn int) *numberedTokenEndpoint {
+	t.Helper()
+	e := &numberedTokenEndpoint{}
+	e.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		e.mu.Lock()
+		e.n++
+		n := e.n
+		e.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"access_token":"tok-%d","token_type":"Bearer","expires_in":%d}`, n, expiresIn)
+	}))
+	t.Cleanup(e.Close)
+	return e
+}
+
+func (e *numberedTokenEndpoint) fetched() int {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.n
+}
+
+func clientCredentialsFixture(t *testing.T, idp *numberedTokenEndpoint) *fixture {
+	t.Helper()
+	f := newFixture(t)
+	f.push.Token = ""
+	f.push.HTTP = ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	return f
+}
+
+func TestPushFetchesANewTokenOnA401AndRepeatsTheUpload(t *testing.T) {
+	idp := newNumberedTokenEndpoint(t, 300)
+	f := clientCredentialsFixture(t, idp)
+	f.rag.revoked = "tok-1" // revoked at the issuer well before its expires_in
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if ups := f.rag.uploads(); len(ups) != 1 || ups[0].auth != "Bearer tok-2" || idp.fetched() != 2 {
+		t.Fatalf("uploads %+v, %d token requests; want one upload with tok-2 after two token requests", ups, idp.fetched())
+	}
+	f.spec("beta") // the new token stays in use: no further token request
+	if _, err := f.pushOnce(); err != nil || idp.fetched() != 2 {
+		t.Fatalf("second pass: %v, %d token requests, want 2", err, idp.fetched())
+	}
+}
+
+func TestPushRepeatsAfterA401OnlyOnce(t *testing.T) {
+	idp := newNumberedTokenEndpoint(t, 300)
+	f := clientCredentialsFixture(t, idp)
+	f.rag.revoked = "tok-1"
+	f.push.HTTP = ragpush.HTTPClient(t.Context(), config.RAG{ClientID: "sdd-client", ClientSecret: "sdd-secret", TokenURL: idp.URL})
+	f.rag.refuseAll = true
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("err %v, want a 401 after one repeat", err)
+	}
+	if idp.fetched() != 2 || f.rag.attempts() != 2 {
+		t.Fatalf("%d token requests and %d uploads, want 2 and 2", idp.fetched(), f.rag.attempts())
+	}
+}
+
+func TestPushFetchesANewTokenBeforeExpiresInRunsOut(t *testing.T) {
+	idp := newNumberedTokenEndpoint(t, 5) // inside the margin of the token source: due at once
+	f := clientCredentialsFixture(t, idp)
+	f.spec("alpha")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	f.spec("beta")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if ups := f.rag.uploads(); len(ups) != 2 || ups[0].auth != "Bearer tok-1" || ups[1].auth != "Bearer tok-2" {
+		t.Fatalf("uploads %+v, want tok-1 then tok-2", ups)
 	}
 }
