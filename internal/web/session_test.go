@@ -427,3 +427,81 @@ func TestPostAfterSessionEndOversizedBodyIsNotEchoed(t *testing.T) {
 		t.Errorf("oversized POST after the session ended = %d, want a refusal with nothing echoed", resp.StatusCode)
 	}
 }
+
+func TestResendThatMeetsAnEndedSessionKeepsItsOriginalLogin(t *testing.T) {
+	e, clock := endedWith(t, loginOpt{})
+	form := typedForm(t, e) // typed as alice
+	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"eng"}, "exp": time.Now().Add(48 * time.Hour).Unix()})
+	e.follow(t, e.base+"/specs")  // the browser now holds bob's cookies
+	*clock = clock.Add(time.Hour) // and that session ended too
+
+	resp, body := e.postRaw(t, "/_test/echo", form)
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "alice") || strings.Contains(body, "bob") {
+		t.Fatalf("resend into a second ended session = %d, want 401 naming alice only: %s", resp.StatusCode, body)
+	}
+	again := hidden(body)
+	if again.Get("_resend") == "" || again.Get("body_json") != typed {
+		t.Fatalf("form %q lacks the resend field or the text", again)
+	}
+	// The new token still opens to alice: signed in as bob it is refused, as alice it saves.
+	e.follow(t, e.base+"/specs")
+	resp, body = e.postRaw(t, "/_test/echo", again)
+	wantKept(t, "token of alice under bob", resp, body, true, "different login", "alice")
+	*clock = clock.Add(time.Hour)
+	e.issuer.SetLogin(map[string]any{"sub": "alice", "groups": []string{"eng"}, "exp": time.Now().Add(48 * time.Hour).Unix()})
+	e.follow(t, e.base+"/specs")
+	if resp, got := e.postRaw(t, "/_test/echo", again); resp.StatusCode != http.StatusOK || got != typed {
+		t.Errorf("resend as alice = %d %q, want the exact text", resp.StatusCode, got)
+	}
+}
+
+func TestResendThatMeetsAnEndedSessionKeepsItsOriginalTenant(t *testing.T) {
+	e, clock := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"eng", "ops"}}, func(e *loginEnv) {
+		if code := e.pick(t, "beta"); code != http.StatusSeeOther {
+			t.Fatalf("pick = %d", code)
+		}
+	})
+	form := typedForm(t, e) // typed in beta
+	e.follow(t, e.base+"/specs")
+	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
+		t.Fatalf("pick gamma = %d", code)
+	}
+	*clock = clock.Add(time.Hour) // the gamma session ended
+
+	resp, body := e.postRaw(t, "/_test/echo", form)
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "beta") || strings.Contains(body, "gamma") {
+		t.Fatalf("resend into a second ended session = %d, want 401 naming beta only: %s", resp.StatusCode, body)
+	}
+	again := hidden(body)
+	e.follow(t, e.base+"/specs")
+	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
+		t.Fatalf("pick gamma = %d", code)
+	}
+	resp, body = e.postRaw(t, "/_test/echo", again)
+	wantKept(t, "token of beta under gamma", resp, body, true, "different tenant", "beta")
+	if code := e.pick(t, "beta"); code != http.StatusSeeOther {
+		t.Fatalf("pick beta = %d", code)
+	}
+	if resp, got := e.postRaw(t, "/_test/echo", again); resp.StatusCode != http.StatusOK || got != typed {
+		t.Errorf("resend in beta = %d %q, want the exact text", resp.StatusCode, got)
+	}
+}
+
+func TestResendWithBrokenTokenMeetingAnEndedSessionShowsTextReadOnly(t *testing.T) {
+	e, _ := endedWith(t, loginOpt{})
+	form := typedForm(t, e)
+	for name, f := range map[string]url.Values{
+		"garbage":   {"csrf": form["csrf"], "body_json": form["body_json"], "_resend": {"x"}},
+		"wrongpath": form,
+	} {
+		path := "/_test/echo"
+		if name == "wrongpath" {
+			path = "/_test/post"
+		}
+		resp, body := e.postRaw(t, path, f)
+		if resp.StatusCode != http.StatusUnauthorized || strings.Contains(body, `name="_resend"`) || strings.Contains(body, "Send again</button>") {
+			t.Errorf("%s: %d, want 401 read-only: %s", name, resp.StatusCode, body)
+		}
+		wantAll(t, body, "could not be tied", "Nothing was saved", "<textarea readonly", "line &lt;two&gt;")
+	}
+}
