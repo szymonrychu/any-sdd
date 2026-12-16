@@ -537,3 +537,24 @@ func TestResendWithBrokenTokenMeetingAnEndedSessionShowsTextReadOnly(t *testing.
 		wantAll(t, body, "could not be tied", "Nothing was saved", "<textarea readonly", "line &lt;two&gt;")
 	}
 }
+
+func TestOnlyThe401OfTheEndedPageChallenges(t *testing.T) {
+	e := ended(t)
+	resp, _ := e.postRaw(t, "/_test/echo", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
+	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(resp.Header.Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Errorf("ended page = %d, WWW-Authenticate %q, want a challenge", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+	}
+
+	three, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"eng", "ops"}}, func(e *loginEnv) { e.pick(t, "beta") })
+	form := typedForm(t, three)
+	three.follow(t, three.base+"/specs")
+	three.setCookie("anysdd_tenant", "") // none chosen: the page is a 403
+	if resp, _ := three.postRaw(t, "/_test/echo", form); resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" {
+		t.Errorf("403 of the ended page: %d %q, want no challenge", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+	}
+
+	down, _ := unreachable(t, loginOpt{})
+	if resp, _ := down.postRaw(t, "/_test/echo", url.Values{"csrf": {down.cookie("anysdd_csrf")}, "body_json": {typed}}); resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("WWW-Authenticate") != "" {
+		t.Errorf("503 of the ended page: %d %q, want no challenge", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+	}
+}

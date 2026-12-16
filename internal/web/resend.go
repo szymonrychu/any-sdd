@@ -158,6 +158,9 @@ func (h *handler) endedPage(w http.ResponseWriter, r *http.Request, code int, le
 			data["Fields"] = hiddenFields(fields) + template.HTML(`<input type="hidden" name="`+resendField+`" value="`+template.HTMLEscapeString(sealed)+`">`) //nolint:gosec // a literal and an escaped value
 		}
 	}
+	if code == http.StatusUnauthorized && h.o.Resource != nil {
+		w.Header().Set("WWW-Authenticate", h.o.Resource.ChallengeFor(r))
+	}
 	w.Header().Set("Cache-Control", "private, no-store")
 	h.render(w, r, code, "sessionended.html", data)
 }
