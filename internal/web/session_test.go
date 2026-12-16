@@ -20,58 +20,49 @@ func hidden(body string) url.Values {
 	return out
 }
 
-// shortToken is the claim set of a login whose ID token lives 60 seconds, the
-// default of a Keycloak realm.
-func shortToken() map[string]any { return map[string]any{"exp": time.Now().Add(time.Minute).Unix()} }
-
-func TestSessionLivesTheConfiguredTTLNotTheIDToken(t *testing.T) {
+func TestSessionOutlivesManyTokensAndEndsWhenTheIssuerSaysIdle(t *testing.T) {
 	clock := time.Now()
-	ttl := 10 * time.Minute
-	e := startLogin(t, loginOpt{now: func() time.Time { return clock }, ttl: ttl, login: shortToken(), tenancy: threeTenants, groups: []string{"ops"}})
+	e := startLogin(t, loginOpt{now: func() time.Time { return clock }, access: time.Minute, idle: 10 * time.Minute, tenancy: threeTenants, groups: []string{"ops"}})
 	e.follow(t, e.base+"/specs")
 	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 		t.Fatalf("pick = %d", code)
 	}
-	start := clock
-	for name, at := range map[string]time.Duration{"61s": 61 * time.Second, "ttl-1s": ttl - time.Second} {
-		clock = start.Add(at)
+	for range 40 { // twenty minutes of use: no limit of our own, only the issuer's idle time
+		clock = clock.Add(30 * time.Second)
 		resp, _ := e.get(t, e.base+"/specs")
 		if resp.StatusCode != http.StatusOK || e.svc.principal().TenantID != "gamma" {
-			t.Errorf("at %s: %d tenant %q, want 200 and the chosen tenant", name, resp.StatusCode, e.svc.principal().TenantID)
+			t.Fatalf("at %s: %d tenant %q, want 200 and the chosen tenant", clock, resp.StatusCode, e.svc.principal().TenantID)
 		}
 	}
-	clock = start.Add(ttl)
+	if e.issuer.Refreshes() < 10 {
+		t.Errorf("%d refreshes", e.issuer.Refreshes())
+	}
+	clock = clock.Add(11 * time.Minute) // nobody used it
 	resp, _ := e.get(t, e.base+"/specs")
-	wantLoginRedirect(t, "at ttl", resp)
+	wantLoginRedirect(t, "after the idle time", resp)
 	if resp := e.post(t, "/_test/post", url.Values{"csrf": {e.cookie("anysdd_csrf")}}); resp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("POST at ttl = %d, want 401", resp.StatusCode)
+		t.Errorf("POST after the idle time = %d, want 401", resp.StatusCode)
 	}
 }
 
-func TestSessionAndChoiceCookiesEndAtTheTTL(t *testing.T) {
-	ttl := time.Hour
-	e := startLogin(t, loginOpt{ttl: ttl, login: shortToken(), tenancy: threeTenants, groups: []string{"ops"}})
-	before := time.Now()
+func TestSessionAndChoiceCookiesCarryTheBrowserMaximumNotALifetime(t *testing.T) {
+	e := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
 	resp, _ := e.get(t, e.walkToCallback(t))
-	var exp time.Time
-	for _, c := range resp.Cookies() {
-		if c.Name == "anysdd_session" {
-			exp = c.Expires
+	maxAge := func(resp *http.Response, name string) int {
+		for _, c := range resp.Cookies() {
+			if c.Name == name {
+				return c.MaxAge
+			}
 		}
+		return 0
 	}
-	if exp.Before(before.Add(ttl+24*time.Hour-time.Second)) || exp.After(time.Now().Add(ttl+24*time.Hour+time.Second)) {
-		t.Errorf("session cookie expires %s, want the ttl plus the 24 h the browser keeps it (%s) from now", exp, ttl)
+	if got := maxAge(resp, "anysdd_session"); got != 400*24*3600 {
+		t.Errorf("session cookie Max-Age %d, want 400 days", got)
 	}
 	e.follow(t, e.base+"/specs")
 	resp = e.post(t, "/auth/tenant", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "tenant": {"beta"}})
-	var choice time.Time
-	for _, c := range resp.Cookies() {
-		if c.Name == "anysdd_tenant" {
-			choice = c.Expires
-		}
-	}
-	if !choice.Equal(exp) {
-		t.Errorf("tenant cookie expires %s, want the session's %s", choice, exp)
+	if got := maxAge(resp, "anysdd_tenant"); got != 400*24*3600 {
+		t.Errorf("tenant cookie Max-Age %d, want 400 days", got)
 	}
 }
 
@@ -84,7 +75,8 @@ func TestIDTokenIsStillVerifiedAtTheCallback(t *testing.T) {
 	}
 }
 
-// ended signs in, loads a page for the CSRF cookie and moves the clock past the session.
+// ended signs in, loads a page for the CSRF cookie, has the issuer end the login
+// and moves the clock past the token, so that the next use refreshes and finds out.
 func ended(t *testing.T) *loginEnv {
 	t.Helper()
 	e, _ := endedWith(t, loginOpt{})
@@ -98,14 +90,13 @@ func endedWith(t *testing.T, o loginOpt, prep ...func(*loginEnv)) (*loginEnv, *t
 	clock := new(time.Time)
 	*clock = time.Now()
 	o.now = func() time.Time { return *clock }
-	o.ttl = 5 * time.Minute
-	o.login = map[string]any{"exp": clock.Add(48 * time.Hour).Unix()}
 	e := startLogin(t, o)
 	e.follow(t, e.base+"/specs")
 	for _, f := range prep {
 		f(e)
 	}
-	*clock = clock.Add(time.Hour)
+	e.issuer.EndSessions() // the identity provider ended it; the next use finds out
+	*clock = clock.Add(time.Hour + time.Minute)
 	return e, clock
 }
 
@@ -203,8 +194,8 @@ func TestAuthRoutesKeepAPlainAnswerAfterSessionEnd(t *testing.T) {
 		t.Errorf("tenant after the session ended = %d: %s", resp.StatusCode, body)
 	}
 	resp, _ = e.postRaw(t, "/auth/logout", url.Values{"csrf": {csrf}})
-	if resp.StatusCode != http.StatusSeeOther {
-		t.Errorf("logout after the session ended = %d, want 303", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK { // the page that goes on to the issuer's end session endpoint
+		t.Errorf("logout after the session ended = %d, want 200", resp.StatusCode)
 	}
 }
 
@@ -297,7 +288,7 @@ func TestExpiredSessionNeverAuthenticatesWithKeptCookies(t *testing.T) {
 func TestResendRefusedForAnotherLogin(t *testing.T) {
 	e, _ := endedWith(t, loginOpt{})
 	form := typedForm(t, e)
-	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"eng"}, "exp": time.Now().Add(48 * time.Hour).Unix()})
+	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"eng"}})
 	e.follow(t, e.base+"/specs")
 	resp, body := e.postRaw(t, "/_test/echo", form)
 	wantKept(t, "other login", resp, body, true, "different login", "alice")
@@ -311,7 +302,8 @@ func TestResendTenantMustMatch(t *testing.T) {
 	})
 	form := typedForm(t, e)
 	wantAll(t, hiddenPage(t, e, form), "beta")
-	e.follow(t, e.base+"/specs") // a new sign-in: the tenant choice starts empty
+	e.follow(t, e.base+"/specs")     // a new sign-in of the same person keeps the choice ...
+	e.setCookie("anysdd_tenant", "") // ... so the cookie is dropped by hand: none chosen
 
 	// No tenant chosen yet: the text is kept and says what to do.
 	resp, body := e.postRaw(t, "/_test/echo", form)
@@ -391,19 +383,6 @@ func TestEndedPageWithoutReadableCookieShowsTextReadOnly(t *testing.T) {
 	}
 }
 
-func TestNonPositiveSessionTTLTakesTheDefault(t *testing.T) {
-	clock := time.Now()
-	e := startLogin(t, loginOpt{now: func() time.Time { return clock }, ttl: -time.Minute})
-	e.follow(t, e.base+"/specs")
-	clock = clock.Add(7 * time.Hour)
-	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK {
-		t.Errorf("at 7h = %d, want the 8h default", resp.StatusCode)
-	}
-	clock = clock.Add(2 * time.Hour)
-	resp, _ := e.get(t, e.base+"/specs")
-	wantLoginRedirect(t, "at 9h", resp)
-}
-
 func TestHTMXErrorPagesRetargetTheBody(t *testing.T) {
 	e := startLogin(t, loginOpt{})
 	e.follow(t, e.base+"/specs")
@@ -428,12 +407,19 @@ func TestPostAfterSessionEndOversizedBodyIsNotEchoed(t *testing.T) {
 	}
 }
 
+// bobSignsIn signs bob in, in the browser that held alice.
+func bobSignsIn(t *testing.T, e *loginEnv) {
+	t.Helper()
+	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"eng"}})
+	e.follow(t, e.base+"/specs")
+}
+
 func TestResendThatMeetsAnEndedSessionKeepsItsOriginalLogin(t *testing.T) {
 	e, clock := endedWith(t, loginOpt{})
 	form := typedForm(t, e) // typed as alice
-	e.issuer.SetLogin(map[string]any{"sub": "bob", "groups": []string{"eng"}, "exp": time.Now().Add(48 * time.Hour).Unix()})
-	e.follow(t, e.base+"/specs")  // the browser now holds bob's cookies
-	*clock = clock.Add(time.Hour) // and that session ended too
+	bobSignsIn(t, e)
+	e.issuer.EndSessions()
+	*clock = clock.Add(time.Hour + time.Minute) // bob's session ended too
 
 	resp, body := e.postRaw(t, "/_test/echo", form)
 	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "alice") || strings.Contains(body, "bob") {
@@ -443,15 +429,60 @@ func TestResendThatMeetsAnEndedSessionKeepsItsOriginalLogin(t *testing.T) {
 	if again.Get("_resend") == "" || again.Get("body_json") != typed {
 		t.Fatalf("form %q lacks the resend field or the text", again)
 	}
-	// The new token still opens to alice: signed in as bob it is refused, as alice it saves.
-	e.follow(t, e.base+"/specs")
+	// The token still opens to alice: as bob it is refused, as alice it saves.
+	bobSignsIn(t, e)
 	resp, body = e.postRaw(t, "/_test/echo", again)
 	wantKept(t, "token of alice under bob", resp, body, true, "different login", "alice")
-	*clock = clock.Add(time.Hour)
-	e.issuer.SetLogin(map[string]any{"sub": "alice", "groups": []string{"eng"}, "exp": time.Now().Add(48 * time.Hour).Unix()})
+	e.issuer.EndSessions()
+	*clock = clock.Add(time.Hour + time.Minute) // bob's session ended: alice signs in
+	e.issuer.SetLogin(map[string]any{"sub": "alice", "groups": []string{"eng"}})
 	e.follow(t, e.base+"/specs")
 	if resp, got := e.postRaw(t, "/_test/echo", again); resp.StatusCode != http.StatusOK || got != typed {
 		t.Errorf("resend as alice = %d %q, want the exact text", resp.StatusCode, got)
+	}
+}
+
+func TestResendThatMeetsAnUnreachableIssuerKeepsItsOriginalLogin(t *testing.T) {
+	clock := new(time.Time)
+	*clock = time.Now()
+	e := startLogin(t, loginOpt{now: func() time.Time { return *clock }, access: time.Minute})
+	e.follow(t, e.base+"/specs")
+	e.issuer.EndSessions()
+	*clock = clock.Add(2 * time.Minute)
+	form := typedForm(t, e) // typed as alice, her session ended
+	bobSignsIn(t, e)
+	e.issuer.SetDown(true)
+	*clock = clock.Add(2 * time.Minute) // bob's session cannot be renewed
+
+	resp, body := e.postRaw(t, "/_test/echo", form)
+	if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(body, "alice") || strings.Contains(body, "bob") {
+		t.Fatalf("resend while the issuer is down = %d, want 503 naming alice only: %s", resp.StatusCode, body)
+	}
+	again := hidden(body)
+	if again.Get("_resend") == "" {
+		t.Fatalf("form %q lacks the resend field", again)
+	}
+	e.issuer.SetDown(false)
+	*clock = clock.Add(6 * time.Second)
+	resp, body = e.postRaw(t, "/_test/echo", again) // bob is signed in: alice's text must not be saved as bob
+	wantKept(t, "token of alice under bob", resp, body, true, "different login", "alice")
+
+	e.issuer.SetDown(true)
+	*clock = clock.Add(2 * time.Minute)
+	broken := url.Values{"csrf": form["csrf"], "body_json": form["body_json"], "_resend": {"x"}}
+	resp, body = e.postRaw(t, "/_test/echo", broken)
+	if resp.StatusCode != http.StatusServiceUnavailable || strings.Contains(body, `name="_resend"`) || strings.Contains(body, "Send again</button>") ||
+		!strings.Contains(body, "could not be tied") || !strings.Contains(body, "<textarea readonly") {
+		t.Errorf("broken token while the issuer is down = %d, want 503 read-only: %s", resp.StatusCode, body)
+	}
+}
+
+func TestEndedSessionWithSeveralTenantsAndNoneChosenIsShownReadOnly(t *testing.T) {
+	e, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"eng", "ops"}})
+	resp, body := e.postRaw(t, "/_test/echo", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
+	if resp.StatusCode != http.StatusUnauthorized || strings.Contains(body, `name="_resend"`) || strings.Contains(body, "Send again</button>") ||
+		!strings.Contains(body, "<textarea readonly") || !strings.Contains(body, "line &lt;two&gt;") {
+		t.Errorf("no tenant was chosen = %d, want 401 with the text read-only: %s", resp.StatusCode, body)
 	}
 }
 
@@ -466,7 +497,8 @@ func TestResendThatMeetsAnEndedSessionKeepsItsOriginalTenant(t *testing.T) {
 	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 		t.Fatalf("pick gamma = %d", code)
 	}
-	*clock = clock.Add(time.Hour) // the gamma session ended
+	e.issuer.EndSessions()
+	*clock = clock.Add(time.Hour + time.Minute) // the gamma session ended
 
 	resp, body := e.postRaw(t, "/_test/echo", form)
 	if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "beta") || strings.Contains(body, "gamma") {

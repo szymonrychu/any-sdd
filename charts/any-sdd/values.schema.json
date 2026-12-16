@@ -18,17 +18,7 @@
     "global": {"type": "object"},
     "replicaCount": {"type": "integer", "minimum": 1},
     "insecure": {"type": "boolean"},
-    "config": {
-      "type": "object",
-      "properties": {
-        "ui": {
-          "type": "object",
-          "properties": {
-            "session_ttl": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"}
-          }
-        }
-      }
-    },
+    "config": {"type": "object"},
     "database": {
       "type": "object",
       "additionalProperties": false,
