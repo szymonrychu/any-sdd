@@ -26,7 +26,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd graph](any-sdd_graph.md)	 - Show the task graph of a spec
 * [any-sdd history](any-sdd_history.md)	 - List history events in ascending order
 * [any-sdd login](any-sdd_login.md)	 - Sign in to the remote instance and cache the token
-* [any-sdd logout](any-sdd_logout.md)	 - Forget the cached token of the remote instance
+* [any-sdd logout](any-sdd_logout.md)	 - Revoke and forget the cached token of the remote instance
 * [any-sdd mcp](any-sdd_mcp.md)	 - Run the MCP server over stdio (proxies to the remote when remote.url is set)
 * [any-sdd migrate](any-sdd_migrate.md)	 - Apply pending database migrations to the local database and exit
 * [any-sdd outline](any-sdd_outline.md)	 - Read and publish a document's card tree

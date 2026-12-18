@@ -35,7 +35,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `server.listen` | `ANY_SDD_SERVER__LISTEN` | string | `127.0.0.1:8080` | HTTP listen address. |
 | `server.roles` | `ANY_SDD_SERVER__ROLES` | list of string | `api,mcp,ui` | Roles the server runs: api, mcp, ui, worker. |
 | `server.public_url` | `ANY_SDD_SERVER__PUBLIC_URL` | string |  | Externally visible base URL, used in OAuth metadata and links. |
-| `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. |
+| `ui.session_key` | `ANY_SDD_UI__SESSION_KEY` | string | `${ANY_SDD_UI_SESSION_KEY}` | Secret that seals UI sessions and cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. How long a web login lasts is decided by the identity provider, not here. |
 | `rag.url` | `ANY_SDD_RAG__URL` | string |  | Base URL of the any-rag instance; required by the worker role and rag push. |
 | `rag.token` | `ANY_SDD_RAG__TOKEN` | string |  | Bearer token sent to any-rag; normally set through ANY_SDD_RAG__TOKEN. Refused with an http rag.url other than loopback. |
 | `rag.token_url` | `ANY_SDD_RAG__TOKEN_URL` | string |  | OAuth token endpoint for the client credentials grant; with client_id and client_secret, replaces token. |

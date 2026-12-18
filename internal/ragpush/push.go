@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -23,17 +24,80 @@ import (
 const httpTimeout = 30 * time.Second
 
 // HTTPClient is the client for any-rag requests: with a client secret it
-// fetches and refreshes a client credentials token and sends it as the bearer
-// token; otherwise it is a plain client (the static token is set by Pusher).
+// fetches a client credentials token, sends it as the bearer token, fetches a
+// new one before expires_in runs out and once more when any-rag answers 401
+// (contract rule 18); otherwise it is a plain client (the static token is set
+// by Pusher).
 func HTTPClient(ctx context.Context, c config.RAG) *http.Client {
 	plain := &http.Client{Timeout: httpTimeout}
 	if c.ClientSecret == "" {
 		return plain
 	}
 	cc := &clientcredentials.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, TokenURL: c.TokenURL}
-	client := cc.Client(context.WithValue(ctx, oauth2.HTTPClient, plain))
-	client.Timeout = httpTimeout
-	return client
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, plain)
+	t := &tokenTransport{cfg: cc, ctx: ctx, base: plain.Transport}
+	t.src = t.fresh()
+	return &http.Client{Transport: t, Timeout: httpTimeout}
+}
+
+// tokenTransport sends a client credentials token. oauth2 reuses a token until
+// shortly before its expires_in; on a 401 (a token the issuer no longer
+// accepts, say a revoked one) it fetches a new token and repeats the request
+// once, when the body can be replayed.
+type tokenTransport struct {
+	cfg  *clientcredentials.Config
+	ctx  context.Context //nolint:containedctx // the token requests outlive any one request
+	base http.RoundTripper
+	mu   sync.Mutex
+	src  oauth2.TokenSource
+}
+
+func (t *tokenTransport) fresh() oauth2.TokenSource {
+	return oauth2.ReuseTokenSource(nil, t.cfg.TokenSource(t.ctx))
+}
+
+func (t *tokenTransport) current() oauth2.TokenSource {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.src
+}
+
+// renew drops src unless another request has already replaced it.
+func (t *tokenTransport) renew(src oauth2.TokenSource) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.src == src {
+		t.src = t.fresh()
+	}
+}
+
+func (t *tokenTransport) send(req *http.Request, src oauth2.TokenSource) (*http.Response, error) {
+	tok, err := src.Token()
+	if err != nil {
+		if req.Body != nil {
+			_ = req.Body.Close() // the RoundTripper contract: always close the body
+		}
+		return nil, err
+	}
+	return (&oauth2.Transport{Source: oauth2.StaticTokenSource(tok), Base: t.base}).RoundTrip(req)
+}
+
+func (t *tokenTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	src := t.current()
+	resp, err := t.send(req, src)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || (req.Body != nil && req.GetBody == nil) {
+		return resp, err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	_ = resp.Body.Close()
+	t.renew(src)
+	again := req.Clone(req.Context())
+	if req.Body != nil {
+		if again.Body, err = req.GetBody(); err != nil {
+			return nil, err
+		}
+	}
+	return t.send(again, t.current())
 }
 
 const pageSize = 500

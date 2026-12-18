@@ -14,6 +14,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/szymonrychu/any-sdd/internal/login"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/version"
 )
@@ -533,6 +534,10 @@ func (t tools) public(tool string, err error) error {
 		{sdd.ErrNotImplemented, "not implemented", false},
 	} {
 		if errors.Is(err, m.target) {
+			// A login that ended is the caller's to fix, and its text says how.
+			if errors.Is(err, login.ErrLoginRequired) {
+				return errors.New(login.ErrLoginRequired.Error())
+			}
 			t.log.Info("tool call rejected", "tool", tool, "reason", m.msg)
 			if m.detail {
 				return err

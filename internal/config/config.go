@@ -115,7 +115,7 @@ func (s Server) Has(r Role) bool { return slices.Contains(s.Roles, string(r)) }
 
 // UI configures the web UI.
 type UI struct {
-	SessionKey string `koanf:"session_key" yaml:"session_key"` // Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY.
+	SessionKey string `koanf:"session_key" yaml:"session_key"` // Secret that seals UI sessions and cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. How long a web login lasts is decided by the identity provider, not here.
 }
 
 // RAG configures pushing rendered specs and tasks into an any-rag instance.

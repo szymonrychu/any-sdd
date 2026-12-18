@@ -94,7 +94,11 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 		a(page)
 	}
 	registerOIDC(mux, h)
-	return secure(mux)
+	var root http.Handler = mux
+	if o.OIDC != nil {
+		root = o.OIDC.m.Middleware(mux) // one session resolution per request
+	}
+	return secure(root)
 }
 
 // pair passes the page data along with one item into a nested template.
@@ -123,9 +127,15 @@ func secure(next http.Handler) http.Handler {
 func (h *handler) guard(f pageFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := h.o.Auth(r)
+		if err != nil && h.sessionEnded(w, r, err) {
+			return
+		}
 		if err == nil && r.Method == http.MethodPost {
 			r.Body = http.MaxBytesReader(w, r.Body, api.MaxBody)
 			err = h.checkCSRF(r)
+		}
+		if err == nil && r.Method == http.MethodPost && h.resendGate(w, r, p) {
+			return
 		}
 		if err == nil {
 			err = f(h, p, w, r)
@@ -174,6 +184,10 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if h.o.OIDC != nil && h.o.OIDC.redirect(w, r, err) {
 		return
 	}
+	if errors.Is(err, errChooseTenant) && r.Method == http.MethodGet {
+		h.render(w, r, http.StatusOK, "tenants.html", map[string]any{"Title": "Choose a tenant"})
+		return
+	}
 	var code int
 	var msg string
 	switch {
@@ -191,16 +205,23 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		code, msg = http.StatusBadRequest, "invalid input"
 	case errors.Is(err, sdd.ErrNotImplemented):
 		code, msg = http.StatusNotImplemented, "not implemented"
+	case errors.Is(err, errSignInUnavailable):
+		code, msg = http.StatusServiceUnavailable, errSignInUnavailable.Error()
 	default:
 		code, msg = http.StatusInternalServerError, "internal error"
 	}
 	if code == http.StatusUnauthorized && h.o.Resource != nil {
-		w.Header().Set("WWW-Authenticate", h.o.Resource.Challenge())
+		w.Header().Set("WWW-Authenticate", h.o.Resource.ChallengeFor(r))
 	}
 	if code == http.StatusInternalServerError {
 		h.o.Log.Error("ui request failed", "error", err)
 	}
-	h.render(w, r, code, "error.html", map[string]any{"Title": "Error", "Message": msg})
+	data := map[string]any{"Title": "Error", "Message": msg}
+	if code == http.StatusServiceUnavailable {
+		data["Title"] = "Sign-in service unreachable"
+		w.Header().Set("Retry-After", retryAfter)
+	}
+	h.render(w, r, code, "error.html", data)
 }
 
 // render executes the named page into a buffer first, so a template error
@@ -215,10 +236,14 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	}
 	if _, ok := data["Back"]; !ok {
 		data["Back"] = r.URL.RequestURI()
+		if h.o.OIDC != nil {
+			data["Back"] = h.o.OIDC.nextFor(r) // the page the person is on, not an htmx fragment URL
+		}
 	}
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = csrfToken(w, r)
 	}
+	retargetHTMX(w, r, code, name)
 	var buf bytes.Buffer
 	if err := h.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
 		h.o.Log.Error("ui render failed", "page", name, "error", err)
@@ -242,3 +267,18 @@ func navSection(path string) string {
 }
 
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
+
+// retryAfter is the Retry-After of a 503: oidcsession tries again after 5 seconds.
+const retryAfter = "5"
+
+// retargetHTMX makes a full page answer to an htmx request replace the body.
+// htmx swaps no 4xx answer unless the layout's responseHandling says so (it does
+// for 401, 403 and 503), and without a target the whole layout would land inside a
+// partial hx-target. Every page of those statuses goes through render. The
+// choose-a-tenant page is a 200 full page and is retargeted the same way.
+func retargetHTMX(w http.ResponseWriter, r *http.Request, code int, page string) {
+	if isHTMX(r) && (code == http.StatusUnauthorized || code == http.StatusForbidden || code == http.StatusServiceUnavailable || page == "tenants.html") {
+		w.Header().Set("HX-Retarget", "body")
+		w.Header().Set("HX-Reswap", "innerHTML")
+	}
+}

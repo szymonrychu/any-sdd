@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -38,6 +39,7 @@ type Service struct {
 	token  string
 	hc     *http.Client
 	tenant string // sent as sdd.TenantHeader; "" sends none
+	login  *login.Source
 }
 
 // Option customises New.
@@ -45,6 +47,10 @@ type Option func(*Service)
 
 // WithHTTPClient replaces the HTTP client (tests, custom transports).
 func WithHTTPClient(hc *http.Client) Option { return func(s *Service) { s.hc = hc } }
+
+// WithLogin sends the token of the cached login, asked for per request, when
+// the client has no static token.
+func WithLogin(src *login.Source) Option { return func(s *Service) { s.login = src } }
 
 // WithTenant returns a copy that sends tenant as sdd.TenantHeader on every
 // request. It is a selection only: the remote validates it against the
@@ -76,6 +82,9 @@ func New(rawURL, token string, opts ...Option) (*Service, error) {
 	// Never follow redirects: Go keeps Authorization on same-host redirects, so
 	// an https remote redirecting to http would leak the token.
 	hc := *s.hc
+	if s.login != nil && token == "" {
+		hc.Transport = &login.Transport{Source: s.login, Base: hc.Transport}
+	}
 	hc.CheckRedirect = func(req *http.Request, _ []*http.Request) error {
 		return fmt.Errorf("remote redirected to %s: redirects are refused", req.URL.Redacted())
 	}
@@ -92,32 +101,28 @@ func defaultHTTPClient() *http.Client {
 }
 
 // Open is how the CLI turns a configured remote.url into a service. The
-// returned principal is zero: the remote knows who the caller is.
+// returned principal is zero: the remote knows who the caller is. A token in
+// remote.token is sent as it is; otherwise each request carries the token of
+// 'any-sdd login', refreshed when needed.
 func Open(cfg *config.Config) (sdd.Service, sdd.Principal, error) {
-	token := cfg.Remote.Token
-	if token == "" {
-		var err error
-		if token, err = cachedToken(cfg); err != nil {
-			return nil, sdd.Principal{}, err
-		}
+	var opts []Option
+	if c, err := login.DefaultCache(); err == nil { // no user config dir means no cache to read
+		opts = append(opts, WithLogin(login.NewSource(c, cfg.Remote.URL, login.Params{Issuer: cfg.Auth.OIDC.Issuer, ClientID: cfg.Auth.OIDC.ClientID})))
 	}
-	s, err := New(cfg.Remote.URL, token)
+	s, err := New(cfg.Remote.URL, cfg.Remote.Token, opts...)
 	if err != nil {
 		return nil, sdd.Principal{}, err
 	}
 	return s, sdd.Principal{}, nil
 }
 
-// cachedToken is the token 'any-sdd login' stored for remote.url, refreshed
-// when it has expired; "" when none is cached.
-func cachedToken(cfg *config.Config) (string, error) {
-	c, err := login.DefaultCache()
-	if err != nil {
-		return "", nil // no user config dir, so no cache to read
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	return login.Token(ctx, c, cfg.Remote.URL, login.Params{Issuer: cfg.Auth.OIDC.Issuer, ClientID: cfg.Auth.OIDC.ClientID})
+// loginRequired is ErrLoginRequired as an unauthenticated refusal, so that
+// every frontend shows its text as it is.
+type loginRequired struct{}
+
+func (loginRequired) Error() string { return login.ErrLoginRequired.Error() }
+func (loginRequired) Unwrap() []error {
+	return []error{login.ErrLoginRequired, sdd.ErrUnauthenticated}
 }
 
 // statusErr restores the sdd sentinel a status code stood for.
@@ -127,7 +132,7 @@ func statusErr(code int, msg string) error {
 	}
 	switch code {
 	case http.StatusUnauthorized:
-		return &sdd.Unauthenticated{Reason: "the remote rejected the credentials (set remote.token or ANY_SDD_REMOTE__TOKEN)"}
+		return &sdd.Unauthenticated{Reason: "the remote rejected the credentials (run 'any-sdd login', or set remote.token or ANY_SDD_REMOTE__TOKEN)"}
 	case http.StatusForbidden:
 		return fmt.Errorf("%w: %s", sdd.ErrForbidden, msg)
 	case http.StatusNotFound:
@@ -174,6 +179,9 @@ func (s *Service) call(ctx context.Context, method, path string, q url.Values, i
 		req.Header.Set(sdd.TenantHeader, s.tenant)
 	}
 	resp, err := s.hc.Do(req)
+	if errors.Is(err, login.ErrLoginRequired) {
+		return loginRequired{}
+	}
 	if err != nil {
 		return err // url.Error carries the URL only, never headers
 	}

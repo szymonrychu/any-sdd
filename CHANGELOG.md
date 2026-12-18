@@ -2,14 +2,30 @@
 
 ## Unreleased
 
+## v0.9.0 - 2026-12-16
+
+The identity provider decides how long a web login lasts, and the CLI and stdio MCP refresh their token on every request.
+
 ### Added
 
 - Web: the spec page has a next-step bar under the lifecycle stepper with a button for each allowed move (review, start, done, back to draft, archive) and Approve and Reject while in review. The forms return to the spec page through an optional validated `back` field. A move the service refuses (for example done with open tasks) shows its message on the spec page when the form came from it.
+- Web UI: the identity provider (Keycloak) alone decides how long a web login lasts; there is no session lifetime setting. The session lives in the database (new table `ui_sessions`, migration 00007, not part of backups) and the cookie is only a random handle; the refresh token is kept and used on use (a request with less than 30 seconds or a quarter of the token lifetime left refreshes, one replica at a time, so refresh-token rotation works). Every refresh reads the ID token again, so a removed group stops working within one token lifetime. A session the identity provider ended goes to sign in with `next` set to the page the person was on. An identity provider that cannot be reached keeps the session and answers 503 with `Retry-After` and a page that says the sign-in is kept, after the identity's expiry plus 30 seconds. Groups no longer sit in a cookie, so any number fits. Logout revokes the refresh token, deletes the session and goes to the identity provider's end session endpoint. The tenant choice survives a new sign-in of the same person.
+- Web UI: a POST whose session has ended (401) or cannot be renewed (503) keeps the typed text: the page says nothing was saved and offers "Send again", which posts the same fields to the same path byte for byte, always as the same login in the same tenant it was typed in, even when it meets a second ended session or a 503 (a sealed hidden field is checked before the handler runs; otherwise nothing is saved and the text is kept). The field stays valid for 24 hours and is not single-use, so sending it twice saves it twice. A login in several tenants with none chosen shows the text read-only. The page is `no-store`, shows the fields only after the CSRF check, and htmx requests show it too (401, 403 and 503 answers replace the page body).
+- Web UI: a login in several tenants that has not chosen one gets a page with a button per tenant instead of a 403 (API, MCP and POST stay 403), and the sidebar picker no longer shows a tenant as chosen when none is.
 
 ### Changed
 
+- Upgrade: everybody signs in once after the upgrade (sessions now live in the database). The schema moves to version 7, so a backup made by v0.8.1 is refused by v0.9.0: export again after the upgrade.
+- The CLI and `any-sdd mcp` over stdio ask for the token on every request and refresh it under a lock file next to the cache (a 401 is repeated once with a newer token), so a long command or an MCP session outlives the access token. `mcp` starts without a valid login and answers each call `login required: run 'any-sdd login'`; a new login is picked up without a restart. `any-sdd logout` revokes the refresh token at the identity provider.
+- A refused bearer token gets `error="invalid_token"` in `WWW-Authenticate` (RFC 6750), so a client refreshes its token instead of starting a new login; with no token there is no `error`.
+- New package `internal/oidcsession` that imports nothing from this module; the same files are kept in any-skills (the reference) and other repos.
 - The any-sdd skill documents the claim flow: approval works in the web UI and over MCP for anyone in the approvers group, and an agent that claims a spec's work approves it, then closes the tasks, sets done, writes the retro and archives.
 - Markdown in the web UI is rendered as GitHub flavoured Markdown: tables (scrolling inside cards, bordered in documents), strikethrough, autolinks and task lists. Raw HTML is still dropped. Autolinks with a URL goldmark treats as dangerous in links (`javascript:`, `vbscript:`, `file:`, and `data:` except png, gif, jpeg, webp and svg+xml images) get an empty href, and table column alignment is visible.
+
+### Fixed
+
+- The push to any-rag with client credentials fetches a new token when any-rag answers 401 (a token revoked before its expiry) and repeats the upload once.
+- CLI: `any-sdd login --device` now sends a PKCE (S256) challenge with the device authorization request and the verifier with the token request, so it works with an identity provider whose client requires PKCE (it failed with "Missing parameter: code_challenge_method"). Refresh is unchanged.
 
 ## v0.8.1 - 2026-12-14
 

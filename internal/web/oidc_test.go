@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/auth/authtest"
 	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
+	"github.com/szymonrychu/any-sdd/internal/store"
 	"github.com/szymonrychu/any-sdd/internal/web"
 )
 
@@ -52,8 +55,11 @@ func (s *principalService) principal() sdd.Principal {
 type loginOpt struct {
 	now     func() time.Time
 	tenancy config.Tenancy
-	groups  []string // alice's groups; eng when nil
-	https   bool     // the public URL is https (the callback is then called by hand)
+	groups  []string       // alice's groups; eng when nil
+	https   bool           // the public URL is https (the callback is then called by hand)
+	login   map[string]any // extra claims of the login ID token
+	access  time.Duration  // the issuer's token lifetime; an hour when zero
+	idle    time.Duration  // how long the issuer keeps a login unused; for ever when zero
 }
 
 type loginEnv struct {
@@ -74,7 +80,25 @@ func startLogin(t *testing.T, o loginOpt) *loginEnv {
 		o.groups = []string{"eng"}
 	}
 	iss := authtest.New(t)
-	iss.SetLogin(map[string]any{"sub": "alice", "groups": o.groups})
+	if o.now != nil {
+		iss.SetClock(o.now)
+	}
+	iss.SetRotation(true)
+	if o.access > 0 {
+		iss.SetLifetimes(o.access, o.idle)
+	} else if o.idle > 0 {
+		iss.SetLifetimes(time.Hour, o.idle)
+	}
+	st, err := store.Open(t.Context(), config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "s.db")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	claims := map[string]any{"sub": "alice", "groups": o.groups}
+	for k, v := range o.login {
+		claims[k] = v
+	}
+	iss.SetLogin(claims)
 	ctx := context.Background()
 	id := func(p sdd.Principal) sdd.Principal { return p }
 	v, err := auth.New(ctx, config.Auth{OIDC: config.OIDC{Issuer: iss.URL, Audience: authtest.Audience}, Claims: config.Claims{Groups: "groups"}}, o.tenancy, id)
@@ -88,13 +112,13 @@ func startLogin(t *testing.T, o loginOpt) *loginEnv {
 	}
 	login, err := web.NewOIDC(ctx, web.OIDCConfig{
 		Issuer: iss.URL, ClientID: "any-sdd-ui", RedirectURL: scheme + ts.Listener.Addr().String() + "/auth/callback",
-		SessionKey: testKey, SigningAlgs: auth.SigningAlgs, Map: v.MapClaims, Select: v.Select, Tenants: v.Tenants, Resolve: id, Now: o.now,
+		SessionKey: testKey, SigningAlgs: auth.SigningAlgs, Map: v.MapClaims, Select: v.Select, Tenants: v.Tenants, Resolve: id, Now: o.now, Sessions: st.Sessions(), Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	svc := &principalService{}
-	ts.Config.Handler = api.New(api.Options{UI: web.New(web.Options{Service: svc, Auth: v.Authenticate, OIDC: login})}).Handler()
+	ts.Config.Handler = api.New(api.Options{UI: web.NewWithPostPage(web.Options{Service: svc, Auth: v.Authenticate, OIDC: login, Resource: api.NewProtectedResource("http://"+ts.Listener.Addr().String()+"/", iss.URL)})}).Handler()
 	ts.Start()
 	t.Cleanup(ts.Close)
 	jar, _ := cookiejar.New(nil)
@@ -227,16 +251,15 @@ func TestLoginCallbackSetsSessionAndRedirects(t *testing.T) {
 	}
 }
 
-func TestTamperedOrExpiredSessionRedirectsToLogin(t *testing.T) {
+func TestTamperedOrEndedSessionRedirectsToLogin(t *testing.T) {
 	clock := time.Now()
 	e := startLogin(t, loginOpt{now: func() time.Time { return clock }})
 	e.follow(t, e.base+"/specs")
 	good := e.cookie("anysdd_session")
-	e.get(t, e.base+"/auth/login") // a fresh login cookie, sealed for another purpose
 	b := []byte(good)
 	b[len(b)/2] ^= 1
 	for name, v := range map[string]string{
-		"flipped byte": string(b), "truncated": good[:len(good)/2], "garbage": "not-a-session", "login cookie": e.cookie("anysdd_login"),
+		"flipped byte": string(b), "truncated": good[:len(good)/2], "garbage": "not-a-session", "old sealed cookie": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
 	} {
 		e.setCookie("anysdd_session", v)
 		resp, _ := e.get(t, e.base+"/specs")
@@ -246,9 +269,10 @@ func TestTamperedOrExpiredSessionRedirectsToLogin(t *testing.T) {
 	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("restored session = %d", resp.StatusCode)
 	}
-	clock = clock.Add(2 * time.Hour) // the ID token lives one hour
+	e.issuer.EndSessions()
+	clock = clock.Add(2 * time.Hour) // the token is old: the refresh finds the session ended
 	resp, _ := e.get(t, e.base+"/specs")
-	wantLoginRedirect(t, "expired", resp)
+	wantLoginRedirect(t, "ended", resp)
 }
 
 func TestStateOrPKCEMismatchRejected(t *testing.T) {
@@ -261,8 +285,13 @@ func TestStateOrPKCEMismatchRejected(t *testing.T) {
 	if r, _ := e.get(t, u.String()); r.StatusCode != http.StatusBadRequest {
 		t.Errorf("wrong state = %d, want 400", r.StatusCode)
 	}
+	// A wrong state finds no login in progress and leaves the real one alone;
+	// each login is used once.
+	if r, _ := e.get(t, cb); r.StatusCode != http.StatusSeeOther {
+		t.Errorf("the real callback after a wrong one = %d, want 303", r.StatusCode)
+	}
 	if r, _ := e.get(t, cb); r.StatusCode != http.StatusBadRequest {
-		t.Errorf("callback after a failed attempt (no login in progress) = %d, want 400", r.StatusCode)
+		t.Errorf("callback used twice = %d, want 400", r.StatusCode)
 	}
 
 	// A code issued to one login, redeemed by another login's state and verifier.
@@ -284,20 +313,17 @@ func TestStateOrPKCEMismatchRejected(t *testing.T) {
 	wantLoginRedirect(t, "after PKCE mismatch", resp)
 }
 
-func TestSessionCookieTooLargeFailsLoudly(t *testing.T) {
+func TestManyGroupsNoLongerFillACookie(t *testing.T) {
 	groups := make([]string, 400)
 	for i := range groups {
 		groups[i] = fmt.Sprintf("group-number-%04d", i)
 	}
 	e := startLogin(t, loginOpt{groups: groups})
-	resp, body := e.get(t, e.walkToCallback(t))
-	if resp.StatusCode != http.StatusRequestEntityTooLarge || !strings.Contains(body, "too many to fit in a session cookie") {
-		t.Fatalf("oversized session = %d: %s", resp.StatusCode, body)
+	if resp, _ := e.follow(t, e.base+"/specs"); resp.StatusCode != http.StatusOK || len(e.svc.principal().Groups) != 400 {
+		t.Fatalf("400 groups = %d, %d groups seen", resp.StatusCode, len(e.svc.principal().Groups))
 	}
-	for _, c := range resp.Cookies() {
-		if c.Name == "anysdd_session" && c.Value != "" {
-			t.Errorf("oversized session cookie was set")
-		}
+	if n := len(e.cookie("anysdd_session")); n > 100 {
+		t.Errorf("session cookie is %d bytes: it should be a handle", n)
 	}
 }
 
@@ -309,12 +335,21 @@ func TestTenantPickerWhenSeveralGrants(t *testing.T) {
 
 	e := startLogin(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}})
 	resp, body := e.follow(t, e.base+"/specs")
-	if resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("several grants without a choice = %d, want 403", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("several grants without a choice = %d, want 200 with the choice page", resp.StatusCode)
 	}
-	wantAll(t, body, `name="tenant"`, `value="beta"`, `value="gamma"`)
-	if strings.Contains(body, `value="acme"`) {
-		t.Errorf("picker offers a tenant that is not granted: %s", body)
+	wantAll(t, body, "Choose a tenant", `name="tenant"`, `value="beta"`, `value="gamma"`)
+	if strings.Contains(body, `value="acme"`) || strings.Contains(body, `value="beta" selected`) || strings.Contains(body, `value="gamma" selected`) {
+		t.Errorf("page offers a tenant that is not granted, or shows one as chosen: %s", body)
+	}
+	if !strings.Contains(body, `<option value="" selected disabled>`) {
+		t.Errorf("sidebar picker shows no placeholder: %s", body)
+	}
+	if got := strings.Count(body, `<button type="submit" class="primary" name="tenant"`); got != 2 {
+		t.Errorf("one button per granted tenant: %d, want 2", got)
+	}
+	if code := e.post(t, "/_test/post", url.Values{"csrf": {e.cookie("anysdd_csrf")}}).StatusCode; code != http.StatusForbidden {
+		t.Errorf("POST without a tenant = %d, want 403", code)
 	}
 	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 		t.Fatalf("pick gamma = %d, want 303", code)
@@ -362,13 +397,24 @@ func TestLogoutClearsCookies(t *testing.T) {
 	if resp, _ := e.get(t, e.base+"/specs"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("session did not survive a rejected logout: %d", resp.StatusCode)
 	}
-	resp := e.post(t, "/auth/logout", url.Values{"csrf": {e.cookie("anysdd_csrf")}})
+	resp, body := e.postRaw(t, "/auth/logout", url.Values{"csrf": {e.cookie("anysdd_csrf")}})
 	cleared := map[string]bool{}
 	for _, c := range resp.Cookies() {
 		cleared[c.Name] = c.MaxAge < 0
 	}
-	if resp.StatusCode != http.StatusSeeOther || !cleared["anysdd_session"] || !cleared["anysdd_tenant"] {
-		t.Errorf("logout = %d, cleared %v", resp.StatusCode, cleared)
+	if !cleared["anysdd_session"] || !cleared["anysdd_tenant"] {
+		t.Errorf("logout cleared %v", cleared)
+	}
+	// The end session endpoint is another origin: a form POST that redirects
+	// there is blocked by form-action 'self' in Chromium, so the POST answers
+	// with a page of this site that carries the browser on.
+	hint := e.issuer.URL + "/logout?client_id=any-sdd-ui&amp;id_token_hint="
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Location") != "" || !strings.Contains(resp.Header.Get("Content-Security-Policy"), "form-action 'self'") ||
+		!strings.Contains(body, `<meta http-equiv="refresh" content="0;url=`+hint) || !strings.Contains(body, `<a href="`+e.issuer.URL+"/logout?client_id=any-sdd-ui&amp;id_token_hint=") {
+		t.Errorf("logout = %d Location %q: %s", resp.StatusCode, resp.Header.Get("Location"), body)
+	}
+	if e.issuer.Revokes() != 1 {
+		t.Errorf("the refresh token was revoked %d times, want 1", e.issuer.Revokes())
 	}
 	resp, _ = e.get(t, e.base+"/specs")
 	wantLoginRedirect(t, "after logout", resp)

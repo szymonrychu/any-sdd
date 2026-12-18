@@ -328,7 +328,7 @@
       "properties": {
         "session_key": {
           "type": "string",
-          "description": "Secret that signs UI session cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY."
+          "description": "Secret that seals UI sessions and cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. How long a web login lasts is decided by the identity provider, not here."
         }
       },
       "additionalProperties": false,
