@@ -14,8 +14,39 @@ type views struct {
 func Views(svc sdd.Service, json func(int, api.Call) http.HandlerFunc) http.Handler {
 	v := &views{h: &handler{o: Options{Service: svc}}}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /views/board", json(http.StatusOK, v.board))
+	mux.HandleFunc("GET /views/spec/{name}", json(http.StatusOK, v.spec))
 	mux.HandleFunc("GET /views/graph-style", json(http.StatusOK, v.graphStyle))
 	return mux
+}
+
+func (v *views) board(p sdd.Principal, r *http.Request) (any, error) {
+	cols, err := v.h.boardColumns(r.Context(), p, r.URL.Query().Get("label"))
+	if err != nil {
+		return nil, err
+	}
+	return struct {
+		Columns []boardColumn `json:"columns"`
+	}{cols}, nil
+}
+
+type specView struct {
+	specPage
+	Graph graphOut  `json:"graph"`
+	Nodes []nodeRow `json:"nodes"`
+}
+
+func (v *views) spec(p sdd.Principal, r *http.Request) (any, error) {
+	name := r.PathValue("name")
+	page, err := v.h.buildSpecPage(r.Context(), p, name)
+	if err != nil {
+		return nil, err
+	}
+	g, err := v.h.o.Service.Graph(r.Context(), p, name)
+	if err != nil {
+		return nil, err
+	}
+	return specView{specPage: page, Graph: buildGraph(g), Nodes: nodeRows(g)}, nil
 }
 
 type styleRule struct {
