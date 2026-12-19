@@ -35,6 +35,7 @@ func (s *Server) routes() {
 			writeJSON(w, code, v)
 		})
 	}
+	s.mux.HandleFunc("GET /api/v1/tenants", s.tenants)
 	svc := s.o.Service
 	h("GET /api/v1/whoami", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		return svc.Whoami(r.Context(), p)
@@ -458,4 +459,26 @@ func decode(r *http.Request, v any) error {
 		return badRequest{"invalid JSON body: " + err.Error()}
 	}
 	return nil
+}
+
+func (s *Server) tenants(w http.ResponseWriter, r *http.Request) {
+	list := s.o.Tenants
+	if list == nil {
+		list = func(r *http.Request) ([]string, string, error) {
+			p, err := s.o.Auth(r)
+			return []string{string(p.TenantID)}, "", err
+		}
+	}
+	tenants, def, err := list(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if tenants == nil {
+		tenants = []string{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Tenants []string `json:"tenants"`
+		Default string   `json:"default"`
+	}{tenants, def})
 }
