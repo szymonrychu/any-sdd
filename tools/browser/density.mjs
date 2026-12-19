@@ -87,11 +87,30 @@ try {
     }
     await ctx.close();
   }
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await page.goto(base + "/?theme=epaper", { waitUntil: "networkidle" });
+  const epaper = () => page.evaluate(() => {
+    const cs = getComputedStyle(document.body);
+    return {
+      contrast: document.documentElement.dataset.contrast,
+      color: cs.color,
+      background: cs.backgroundColor,
+      transition: getComputedStyle(document.querySelector("button, a")).transitionDuration,
+    };
+  });
+  const want = { contrast: "epaper", color: "rgb(0, 0, 0)", background: "rgb(255, 255, 255)", transition: "0s" };
+  for (const step of ["?theme=epaper", "without the parameter"]) {
+    if (step !== "?theme=epaper") await page.goto(base + "/", { waitUntil: "networkidle" });
+    const got = await epaper();
+    if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`e-paper ${step}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  }
+  await ctx.close();
 } finally {
   if (browser) await browser.close();
   stop();
 }
 
 for (const f of failures) console.log("FAIL | " + f);
-console.log(`${pages.length * viewports.length} page views, ${failures.length} failures`);
+console.log(`${pages.length * viewports.length} page views and the e-paper case, ${failures.length} failures`);
 process.exit(failures.length ? 1 : 0);
