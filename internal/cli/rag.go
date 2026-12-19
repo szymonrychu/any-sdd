@@ -19,7 +19,7 @@ func newRagCmd() *cobra.Command {
 		Short: "Push the specs changed since the last push to any-rag (once, for the local tenant)",
 		Long: "Render every spec touched since the stored cursor and upload it to rag.url (collection rag.collection, token rag.token). " +
 			"The cursor lives in the local database, so the command is refused when remote.url is set. " +
-			"--all pushes every spec of the tenant, archived ones included (their documents are removed), whatever the cursor says, then moves the cursor to the last event.",
+			"--all pushes every spec of the tenant, archived ones included, whatever the cursor says, then moves the cursor to the last event.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			cfg, err := loadConfig(cmd)
