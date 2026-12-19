@@ -600,8 +600,8 @@ func TestPushFetchesANewTokenBeforeExpiresInRunsOut(t *testing.T) {
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
 	}
-	if ups := f.rag.uploads(); len(ups) != 2 || ups[0].auth != "Bearer tok-1" || ups[1].auth == ups[0].auth {
-		t.Fatalf("uploads %+v, want a new token on the second", ups)
+	if ups := f.rag.uploads(); len(ups) != 2 || ups[0].auth != "Bearer tok-1" || ups[1].auth != "Bearer tok-3" {
+		t.Fatalf("uploads %+v, want tok-1 then tok-3 (the prune list request between them takes tok-2)", ups)
 	}
 }
 
