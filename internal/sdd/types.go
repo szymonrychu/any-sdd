@@ -479,6 +479,7 @@ const (
 	EvSpecCreated EventKind = "spec_created"
 	EvSpecUpdated EventKind = "spec_updated"
 	EvSpecStatus  EventKind = "spec_status"
+	EvSpecMoved   EventKind = "spec_moved"
 	EvDocPut      EventKind = "doc_put"
 	EvCardChanged EventKind = "card_changed"
 	EvApproval    EventKind = "approval"

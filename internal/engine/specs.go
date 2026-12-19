@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"unicode/utf8"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -34,6 +35,54 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 			return err
 		}
 		return event(ctx, tx, p, s, sdd.EvSpecCreated, nil)
+	})
+	return s, err
+}
+
+// MoveSpec ranks spec directly before or after relativeTo and renumbers the
+// ranks between them in one transaction. A move that changes nothing writes no
+// event; moving a spec relative to itself is sdd.ErrInvalid.
+func (e *Engine) MoveSpec(ctx context.Context, p sdd.Principal, ref, relativeTo string, before bool) (s sdd.Spec, err error) {
+	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		if s, err = spec(ctx, tx, p.TenantID, ref); err != nil {
+			return err
+		}
+		rel, err := spec(ctx, tx, p.TenantID, relativeTo)
+		if err != nil {
+			return err
+		}
+		if rel.ID == s.ID {
+			return fmt.Errorf("%w: spec %s cannot move relative to itself", sdd.ErrInvalid, s.Name)
+		}
+		from, to := s.Priority, rel.Priority
+		switch {
+		case from < to && before:
+			to--
+		case from > to && !before:
+			to++
+		}
+		if to == from {
+			return nil
+		}
+		if to < from {
+			err = tx.ShiftSpecs(ctx, p.TenantID, to, from-1, 1)
+		} else {
+			err = tx.ShiftSpecs(ctx, p.TenantID, from+1, to, -1)
+		}
+		if err != nil {
+			return err
+		}
+		if err := tx.SetSpecPriority(ctx, p.TenantID, s.ID, to); err != nil {
+			return err
+		}
+		position := "after"
+		if before {
+			position = "before"
+		}
+		s.Priority = to
+		return event(ctx, tx, p, s, sdd.EvSpecMoved, map[string]string{
+			"from": strconv.Itoa(from), "to": strconv.Itoa(to), "relative_to": rel.Name, "position": position,
+		})
 	})
 	return s, err
 }

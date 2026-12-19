@@ -88,3 +88,20 @@ func (tx *Tx) LockSpec(ctx context.Context, t sdd.TenantID, id sdd.SpecID) error
 	_, err := tx.exec(ctx, `SELECT id FROM specs WHERE tenant_id = ? AND id = ? FOR UPDATE`, t, id)
 	return err
 }
+
+// ShiftSpecs adds delta to the priority of every spec of the tenant whose
+// priority lies in from..to.
+func (tx *Tx) ShiftSpecs(ctx context.Context, t sdd.TenantID, from, to, delta int) error {
+	_, err := tx.exec(ctx, `UPDATE specs SET priority = priority + ?
+		WHERE tenant_id = ? AND priority >= ? AND priority <= ?`, delta, t, from, to)
+	return err
+}
+
+// SetSpecPriority sets the priority of the spec; a missing spec is sdd.ErrNotFound.
+func (tx *Tx) SetSpecPriority(ctx context.Context, t sdd.TenantID, id sdd.SpecID, priority int) error {
+	n, err := tx.exec(ctx, `UPDATE specs SET priority = ?, updated_at = {now} WHERE tenant_id = ? AND id = ?`, priority, t, id)
+	if err == nil && n == 0 {
+		return sdd.ErrNotFound
+	}
+	return err
+}

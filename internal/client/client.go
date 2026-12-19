@@ -248,6 +248,11 @@ func (s *Service) UpdateSpec(ctx context.Context, _ sdd.Principal, spec string, 
 	return v, s.call(ctx, http.MethodPatch, specPath(spec), nil, patch, &v)
 }
 
+// MoveSpec implements sdd.Service.
+func (s *Service) MoveSpec(context.Context, sdd.Principal, string, string, bool) (sdd.Spec, error) {
+	return sdd.Spec{}, sdd.ErrNotImplemented
+}
+
 // PutDoc implements sdd.Service.
 func (s *Service) PutDoc(ctx context.Context, _ sdd.Principal, spec string, in sdd.DocInput) (v sdd.Document, err error) {
 	return v, s.call(ctx, http.MethodPost, docPath(spec, in.Kind), nil, in, &v)
