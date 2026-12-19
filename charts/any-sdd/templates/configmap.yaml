@@ -6,4 +6,4 @@ metadata:
     {{- include "any-sdd.labels" . | nindent 4 }}
 data:
   config.yaml: |
-    {{- toYaml .Values.config | nindent 4 }}
+    {{- toYaml (mustMergeOverwrite (deepCopy .Values.config) (dict "views" (dict "listen" (printf "0.0.0.0:%v" .Values.service.viewsPort)))) | nindent 4 }}
