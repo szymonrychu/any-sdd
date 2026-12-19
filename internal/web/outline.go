@@ -45,13 +45,49 @@ func treeKey(r *http.Request) (sdd.CardKey, error) {
 	return sdd.CardKey{Kind: kind, Topic: r.FormValue("topic")}, err
 }
 
+// versionPick is the published versions of a tree (newest first) and the one
+// the request chose with ?version=N; N 0 is the working copy.
+type versionPick struct {
+	Metas []sdd.DocMeta
+	N     int
+	Doc   sdd.Document
+}
+
+// pickVersion lists the published versions of key and, when ?version=N is
+// given, reads that one: a non-integer or N below 1 is ErrInvalid and a
+// version the tree does not have is ErrNotFound.
+func (h *handler) pickVersion(p sdd.Principal, r *http.Request, spec string, key sdd.CardKey) (versionPick, error) {
+	var vp versionPick
+	if v := r.FormValue("version"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
+			return vp, sdd.ErrInvalid
+		}
+		vp.N = n
+	}
+	metas, err := h.o.Service.ListDocs(r.Context(), p, spec, key.Kind)
+	if err != nil {
+		return vp, err
+	}
+	vp.Metas = slices.DeleteFunc(slices.Clone(metas), func(m sdd.DocMeta) bool { return m.Topic != key.Topic })
+	slices.SortFunc(vp.Metas, func(a, b sdd.DocMeta) int { return b.Version - a.Version })
+	if vp.N == 0 {
+		return vp, nil
+	}
+	if !slices.ContainsFunc(vp.Metas, func(m sdd.DocMeta) bool { return m.Version == vp.N }) {
+		return vp, sdd.NotFound("%s version %d", key.Kind, vp.N)
+	}
+	vp.Doc, err = h.o.Service.GetDoc(r.Context(), p, spec, key.Kind, vp.N)
+	return vp, err
+}
+
 func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	key, err := treeKey(r)
 	if err != nil {
 		return err
 	}
 	spec := r.PathValue("spec")
-	tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
+	vp, err := h.pickVersion(p, r, spec, key)
 	if err != nil {
 		return err
 	}
@@ -59,22 +95,37 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return err
 	}
-	// The latest impl_plan version prefills the header fields.
-	var ip sdd.ImplPlan
-	if key.Kind == sdd.DocImplPlan {
-		d, err := h.o.Service.GetDoc(r.Context(), p, spec, key.Kind, 0)
-		if err != nil && !errors.Is(err, sdd.ErrNotFound) {
+	data := map[string]any{
+		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
+		"TopicQuery": url.QueryEscape(key.Topic), "Versions": vp.Metas, "Version": vp.N,
+		"PickAction": specURL(spec) + "/outline/" + string(key.Kind) + "/doc",
+	}
+	ip := sdd.ImplPlan{}
+	if vp.N > 0 {
+		data["Parts"] = bodyParts(vp.Doc.Body, byID)
+		if vp.Doc.ImplPlan != nil {
+			ip = *vp.Doc.ImplPlan
+		}
+		data["Plan"] = ip
+	} else {
+		tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
+		if err != nil {
 			return err
 		}
-		if d.ImplPlan != nil {
-			ip = *d.ImplPlan
+		// The latest impl_plan version prefills the header fields.
+		if key.Kind == sdd.DocImplPlan {
+			d, err := h.o.Service.GetDoc(r.Context(), p, spec, key.Kind, 0)
+			if err != nil && !errors.Is(err, sdd.ErrNotFound) {
+				return err
+			}
+			if d.ImplPlan != nil {
+				ip = *d.ImplPlan
+			}
 		}
+		data["Cards"] = flattenCards(tree, byID)
+		data["Plan"], data["Constraints"], data["ReviewFocus"] = ip, strings.Join(ip.Constraints, "\n"), strings.Join(ip.ReviewFocus, "\n")
 	}
-	h.render(w, r, http.StatusOK, "outlinedoc.html", map[string]any{
-		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
-		"TopicQuery": url.QueryEscape(key.Topic), "Cards": flattenCards(tree, byID),
-		"Plan": ip, "Constraints": strings.Join(ip.Constraints, "\n"), "ReviewFocus": strings.Join(ip.ReviewFocus, "\n"),
-	})
+	h.render(w, r, http.StatusOK, "outlinedoc.html", data)
 	return nil
 }
 
