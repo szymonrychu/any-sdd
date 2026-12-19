@@ -171,6 +171,19 @@ type outCard struct {
 	Parts       []bodyPart
 }
 
+// versionCards turns a parsed published version into the rows the tree
+// template draws: no IDs, no state, nothing to edit. It returns the rows and
+// the depth of the deepest card.
+func versionCards(n sdd.CardNode, byID map[int64]sdd.Decision) (cards []outCard, depth int) {
+	c := outCard{Card: sdd.Card{Title: n.Title}, Parts: bodyParts(n.Body, byID)}
+	for _, k := range n.Children {
+		kids, d := versionCards(k, byID)
+		c.Kids = append(c.Kids, kids...)
+		depth = max(depth, d)
+	}
+	return []outCard{c}, depth + 1
+}
+
 // Class is the class list of the card's tree node.
 func (c outCard) Class() string {
 	cls := c.Line
@@ -320,22 +333,38 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 		return err
 	}
 	spec := r.PathValue("spec")
-	tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
+	vp, err := h.pickVersion(p, r, spec, key)
 	if err != nil {
 		return err
 	}
-	// An empty tree offers to import its latest published document.
-	hasDoc := false
-	if len(tree) == 0 {
-		metas, err := h.o.Service.ListDocs(r.Context(), p, spec, key.Kind)
-		if err != nil {
-			return err
-		}
-		hasDoc = slices.ContainsFunc(metas, func(m sdd.DocMeta) bool { return m.Topic == key.Topic })
+	byID, err := h.decisionsByID(r, p, spec)
+	if err != nil {
+		return err
 	}
 	kinds := outlineKinds
 	if key.Kind.Custom() {
 		kinds = append(slices.Clone(outlineKinds), key.Kind)
+	}
+	base := specURL(spec) + "/outline/" + string(key.Kind)
+	data := map[string]any{
+		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
+		"Topic": key.Topic, "Kinds": kinds, "Base": base, "Versions": vp.Metas, "Version": vp.N, "PickAction": base,
+	}
+	if vp.N > 0 {
+		root, err := sdd.ParseOutline(vp.Doc.Body, string(key.Kind), 0)
+		if err != nil {
+			return err
+		}
+		cards, depth := versionCards(root, byID)
+		vq := versionQuery(key.Topic, vp.N)
+		data["ReadOnly"], data["Tree"], data["Cols"] = true, cards, min(depth, 8)
+		data["Query"], data["DocHref"] = vq, base+"/doc"+vq
+		h.render(w, r, http.StatusOK, "outline.html", data)
+		return nil
+	}
+	tree, err := h.o.Service.Outline(r.Context(), p, spec, key)
+	if err != nil {
+		return err
 	}
 	zoom := intParam(r, "zoom")
 	roots := tree
@@ -348,20 +377,13 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if findCard(roots, active) == nil && len(roots) > 0 {
 		active = roots[0].ID
 	}
-	byID, err := h.decisionsByID(r, p, spec)
-	if err != nil {
-		return err
-	}
 	cards, act, depth := buildTree(roots, key, active, zoom, byID)
-	isRoot := len(tree) > 0 && active == tree[0].ID
-	h.render(w, r, http.StatusOK, "outline.html", map[string]any{
-		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
-		"Topic": key.Topic, "Tree": cards, "Active": act, "Empty": len(tree) == 0, "Zoom": zoom, "IsRoot": isRoot,
-		"Cols": min(depth, 8), "Kinds": kinds, "HasDoc": hasDoc, "Query": outlineQuery(key, active, zoom),
-		"Ops": outOps, "Base": specURL(spec) + "/outline/" + string(key.Kind),
-		"DocHref":   specURL(spec) + "/outline/" + string(key.Kind) + "/doc" + outlineQuery(key, 0, 0),
-		"Unzoom":    outlineQuery(key, active, 0),
-		"EditQuery": outlineQuery(key, 0, zoom),
-	})
+	data["Tree"], data["Active"], data["Empty"], data["Zoom"] = cards, act, len(tree) == 0, zoom
+	data["IsRoot"] = len(tree) > 0 && active == tree[0].ID
+	// An empty tree offers to import its latest published document.
+	data["Cols"], data["HasDoc"], data["Query"] = min(depth, 8), len(tree) == 0 && len(vp.Metas) > 0, outlineQuery(key, active, zoom)
+	data["Ops"], data["DocHref"] = outOps, base+"/doc"+outlineQuery(key, 0, 0)
+	data["Unzoom"], data["EditQuery"] = outlineQuery(key, active, 0), outlineQuery(key, 0, zoom)
+	h.render(w, r, http.StatusOK, "outline.html", data)
 	return nil
 }

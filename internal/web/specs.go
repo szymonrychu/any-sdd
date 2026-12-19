@@ -21,11 +21,16 @@ func specURL(name string) string { return "/specs/" + url.PathEscape(name) }
 
 // docURL is the Document view of one published version of a tree.
 func docURL(spec string, m sdd.DocMeta) string {
-	u := specURL(spec) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc?version=" + strconv.Itoa(m.Version)
-	if m.Topic != "" {
-		u += "&topic=" + url.QueryEscape(m.Topic)
+	return specURL(spec) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc" + versionQuery(m.Topic, m.Version)
+}
+
+// versionQuery is the query that selects a published version of a tree.
+func versionQuery(topic string, version int) string {
+	q := "?version=" + strconv.Itoa(version)
+	if topic != "" {
+		q += "&topic=" + url.QueryEscape(topic)
 	}
-	return u
+	return q
 }
 
 var specStatuses = []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived}

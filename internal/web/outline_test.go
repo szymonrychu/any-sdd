@@ -164,6 +164,22 @@ func TestOutlineDocVersionPicker(t *testing.T) {
 	wantAll(t, body, "<dt>Goal</dt><dd>old goal</dd>", "plan body")
 }
 
+func TestOutlineCardsShowPublishedVersionReadOnly(t *testing.T) {
+	f := &versionService{outlineService: outlineService{tree: []sdd.OutlineNode{node(1, "Working root", "w")}}, docs: []sdd.Document{
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocPlan, Version: 2, CreatedBy: "ann"}, Body: "# Root\nr\n## Child\nc"},
+	}}
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan?version=2")
+	wantAll(t, body, "Root", "Child", `<option value="2" selected>`, `href="/specs/alpha/outline/plan/doc?version=2"`)
+	for _, bad := range []string{"/cards/", "/card/", "outline.js", "Working root"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("read-only version page contains %q:\n%s", bad, body)
+		}
+	}
+	if resp, _ := get(t, start(t, f, local())+"/specs/alpha/outline/plan?version=9"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown version = %d, want 404", resp.StatusCode)
+	}
+}
+
 type cardOpService struct {
 	outlineService
 	calls   []string

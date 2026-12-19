@@ -4,9 +4,13 @@
 <h1>{{.Spec}} {{.Kind}}{{with .Topic}}: {{.}}{{end}}</h1>
 <nav class="seg" aria-label="Document">{{range .Kinds}}<a href="{{specURL $.Spec}}/outline/{{.}}"{{if eq . $.Kind}} class="on" aria-current="page"{{end}}>{{.}}</a>{{end}}{{if .Topic}}<a href="{{.Base}}{{.Query}}" class="on" aria-current="page">research</a>{{end}}</nav>
 <nav class="seg" aria-label="View"><a href="{{.Base}}{{.Query}}" class="on" aria-current="page">Cards</a><a href="{{.DocHref}}">Document</a></nav>
-<div class="push">{{if .Zoom}}<a class="btn" href="{{.Base}}{{.Unzoom}}">Show whole tree</a>{{end}}<a class="btn primary" href="{{.DocHref}}#publish">Publish</a></div>
+<div class="push">{{if .ReadOnly}}<span class="muted">Published version {{.Version}}, read-only</span>{{else}}{{if .Zoom}}<a class="btn" href="{{.Base}}{{.Unzoom}}">Show whole tree</a>{{end}}<a class="btn primary" href="{{.DocHref}}#publish">Publish</a>{{end}}</div>
 </div>
-<script src="/static/outline.js" defer></script>
+<div class="bar">{{template "versionpicker" .}}</div>
+{{if .ReadOnly}}<div class="tree-wrap"><ul class="tree cols-{{.Cols}}">
+{{range .Tree}}{{template "tnode" (ctx $ .)}}{{end}}
+</ul></div>
+{{else}}<script src="/static/outline.js" defer></script>
 {{if .Empty}}<form method="post" action="{{.Base}}/card/add-root" id="form-add-root" class="panel">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}">
 <p><label>Root card title <input type="text" name="title" required maxlength="200"></label> <button type="submit" class="primary">Add root card</button></p>
@@ -39,13 +43,13 @@
 <button type="submit">{{.Label}}</button>
 </form>{{end}}{{end}}
 </div></details>{{end}}
-{{end}}
+{{end}}{{end}}
 {{template "foot" .}}
 {{define "splitlevel"}}<label>Headings down to <select name="split_level"><option value="0">all</option><option value="1">#</option><option value="2">##</option><option value="3">###</option><option value="4">####</option></select></label>{{end}}
 {{define "cardfields"}}<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}"><input type="hidden" name="id" value="{{.Active.ID}}"><input type="hidden" name="zoom" value="{{.Zoom}}">{{end}}
 {{define "tnode"}}{{$c := .Link}}{{$r := .Root}}<li class="t-node {{$c.Class}}">
-<article class="ol-card{{with $c.State}} {{.}}{{end}}" id="card-{{$c.ID}}" data-id="{{$c.ID}}" data-parent="{{$c.Parent}}" data-position="{{$c.Position}}" data-children-count="{{len $c.Kids}}"{{if $c.Parent}} draggable="true"{{end}}{{if eq $c.State "active"}} aria-current="true" tabindex="0"{{end}}>
-<h2><a href="{{$r.Base}}{{$c.Href}}">{{$c.Title}}</a></h2>
+<article class="ol-card{{with $c.State}} {{.}}{{end}}" id="card-{{$c.ID}}" data-id="{{$c.ID}}" data-parent="{{$c.Parent}}" data-position="{{$c.Position}}" data-children-count="{{len $c.Kids}}"{{if and $c.Parent (not $r.ReadOnly)}} draggable="true"{{end}}{{if eq $c.State "active"}} aria-current="true" tabindex="0"{{end}}>
+<h2>{{if $r.ReadOnly}}{{$c.Title}}{{else}}<a href="{{$r.Base}}{{$c.Href}}">{{$c.Title}}</a>{{end}}</h2>
 <div class="ol-snip">{{range $c.Parts}}{{if .Decision}}{{template "carddecision" .Decision}}{{else}}{{.HTML}}{{end}}{{end}}</div>
 <p class="ol-meta">{{with len $c.Kids}}{{.}} {{if eq . 1}}child{{else}}children{{end}}{{end}}</p>
 {{if eq $c.State "active"}}{{template "icons" $r}}{{end}}
