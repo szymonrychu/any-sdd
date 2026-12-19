@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.15.0
+
+### Added
+
+- Mermaid fences on the outline, outline-doc and graph pages are drawn as diagrams (mermaid 13.0.0 vendored, no CSP change); an invalid fence stays as text.
+
 ## v0.14.0
 
 ### Added
