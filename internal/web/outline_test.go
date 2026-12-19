@@ -148,7 +148,7 @@ func TestOutlineDocVersionPicker(t *testing.T) {
 	}
 
 	_, body = get(t, doc+"&version=1")
-	wantAll(t, body, "body v1", "Published version 1, read-only", `<option value="1" selected>`)
+	wantAll(t, body, "body v1", "Published version 1, read-only", `href="/specs/alpha/outline/research?version=1&amp;topic=a"`, `<option value="1" selected>`)
 	if strings.Contains(body, "/outline/research/publish") || strings.Contains(body, "Working root") {
 		t.Errorf("published version shows the working copy or the publish form:\n%s", body)
 	}
