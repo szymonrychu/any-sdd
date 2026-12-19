@@ -103,6 +103,7 @@ func (f *fakeRAG) uploads() []upload {
 // memSource feeds the engine history without the settle window and keeps the
 // cursor in memory.
 type memSource struct {
+	e      *engine.Engine
 	svc    sdd.Service
 	p      sdd.Principal
 	cursor int64
@@ -113,6 +114,10 @@ func (m *memSource) RAGCursor(context.Context, sdd.TenantID) (int64, error) { re
 func (m *memSource) SetRAGCursor(_ context.Context, _ sdd.TenantID, seq int64) error {
 	m.cursor = seq
 	return nil
+}
+
+func (m *memSource) RAGComments(ctx context.Context, t sdd.TenantID, spec string) ([]sdd.Comment, error) {
+	return m.e.RAGComments(ctx, t, spec)
 }
 
 func (m *memSource) PendingEvents(ctx context.Context, _ sdd.TenantID, after int64, limit int) ([]sdd.Event, error) {
@@ -138,7 +143,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { _ = e.Close() })
 	p := sdd.Principal{Subject: "any-sdd-worker", TenantID: tenant, AllGroups: true}
-	f := &fixture{t: t, rag: newFakeRAG(t), svc: e, p: p, src: &memSource{svc: e, p: p}}
+	f := &fixture{t: t, rag: newFakeRAG(t), svc: e, p: p, src: &memSource{e: e, svc: e, p: p}}
 	f.push = &ragpush.Pusher{Svc: e, Src: f.src, URL: f.rag.URL, Token: token, Collection: "sdd"}
 	return f
 }
@@ -200,6 +205,33 @@ func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
 	want := []string{"meta=sdd_spec=alpha", "meta=sdd_kind=plan", "meta=sdd_status=draft"}
 	if got := u.meta["specs/alpha/plan.md"]; !slices.Equal(got, want) {
 		t.Errorf("plan meta %v, want %v", got, want)
+	}
+}
+
+func TestPushIncludesSpecAndTaskComments(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	ctx := t.Context()
+	task, err := f.svc.CreateTask(ctx, f.p, sdd.TaskInput{Spec: "alpha", Title: "first"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AddComment(ctx, f.p, "alpha", "spec remark"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.AddComment(ctx, f.p, task.Ref().String(), "task remark"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	files := f.rag.uploads()[0].files
+	taskDoc := "specs/alpha/tasks/" + task.Ref().String() + ".md"
+	if !strings.Contains(files["specs/alpha/index.md"], "spec remark") || strings.Contains(files["specs/alpha/index.md"], "task remark") {
+		t.Errorf("index.md = %q, want the spec comment only", files["specs/alpha/index.md"])
+	}
+	if !strings.Contains(files[taskDoc], "task remark") || strings.Contains(files[taskDoc], "spec remark") {
+		t.Errorf("%s = %q, want the task comment only", taskDoc, files[taskDoc])
 	}
 }
 

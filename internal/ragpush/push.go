@@ -108,6 +108,7 @@ type Source interface {
 	RAGCursor(ctx context.Context, t sdd.TenantID) (int64, error)
 	SetRAGCursor(ctx context.Context, t sdd.TenantID, seq int64) error
 	PendingEvents(ctx context.Context, t sdd.TenantID, after int64, limit int) ([]sdd.Event, error)
+	RAGComments(ctx context.Context, t sdd.TenantID, spec string) ([]sdd.Comment, error)
 }
 
 // Pusher uploads the specs touched since the tenant cursor to any-rag.
@@ -189,7 +190,11 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
-	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions,
+	comments, err := p.Src.RAGComments(ctx, pr.TenantID, name)
+	if err != nil {
+		return 0, err
+	}
+	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions, Comments: comments,
 		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}})
 	return len(files), p.upload(ctx, pr.TenantID, files)
 }

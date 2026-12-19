@@ -48,3 +48,18 @@ func (e *Engine) PendingEvents(ctx context.Context, t sdd.TenantID, after int64,
 	}
 	return out, err
 }
+
+// RAGComments returns the comments on the spec and its tasks in one read,
+// oldest first. It is a trusted worker API: no principal or role check, and
+// never exposed through sdd.Service.
+func (e *Engine) RAGComments(ctx context.Context, t sdd.TenantID, specName string) (out []sdd.Comment, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := spec(ctx, tx, t, specName)
+		if err != nil {
+			return err
+		}
+		out, err = tx.SpecComments(ctx, t, s.ID)
+		return err
+	})
+	return out, err
+}

@@ -1,30 +1,14 @@
-# Tasks: Alpha
+# Tasks: Alpha (S-1)
 
-## T-1 Build it
+- Spec: alpha (S-1)
+- Tenant: t1
+- Link: https://sdd.example.com/specs/S-1
 
-- Status: in_progress
-- Kind: task
-- Assignee: ann
-- Part of: S-1
+## Tasks
 
-Do the thing.
-
-## T-2 Sub step
-
-- Status: todo
-- Kind: task
-- Depends on: T-3, T-4
-- Blocked by: T-3
-- Part of: T-1
-
-## T-3 Need a decision
-
-- Status: todo
-- Kind: blocker
-
-## T-4 Done before
-
-- Status: done
-- Kind: task
+- T-1 Build it (in_progress): https://sdd.example.com/tasks/T-1
+- T-2 Sub step (todo): https://sdd.example.com/tasks/T-2
+- T-3 Need a decision (todo): https://sdd.example.com/tasks/T-3
+- T-4 Done before (done): https://sdd.example.com/tasks/T-4
 
 --- meta: sdd_kind=tasks sdd_ref=S-1 sdd_spec=alpha sdd_status=in_progress sdd_tenant=t1

@@ -59,7 +59,12 @@ func TestRenderFileSet(t *testing.T) {
 	v.Trees = []sdd.CardKey{{Kind: sdd.DocPlan}, {Kind: sdd.DocImplPlan}, caching}
 	decisions := []sdd.Decision{{ID: 7, Spec: "alpha", Question: "Which cache?", Options: []string{"lru", "none"}, Recommended: 0, Chosen: -1}}
 
-	in := ragpush.Input{View: v, Docs: docs, Trees: trees, Tasks: []sdd.Task{t1, t2, t3, t4}, Graph: g, Decisions: decisions,
+	t1ref := t1.Ref()
+	comments := []sdd.Comment{
+		{ID: 5, Spec: "alpha", Body: "Spec remark.", CreatedBy: "ann", CreatedAt: at},
+		{ID: 6, Spec: "alpha", Task: &t1ref, Body: "Task remark.", CreatedBy: "bob", CreatedAt: at},
+	}
+	in := ragpush.Input{View: v, Docs: docs, Trees: trees, Tasks: []sdd.Task{t1, t2, t3, t4}, Graph: g, Decisions: decisions, Comments: comments,
 		Links: ragpush.Links{Base: "https://sdd.example.com", Tenant: "t1"}}
 	files := ragpush.Render(in)
 	checkGolden(t, "", files)
@@ -69,7 +74,8 @@ func TestRenderFileSet(t *testing.T) {
 	}
 	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/plan/card-10.md specs/alpha/plan/card-11.md " +
 		"specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/impl-plan/card-30.md specs/alpha/retro.md specs/alpha/adr.md " +
-		"specs/alpha/research-caching.md specs/alpha/research-caching/card-20.md specs/alpha/tasks.md"
+		"specs/alpha/research-caching.md specs/alpha/research-caching/card-20.md specs/alpha/tasks.md " +
+		"specs/alpha/tasks/T-1.md specs/alpha/tasks/T-2.md specs/alpha/tasks/T-3.md specs/alpha/tasks/T-4.md"
 	if strings.Join(paths, " ") != wantPaths {
 		t.Errorf("paths %v", paths)
 	}

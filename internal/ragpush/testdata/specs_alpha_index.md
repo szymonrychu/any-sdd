@@ -20,6 +20,14 @@
 
 - Decision 7 (open): Which cache?
 
+## Comments
+
+### Comment 5 by ann on 2026-12-08
+
+Link: https://sdd.example.com/specs/S-1
+
+Spec remark.
+
 ## Graph
 
 ```mermaid
