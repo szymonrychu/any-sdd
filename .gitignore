@@ -7,3 +7,4 @@
 *.db-wal
 *.db-shm
 /THIRD_PARTY_NOTICES/
+node_modules/

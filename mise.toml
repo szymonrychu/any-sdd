@@ -1,5 +1,6 @@
 [tools]
 go = "1.27.4"
+node = "26.7.0"
 goreleaser = "2.20.4"
 helm = "3.19.0"
 "aqua:anchore/syft" = "1.57.2"
@@ -33,9 +34,22 @@ run = "go test -p 1 -count=1 -v ./internal/migrations/... ./internal/store/... .
 description = "Run the tests tagged critical"
 run = "go test -run Critical ./..."
 
+[tasks."test:browser"]
+description = "Run the density check of the web UI in chromium against a fresh binary: no horizontal overflow, row height and input font size at three viewports (needs the browser from playwright-core install)"
+run = """
+bin=$(mktemp -d)/any-sdd
+go build -o "$bin" ./cmd/any-sdd
+cd tools/browser
+[ -d node_modules ] || npm ci --ignore-scripts --no-audit --no-fund
+SERVER_BIN="$bin" node density.mjs
+"""
+
 [tasks.lint]
-description = "Run golangci-lint"
-run = "golangci-lint run ./..."
+description = "Run golangci-lint and the design rules check of the web UI"
+run = """
+golangci-lint run ./...
+scripts/check-design.sh
+"""
 
 [tasks.fmt]
 description = "Format Go sources"

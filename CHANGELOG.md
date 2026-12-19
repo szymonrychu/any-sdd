@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- Web: the UI follows the material-you-compact standard: compact space, shape and type tokens, Material 3 colour roles from one static scheme (seed `#1F6F78`, light, dark and higher contrast), and self-hosted Google Sans Flex and Google Sans Code instead of Inter and JetBrains Mono.
+- Web: below 600px the sidebar stacks, page padding drops to the margin token, tables scroll in their own box and text fields are 16px, so a 360px phone has no horizontal overflow and does not zoom on focus.
+
+### Added
+
+- `mise run test:browser` checks the pages at 360, 768 and 1280px for horizontal overflow, table row height and input font size, and a CI `browser` job runs it. `mise run lint` also runs the design rules check (no hex colour outside `:root`, no px font sizes).
+
 ## v0.11.1 - 2026-12-19
 
 Archived specs and their tasks stay searchable in any-rag.
