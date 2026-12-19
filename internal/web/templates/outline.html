@@ -7,6 +7,7 @@
 <div class="push">{{if .ReadOnly}}<span class="muted">Published version {{.Version}}, read-only</span>{{else}}{{if .Zoom}}<a class="btn" href="{{.Base}}{{.Unzoom}}">Show whole tree</a>{{end}}<a class="btn primary" href="{{.DocHref}}#publish">Publish</a>{{end}}</div>
 </div>
 <div class="bar">{{template "versionpicker" .}}</div>
+<script defer src="{{asset "mermaid-init.js"}}" data-mermaid="{{asset "mermaid.min.js"}}"></script>
 {{if .ReadOnly}}<div class="tree-wrap"><ul class="tree cols-{{.Cols}}">
 {{range .Tree}}{{template "tnode" (ctx $ .)}}{{end}}
 </ul></div>
