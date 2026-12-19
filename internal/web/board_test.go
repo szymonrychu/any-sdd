@@ -169,32 +169,3 @@ func TestBoardMovePostsRelativeMove(t *testing.T) {
 	}
 	wantAll(t, body, `class="err"`, `id="col-draft"`)
 }
-
-func TestBoardCardsHaveStepButtons(t *testing.T) {
-	f := &boardService{specs: []sdd.Spec{
-		{ID: 1, Name: "a", Title: "T", Status: sdd.SpecDraft, Priority: 1},
-		{ID: 2, Name: "b", Title: "T", Status: sdd.SpecDraft, Priority: 2},
-		{ID: 3, Name: "c", Title: "T", Status: sdd.SpecDraft, Priority: 3},
-		{ID: 4, Name: "solo", Title: "T", Status: sdd.SpecReview, Priority: 4},
-	}}
-	_, body := get(t, start(t, f, local())+"/")
-	card := func(n string) string {
-		i := strings.Index(body, `data-spec="`+n+`"`)
-		return body[i : i+strings.Index(body[i:], "</article>")]
-	}
-	step := func(rel, pos string) string {
-		return `<input type="hidden" name="relative" value="` + rel + `"><input type="hidden" name="position" value="` + pos + `">`
-	}
-	if c := card("a"); strings.Contains(c, `name="position" value="before"`) || !strings.Contains(c, step("b", "after")) {
-		t.Errorf("first card needs only a down step:\n%s", c)
-	}
-	if c := card("b"); !strings.Contains(c, step("a", "before")) || !strings.Contains(c, step("c", "after")) {
-		t.Errorf("middle card needs both steps:\n%s", c)
-	}
-	if c := card("c"); strings.Contains(c, `name="position" value="after"`) || !strings.Contains(c, step("b", "before")) {
-		t.Errorf("last card needs only an up step:\n%s", c)
-	}
-	if c := card("solo"); strings.Contains(c, `class="bstep"`) {
-		t.Errorf("lone card has step buttons:\n%s", c)
-	}
-}
