@@ -116,6 +116,7 @@ type Pusher struct {
 	Src                    Source
 	HTTP                   *http.Client
 	URL, Token, Collection string
+	UIURL                  string // public URL of the any-sdd UI for links; empty writes site paths
 	Log                    *slog.Logger
 }
 
@@ -182,7 +183,8 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
-	files := Render(v, docs, tasks, g, decisions)
+	files := Render(Input{View: v, Docs: docs, Tasks: tasks, Graph: g, Decisions: decisions,
+		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}})
 	return len(files), p.upload(ctx, pr.TenantID, files)
 }
 

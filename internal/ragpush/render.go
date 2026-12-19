@@ -4,6 +4,8 @@ package ragpush
 
 import (
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -22,15 +24,48 @@ var docFile = map[sdd.DocKind]string{
 	sdd.DocPlan: "plan", sdd.DocResearch: "research", sdd.DocImplPlan: "impl-plan", sdd.DocRetro: "retro",
 }
 
+// Input is everything Render needs for one spec. Decisions are those of the
+// spec and its tasks; Trees are the working-copy card trees by key; Comments
+// are those of the spec and its tasks.
+type Input struct {
+	View      sdd.SpecView
+	Docs      []sdd.Document
+	Trees     map[sdd.CardKey][]sdd.OutlineNode
+	Tasks     []sdd.Task
+	Graph     sdd.Graph
+	Decisions []sdd.Decision
+	Comments  []sdd.Comment
+	Links     Links
+}
+
+// Links builds UI links: Base is the public URL of the any-sdd UI (empty for
+// site paths) and Tenant names the tenant in the text, since UI links carry none.
+type Links struct {
+	Base, Tenant string
+}
+
+func (l Links) spec(s sdd.Spec) string {
+	return strings.TrimRight(l.Base, "/") + "/specs/" + s.Ref().String()
+}
+
+// doc is the Document view of one published version.
+func (l Links) doc(s sdd.Spec, m sdd.DocMeta) string {
+	q := "?version=" + strconv.Itoa(m.Version)
+	if m.Topic != "" {
+		q += "&topic=" + url.QueryEscape(m.Topic)
+	}
+	return l.spec(s) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc" + q
+}
+
 // Render returns the files of one spec: index.md, one file per document kind in
 // docs (research with a topic as research-<topic>.md), and tasks.md when there
-// are tasks. Decision markers in document bodies become the rendered decision
-// from decisions, which are those of the spec and its tasks; index.md lists all
-// of them.
-func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph, decisions []sdd.Decision) []File {
+// are tasks. Decision markers in document bodies become the rendered decision;
+// index.md lists all of them.
+func Render(in Input) []File {
+	v := in.View
 	name := v.Spec.Name
-	byID := make(map[int64]sdd.Decision, len(decisions))
-	for _, d := range decisions {
+	byID := make(map[int64]sdd.Decision, len(in.Decisions))
+	for _, d := range in.Decisions {
 		byID[d.ID] = d
 	}
 	var out []File
@@ -38,11 +73,12 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph, 
 		out = append(out, File{
 			Path: "specs/" + name + "/" + base + ".md",
 			Body: body,
-			Meta: map[string]string{"sdd_spec": name, "sdd_kind": kind, "sdd_status": string(v.Spec.Status)},
+			Meta: map[string]string{"sdd_spec": name, "sdd_kind": kind, "sdd_status": string(v.Spec.Status),
+				"sdd_ref": v.Spec.Ref().String(), "sdd_tenant": in.Links.Tenant},
 		})
 	}
-	add("index", "index", renderIndex(v, g, decisions))
-	for _, d := range docs {
+	add("index", "index", renderIndex(in))
+	for _, d := range in.Docs {
 		base, ok := docFile[d.Kind]
 		if !ok {
 			base = string(d.Kind) // custom kind; sdd.ValidDocKind keeps it off the names above
@@ -52,15 +88,17 @@ func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph, 
 		}
 		add(string(d.Kind), base, renderDoc(v.Spec.Title, d, byID))
 	}
-	if len(tasks) > 0 {
-		add("tasks", "tasks", renderTasks(v.Spec.Title, tasks, g))
+	if len(in.Tasks) > 0 {
+		add("tasks", "tasks", renderTasks(v.Spec.Title, in.Tasks, in.Graph))
 	}
 	return out
 }
 
-func renderIndex(v sdd.SpecView, g sdd.Graph, decisions []sdd.Decision) string {
+func renderIndex(in Input) string {
+	v, l := in.View, in.Links
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n- Spec: %s (%s)\n- Status: %s\n- Labels: %s\n", v.Spec.Title, v.Spec.Name, v.Spec.Ref(), v.Spec.Status, strings.Join(v.Spec.Labels, ", "))
+	fmt.Fprintf(&b, "# %s (%s)\n\n- Spec: %s (%s)\n- Tenant: %s\n- Link: %s\n- Status: %s\n- Labels: %s\n",
+		v.Spec.Title, v.Spec.Ref(), v.Spec.Name, v.Spec.Ref(), l.Tenant, l.spec(v.Spec), v.Spec.Status, strings.Join(v.Spec.Labels, ", "))
 	fmt.Fprintf(&b, "- Progress: %d of %d tasks done (%d%%)\n", v.Progress.Done, v.Progress.Total, v.Progress.Percent)
 	if a := v.Approval; a != nil {
 		fmt.Fprintf(&b, "- Latest approval: %s by %s on %s", a.Verdict, a.By, a.At.UTC().Format("2006-01-02"))
@@ -71,14 +109,14 @@ func renderIndex(v sdd.SpecView, g sdd.Graph, decisions []sdd.Decision) string {
 	}
 	b.WriteString("\n## Documents\n\n")
 	for _, d := range v.Docs {
+		kind := string(d.Kind)
 		if d.Topic != "" {
-			fmt.Fprintf(&b, "- %s (%s) version %d\n", d.Kind, d.Topic, d.Version)
-			continue
+			kind += " (" + d.Topic + ")"
 		}
-		fmt.Fprintf(&b, "- %s version %d\n", d.Kind, d.Version)
+		fmt.Fprintf(&b, "- %s version %d: %s\n", kind, d.Version, l.doc(v.Spec, d))
 	}
-	b.WriteString(renderDecisionIndex(decisions))
-	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(g))
+	b.WriteString(renderDecisionIndex(in.Decisions))
+	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(in.Graph))
 	return b.String()
 }
 

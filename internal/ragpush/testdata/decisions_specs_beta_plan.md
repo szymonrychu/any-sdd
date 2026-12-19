@@ -26,4 +26,4 @@ Note: approvers only
 [[decision:3]]
 ```
 
---- meta: beta plan draft
+--- meta: sdd_kind=plan sdd_ref=S-1 sdd_spec=beta sdd_status=draft sdd_tenant=

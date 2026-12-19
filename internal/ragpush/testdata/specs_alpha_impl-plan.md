@@ -22,4 +22,4 @@ Go
 
 Impl body.
 
---- meta: alpha impl_plan in_progress
+--- meta: sdd_kind=impl_plan sdd_ref=S-1 sdd_spec=alpha sdd_status=in_progress sdd_tenant=t1

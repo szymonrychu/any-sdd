@@ -1,8 +1,10 @@
 package ragpush_test
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +26,7 @@ func TestRenderDecisionsGolden(t *testing.T) {
 	docs := []sdd.Document{{DocMeta: sdd.DocMeta{Spec: "beta", Kind: sdd.DocPlan, Version: 1},
 		Body: "Intro.\n\n[[decision:1]]\n\nMiddle.\n\n[[decision:2]]\n\n[[decision:99]]\n\n```\n[[decision:3]]\n```\n"}}
 	v := sdd.SpecView{Spec: spec, Docs: []sdd.DocMeta{docs[0].DocMeta}}
-	files := ragpush.Render(v, docs, nil, sdd.Graph{Spec: "beta"}, decisions)
+	files := ragpush.Render(ragpush.Input{View: v, Docs: docs, Graph: sdd.Graph{Spec: "beta"}, Decisions: decisions})
 	checkGolden(t, "decisions_", files)
 }
 
@@ -32,7 +34,11 @@ func checkGolden(t *testing.T, prefix string, files []ragpush.File) {
 	t.Helper()
 	for _, f := range files {
 		name := filepath.Join("testdata", prefix+strings.ReplaceAll(f.Path, "/", "_"))
-		got := f.Body + "\n--- meta: " + f.Meta["sdd_spec"] + " " + f.Meta["sdd_kind"] + " " + f.Meta["sdd_status"] + "\n"
+		var meta []string
+		for _, k := range slices.Sorted(maps.Keys(f.Meta)) {
+			meta = append(meta, k+"="+f.Meta[k])
+		}
+		got := f.Body + "\n--- meta: " + strings.Join(meta, " ") + "\n"
 		if *update {
 			if err := os.WriteFile(name, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
@@ -56,7 +62,7 @@ func TestRenderRetiredDecisionsGolden(t *testing.T) {
 	docs := []sdd.Document{{DocMeta: sdd.DocMeta{Spec: "gamma", Kind: sdd.DocPlan, Version: 1},
 		Body: "[[decision:11]]\n\n[[decision:16]]\n"}}
 	v := sdd.SpecView{Spec: spec, Docs: []sdd.DocMeta{docs[0].DocMeta}}
-	checkGolden(t, "retired_", ragpush.Render(v, docs, nil, sdd.Graph{Spec: "gamma"}, decisions))
+	checkGolden(t, "retired_", ragpush.Render(ragpush.Input{View: v, Docs: docs, Graph: sdd.Graph{Spec: "gamma"}, Decisions: decisions}))
 }
 
 func TestAnsweringADecisionPushesItsNewText(t *testing.T) {

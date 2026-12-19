@@ -14,4 +14,4 @@ Replaces decision 11, 12.
 
 Note: not needed
 
---- meta: gamma plan draft
+--- meta: sdd_kind=plan sdd_ref=S-2 sdd_spec=gamma sdd_status=draft sdd_tenant=

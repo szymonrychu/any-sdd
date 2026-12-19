@@ -1,13 +1,15 @@
-# Beta
+# Beta (S-1)
 
 - Spec: beta (S-1)
+- Tenant: 
+- Link: /specs/S-1
 - Status: draft
 - Labels: 
 - Progress: 0 of 0 tasks done (0%)
 
 ## Documents
 
-- plan version 1
+- plan version 1: /specs/S-1/outline/plan/doc?version=1
 
 ## Decisions
 
@@ -21,4 +23,4 @@
 flowchart TD
 ```
 
---- meta: beta index draft
+--- meta: sdd_kind=index sdd_ref=S-1 sdd_spec=beta sdd_status=draft sdd_tenant=

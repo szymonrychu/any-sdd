@@ -2,8 +2,6 @@ package ragpush_test
 
 import (
 	"flag"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -50,24 +48,20 @@ func TestRenderFileSet(t *testing.T) {
 	}
 	g.Mermaid = sdd.Mermaid(g)
 
-	files := ragpush.Render(v, docs, []sdd.Task{t1, t2, t3, t4}, g, nil)
+	in := ragpush.Input{View: v, Docs: docs, Tasks: []sdd.Task{t1, t2, t3, t4}, Graph: g,
+		Links: ragpush.Links{Base: "https://sdd.example.com", Tenant: "t1"}}
+	files := ragpush.Render(in)
+	checkGolden(t, "", files)
 	var paths []string
 	for _, f := range files {
 		paths = append(paths, f.Path)
-		name := filepath.Join("testdata", strings.ReplaceAll(f.Path, "/", "_"))
-		got := f.Body + "\n--- meta: " + f.Meta["sdd_spec"] + " " + f.Meta["sdd_kind"] + " " + f.Meta["sdd_status"] + "\n"
-		if *update {
-			if err := os.WriteFile(name, []byte(got), 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		want, err := os.ReadFile(name)
-		if err != nil || string(want) != got {
-			t.Errorf("%s differs from %s (run with -update to rewrite)\ngot:\n%s", f.Path, name, got)
-		}
 	}
 	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/adr.md specs/alpha/tasks.md"
 	if strings.Join(paths, " ") != wantPaths {
 		t.Errorf("paths %v", paths)
+	}
+	in.Links.Base = ""
+	if idx := ragpush.Render(in)[0].Body; !strings.Contains(idx, "- Link: /specs/S-1\n") || !strings.Contains(idx, "plan version 2: /specs/S-1/outline/plan/doc?version=2\n") {
+		t.Errorf("index without a base has no site paths:\n%s", idx)
 	}
 }
