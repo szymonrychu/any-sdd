@@ -11,6 +11,10 @@
 
 - `mise run test:browser` checks the pages at 360, 768 and 1280px for horizontal overflow, table row height and input font size, and a CI `browser` job runs it. `mise run lint` also runs the design rules check (no hex colour outside `:root`, no px font sizes).
 
+## v0.11.1 - 2026-12-19
+
+Archived specs and their tasks stay searchable in any-rag.
+
 ### Fixed
 
 - rag push: an archived spec is pushed like any other (its status is in the rendered documents) instead of having its documents removed, so archived specs and their tasks stay searchable.
