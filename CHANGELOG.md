@@ -2,11 +2,20 @@
 
 ## Unreleased
 
-- Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
-- The home page is a board of specs by status.
-- Specs move on the board by drag and drop only; cards have no move buttons.
-- The Document view picks the working copy or any published version.
-- Old document version links redirect to the Document view.
+## v0.10.0 - 2026-12-19
+
+The home page is a board of specs by status with drag and drop, the spec list shows the ID and sorts, and documents open in the Document view with a version picker.
+
+### Added
+
+- Web: the home page `/` is a board with a column per spec status. Archived specs are collapsed, columns fill the window, and the Review link opens the approvals page. Specs move between columns by drag and drop only; cards have no move buttons.
+- Web: the spec list shows the spec ID first and sorts by id, name, title, status, created, updated or progress. The default is ID descending, and the choice is remembered in a cookie.
+- Web: the Document view has a version picker for the working copy and every published version. The Cards tab shows an older version read-only.
+
+### Changed
+
+- Web: old `/docs/{kind}?version=N` and `/versions` links answer 303 to the Document view. The separate `doc.html` and version pages are removed.
+- Web: `/static` asset URLs carry a content hash, so a deploy reaches browsers that cached the old files.
 
 ## v0.9.0 - 2026-12-16
 
