@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- The web UI has a colour e-paper mode (white surfaces, black text and 2px outlines, six accent colours, no motion, shadow or opacity state) for the BOOX Note Air6 C. It replaces the `prefers-contrast: more` palette and is also set by `?theme=epaper` (stored in the browser as `any.theme.v1`; `?theme=standard` clears it).
+
 ## v0.16.0 - 2026-12-19
 
 ### Added
