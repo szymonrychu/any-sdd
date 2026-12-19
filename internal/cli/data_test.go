@@ -183,3 +183,33 @@ func TestRemoteUsedWhenURLSet(t *testing.T) {
 		t.Fatalf("no client err %v", err)
 	}
 }
+
+func TestSpecMoveReordersList(t *testing.T) {
+	s := newSession(t, "")
+	for _, n := range []string{"alpha", "beta", "gamma"} {
+		s.mustRun("spec", "create", n, "--title", n)
+	}
+	names := func() string {
+		var got []string
+		for _, l := range strings.Split(strings.TrimSpace(s.mustRun("spec", "list")), "\n") {
+			got = append(got, strings.Fields(l)[1])
+		}
+		return strings.Join(got, ",")
+	}
+	if got := names(); got != "alpha,beta,gamma" {
+		t.Fatalf("initial order %s", got)
+	}
+	s.mustRun("spec", "move", "gamma", "--before", "alpha")
+	if got := names(); got != "gamma,alpha,beta" {
+		t.Fatalf("after move %s", got)
+	}
+	s.mustRun("spec", "move", "gamma", "--after", "beta")
+	if got := names(); got != "alpha,beta,gamma" {
+		t.Fatalf("after second move %s", got)
+	}
+	for _, args := range [][]string{{"spec", "move", "gamma"}, {"spec", "move", "gamma", "--before", "alpha", "--after", "beta"}} {
+		if _, err := s.run(args...); err == nil {
+			t.Fatalf("%v: want a usage error", args)
+		}
+	}
+}

@@ -56,6 +56,11 @@ type (
 		specIn
 		sdd.SpecPatch
 	}
+	specMoveIn struct {
+		specIn
+		RelativeTo string `json:"relative_to" jsonschema:"the spec to rank next to, name or S-<id>"`
+		Position   string `json:"position" jsonschema:"before or after relative_to"`
+	}
 	specListIn struct {
 		Status      sdd.SpecStatus `json:"status,omitempty"`
 		Label       string         `json:"label,omitempty"`
@@ -305,7 +310,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, rw("spec_create", "Create a spec (status draft)."), func(ctx context.Context, p sdd.Principal, in specCreateIn) (sdd.Spec, error) {
 		return svc.CreateSpec(ctx, p, sdd.SpecInput(in))
 	})
-	add(s, t, ro("spec_list", "List specs, optionally by status or label."), func(ctx context.Context, p sdd.Principal, in specListIn) (listOut[sdd.Spec], error) {
+	add(s, t, ro("spec_list", "List specs in priority order (rank 1 first), optionally by status or label."), func(ctx context.Context, p sdd.Principal, in specListIn) (listOut[sdd.Spec], error) {
 		v, err := svc.ListSpecs(ctx, p, sdd.SpecFilter(in))
 		return list(v), err
 	})
@@ -314,6 +319,12 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	})
 	add(s, t, rw("spec_update", "Change a spec's title, labels or status. Manual transitions: draft->review|archived, review->draft|archived, approved->in_progress|archived, in_progress->done|archived, done->in_progress|archived. review->approved only via approve; the first started task moves approved to in_progress."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
 		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
+	})
+	add(s, t, rw("spec_move", "Change a spec's priority: rank it directly before or after another spec. The spec list is ordered by this rank."), func(ctx context.Context, p sdd.Principal, in specMoveIn) (sdd.Spec, error) {
+		if in.Position != "before" && in.Position != "after" {
+			return sdd.Spec{}, fmt.Errorf("%w: position must be before or after", sdd.ErrInvalid)
+		}
+		return svc.MoveSpec(ctx, p, in.Spec, in.RelativeTo, in.Position == "before")
 	})
 	add(s, t, rw("doc_put", "Store a new version of a spec document of any kind: plan, research (topic), impl_plan (impl_plan header required), retro or a custom kind. The body is split at its headings into the kind's card tree, replacing the tree, and the stored version is that tree compiled; edit it afterwards with the card tools and outline_publish."), func(ctx context.Context, p sdd.Principal, in docPutIn) (sdd.Document, error) {
 		di := sdd.DocInput{Kind: in.Kind, Topic: in.Topic, Body: in.Body, Note: in.Note, SplitLevel: in.SplitLevel}

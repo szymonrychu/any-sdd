@@ -28,5 +28,5 @@ any-sdd spec update <spec> [flags]
 
 ### SEE ALSO
 
-* [any-sdd spec](any-sdd_spec.md)	 - Create, list, show and update specs
+* [any-sdd spec](any-sdd_spec.md)	 - Create, list, show, update and reprioritise specs
 

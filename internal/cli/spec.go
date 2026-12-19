@@ -12,7 +12,7 @@ import (
 )
 
 func newSpecCmd() *cobra.Command {
-	cmd := &cobra.Command{Use: "spec", Short: "Create, list, show and update specs"}
+	cmd := &cobra.Command{Use: "spec", Short: "Create, list, show, update and reprioritise specs"}
 	create := &cobra.Command{
 		Use:   "create <name>",
 		Short: "Create a spec in draft",
@@ -35,7 +35,7 @@ func newSpecCmd() *cobra.Command {
 
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "List specs",
+		Short: "List specs in priority order",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			status, _ := cmd.Flags().GetString("status")
@@ -99,7 +99,33 @@ func newSpecCmd() *cobra.Command {
 	update.Flags().StringArray("label", nil, "replace the labels; repeat for several")
 	update.Flags().String("status", "", "move the spec to this status")
 
-	cmd.AddCommand(create, list, get, update)
+	move := &cobra.Command{
+		Use:   "move <spec>",
+		Short: "Change a spec's priority: rank it before or after another spec",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			before, _ := cmd.Flags().GetString("before")
+			after, _ := cmd.Flags().GetString("after")
+			if (before == "") == (after == "") {
+				return usagef("give exactly one of --before and --after")
+			}
+			rel := before
+			if rel == "" {
+				rel = after
+			}
+			return serve(cmd, func(ctx context.Context, svc sdd.Service, p sdd.Principal) (result, error) {
+				s, err := svc.MoveSpec(ctx, p, args[0], rel, before != "")
+				if err != nil {
+					return result{}, err
+				}
+				return line(s, "moved %s %s to rank %d\n", s.Ref(), s.Name, s.Priority)
+			})
+		},
+	}
+	move.Flags().String("before", "", "rank the spec directly before this spec")
+	move.Flags().String("after", "", "rank the spec directly after this spec")
+
+	cmd.AddCommand(create, list, get, update, move)
 	return cmd
 }
 
