@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -15,6 +16,7 @@ func registerSpecEdit(page pageRegistrar) {
 	page("GET /specs/{spec}/edit", (*handler).specEditForm)
 	page("POST /specs/{spec}", (*handler).specUpdate)
 	page("POST /specs/{spec}/status", (*handler).specStatus)
+	page("POST /specs/{spec}/move", (*handler).specMove)
 	page("GET /specs/{spec}/approvals", (*handler).approvalsPage)
 	page("POST /specs/{spec}/approvals", (*handler).approvalsPost)
 }
@@ -135,6 +137,27 @@ func (h *handler) specUpdate(p sdd.Principal, w http.ResponseWriter, r *http.Req
 func (h *handler) specStatus(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	st := sdd.SpecStatus(r.PostFormValue("status"))
 	return h.specMutate(p, w, r, sdd.SpecPatch{Status: &st})
+}
+
+// specMove ranks the spec before or after the spec in the relative field and
+// returns to the board (or wherever the form came from).
+func (h *handler) specMove(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	pos := r.PostFormValue("position")
+	var err error
+	if pos != "before" && pos != "after" {
+		err = fmt.Errorf("%w: position must be before or after", sdd.ErrInvalid)
+	} else {
+		_, err = h.o.Service.MoveSpec(r.Context(), p, r.PathValue("spec"), r.PostFormValue("relative"), pos == "before")
+	}
+	if err != nil {
+		d, derr := h.boardData(p, r)
+		if derr != nil {
+			return derr
+		}
+		return h.formFail(w, r, err, "board.html", d)
+	}
+	http.Redirect(w, r, back(r, "/"), http.StatusSeeOther)
+	return nil
 }
 
 func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]any, error) {

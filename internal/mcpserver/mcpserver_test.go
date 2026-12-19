@@ -125,7 +125,7 @@ func TestToolsListed(t *testing.T) {
 		t.Fatal(err)
 	}
 	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list"}
-	writers := []string{"spec_create", "spec_update", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
+	writers := []string{"spec_create", "spec_update", "spec_move", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
 		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
 		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide", "card_explode"}
 	got := map[string]bool{}
@@ -568,5 +568,50 @@ func TestDecisionAddPassesReplaces(t *testing.T) {
 	call(t, cs, "decision_add", map[string]any{"target": "s", "question": "Which?", "options": []string{"a", "b"}, "replaces": 11})
 	if svc.add.Replaces != 11 {
 		t.Errorf("input %+v, want replaces 11", svc.add)
+	}
+}
+
+type moveSvc struct {
+	sdd.Service
+	order []string
+}
+
+func (m *moveSvc) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sdd.Spec, error) {
+	var out []sdd.Spec
+	for _, n := range m.order {
+		out = append(out, sdd.Spec{Name: n})
+	}
+	return out, nil
+}
+
+func (m *moveSvc) MoveSpec(_ context.Context, _ sdd.Principal, spec, rel string, before bool) (sdd.Spec, error) {
+	if !slices.Contains(m.order, spec) || !slices.Contains(m.order, rel) {
+		return sdd.Spec{}, sdd.NotFound("spec %s", spec)
+	}
+	m.order = slices.DeleteFunc(m.order, func(n string) bool { return n == spec })
+	i := slices.Index(m.order, rel)
+	if !before {
+		i++
+	}
+	m.order = slices.Insert(m.order, i, spec)
+	return sdd.Spec{Name: spec}, nil
+}
+
+func TestSpecMoveReordersSpecList(t *testing.T) {
+	cs := connect(t, &moveSvc{order: []string{"a", "b", "c"}})
+	if res := call(t, cs, "spec_move", map[string]any{"spec": "c", "relative_to": "a", "position": "before"}); res.IsError {
+		t.Fatalf("tool error: %v", res.Content[0].(*mcp.TextContent).Text)
+	}
+	res := call(t, cs, "spec_list", nil)
+	b, _ := json.Marshal(res.StructuredContent)
+	var out struct{ Items []sdd.Spec }
+	if err := json.Unmarshal(b, &out); err != nil || len(out.Items) != 3 || out.Items[0].Name != "c" || out.Items[1].Name != "a" {
+		t.Fatalf("list = %s, want c,a,b", b)
+	}
+	if res := call(t, cs, "spec_move", map[string]any{"spec": "nope", "relative_to": "a", "position": "after"}); !res.IsError {
+		t.Fatal("unknown spec: want a tool error")
+	}
+	if res := call(t, cs, "spec_move", map[string]any{"spec": "a", "relative_to": "b", "position": "beside"}); !res.IsError {
+		t.Fatal("bad position: want a tool error")
 	}
 }

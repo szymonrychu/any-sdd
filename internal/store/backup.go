@@ -73,7 +73,7 @@ func backupDocTable(name string, extra ...Column) BackupTable {
 // BackupTables are every table, in restore (foreign key) order.
 var BackupTables = []BackupTable{
 	{Name: "specs", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"),
-		cols(Text, "tenant_id", "name", "title", "status", "labels", "created_by"), cols(Time, "created_at", "updated_at"), cols(Text, "external_ref"))},
+		cols(Text, "tenant_id", "name", "title", "status", "labels", "created_by"), cols(Time, "created_at", "updated_at"), cols(Text, "external_ref"), cols(Int, "priority"))},
 	backupDocTable("plan_docs"),
 	backupDocTable("retro_docs"),
 	backupDocTable("research_docs", cols(Text, "topic")...),

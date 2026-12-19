@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -22,6 +23,9 @@ type boardCard struct {
 	Actions  []action     `json:"actions"`
 	// Moves lists the statuses a card can be dropped on, space separated.
 	Moves string `json:"moves"`
+	// Prev and Next name the neighbours in the lane, for the move buttons.
+	Prev string `json:"-"`
+	Next string `json:"-"`
 }
 
 // boardColumn holds the specs of one status.
@@ -35,7 +39,7 @@ func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label strin
 	if err != nil {
 		return nil, err
 	}
-	sortSpecs(specs, "id", true)
+	slices.SortStableFunc(specs, func(a, b sdd.Spec) int { return cmp.Compare(a.Priority, b.Priority) })
 	cols := make([]boardColumn, len(specStatuses))
 	for i, st := range specStatuses {
 		cols[i].Status = st
@@ -59,6 +63,16 @@ func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label strin
 			c.Progress = *s.Progress
 		}
 		cols[i].Specs = append(cols[i].Specs, c)
+	}
+	for _, col := range cols {
+		for i := range col.Specs {
+			if i > 0 {
+				col.Specs[i].Prev = col.Specs[i-1].Spec.Name
+			}
+			if i+1 < len(col.Specs) {
+				col.Specs[i].Next = col.Specs[i+1].Spec.Name
+			}
+		}
 	}
 	return cols, nil
 }

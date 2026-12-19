@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## v0.16.0 - 2026-12-19
+
+### Added
+
+- Spec priority rank: every spec has a tenant-wide `priority` (1 = highest), and the board lanes and the views board follow it. Drag a card within its board lane to reorder.
+- `spec_moved` event, recorded whenever a spec is moved before or after another.
+- `spec_move` over MCP, `POST /api/v1/specs/{spec}/move` and `any-sdd spec move <spec>` rank a spec before or after another.
+- Existing specs are ranked by ID, newest first. A rank is kept across status changes, and concurrent rank changes are serialised per tenant on postgres.
+- The spec list sorts by `priority`, and the choice is remembered like the other sort keys.
+- Board cards have Up and Down buttons that work without JavaScript.
+
+### Changed
+
+- `spec_list`, `GET /api/v1/specs` and `any-sdd spec list` now return specs in priority order by default, instead of name order.
+
 ## v0.15.0
 
 ### Added

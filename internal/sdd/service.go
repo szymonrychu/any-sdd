@@ -10,6 +10,9 @@ type Service interface {
 	ListSpecs(ctx context.Context, p Principal, f SpecFilter) ([]Spec, error)
 	GetSpec(ctx context.Context, p Principal, spec string) (SpecView, error)
 	UpdateSpec(ctx context.Context, p Principal, spec string, patch SpecPatch) (Spec, error)
+	// MoveSpec ranks spec directly before or after relativeTo in the tenant's
+	// priority order and renumbers the ranks between them.
+	MoveSpec(ctx context.Context, p Principal, spec, relativeTo string, before bool) (Spec, error)
 	PutDoc(ctx context.Context, p Principal, spec string, in DocInput) (Document, error)
 	// GetDoc with version 0 returns the latest.
 	GetDoc(ctx context.Context, p Principal, spec string, kind DocKind, version int) (Document, error)

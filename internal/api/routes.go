@@ -62,6 +62,19 @@ func (s *Server) routes() {
 		}
 		return svc.UpdateSpec(r.Context(), p, r.PathValue("spec"), in)
 	})
+	h("POST /api/v1/specs/{spec}/move", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in struct {
+			RelativeTo string `json:"relative_to"`
+			Position   string `json:"position"`
+		}
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		if in.Position != "before" && in.Position != "after" {
+			return nil, fmt.Errorf("%w: position must be before or after", sdd.ErrInvalid)
+		}
+		return svc.MoveSpec(r.Context(), p, r.PathValue("spec"), in.RelativeTo, in.Position == "before")
+	})
 	h("GET /api/v1/specs/{spec}/docs/{kind}", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		v, err := intParam(r, "version")
 		if err != nil {

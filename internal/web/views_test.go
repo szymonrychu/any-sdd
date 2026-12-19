@@ -86,6 +86,30 @@ func TestBoardView(t *testing.T) {
 	}
 }
 
+func TestBoardViewLanesFollowPriority(t *testing.T) {
+	svc := &boardService{specs: []sdd.Spec{
+		{ID: 1, Name: "low", Status: sdd.SpecDraft, Priority: 3},
+		{ID: 2, Name: "top", Status: sdd.SpecDraft, Priority: 1},
+		{ID: 3, Name: "mid", Status: sdd.SpecDraft, Priority: 2},
+	}}
+	_, body := get(t, startViews(t, svc, local())+"/views/board")
+	var v struct {
+		Columns []struct {
+			Specs []struct{ Spec struct{ Name string } }
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, s := range v.Columns[0].Specs {
+		got = append(got, s.Spec.Name)
+	}
+	if !slices.Equal(got, []string{"top", "mid", "low"}) {
+		t.Errorf("draft lane = %v, want top,mid,low", got)
+	}
+}
+
 type specViewService struct{ graphService }
 
 func (specViewService) GetSpec(context.Context, sdd.Principal, string) (sdd.SpecView, error) {
