@@ -81,13 +81,6 @@ func wantAll(t *testing.T, body string, parts ...string) {
 	}
 }
 
-func TestRootRedirectsToSpecs(t *testing.T) {
-	resp, _ := get(t, start(t, &fakeService{}, local())+"/")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs" {
-		t.Fatalf("/ = %d %q", resp.StatusCode, resp.Header.Get("Location"))
-	}
-}
-
 func TestSpecListRendersRows(t *testing.T) {
 	f := &fakeService{}
 	resp, body := get(t, start(t, f, local())+"/specs?status=in_progress&label=core")

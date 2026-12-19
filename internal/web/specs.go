@@ -229,9 +229,9 @@ type step struct {
 // lifecycle lists the main path of a spec with the current status marked; an
 // archived spec is shown as its own last step.
 func lifecycle(cur sdd.SpecStatus) []step {
-	path := []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone}
-	if cur == sdd.SpecArchived {
-		path = append(path, sdd.SpecArchived)
+	path := specStatuses
+	if cur != sdd.SpecArchived {
+		path = path[:len(path)-1]
 	}
 	now := slices.Index(path, cur)
 	out := make([]step, len(path))

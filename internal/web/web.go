@@ -63,7 +63,7 @@ type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
 func New(o Options) http.Handler {
-	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph, registerDecisions)
+	return build(o, registerBoard, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph, registerDecisions)
 }
 
 // build mounts the given areas; tests add their own.
@@ -86,9 +86,6 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/specs", http.StatusSeeOther)
-	})
 	page := func(pattern string, f pageFunc) { mux.HandleFunc(pattern, h.guard(f)) }
 	for _, a := range areas {
 		a(page)

@@ -1,0 +1,19 @@
+{{template "head" .}}
+<div class="ed-head"><h1>Board</h1><div class="push"><a class="btn primary" href="/specs/new">New spec</a></div></div>
+<div class="board">
+{{range .Columns}}{{if eq .Status "archived"}}<details class="col">
+<summary><h2 id="col-{{.Status}}">{{statusIcon (printf "%s" .Status) (printf "%s" .Status)}}{{.Status}} <span class="muted">{{len .Specs}}</span></h2></summary>
+{{template "boardcards" .}}
+</details>
+{{else}}<section class="col">
+<h2 id="col-{{.Status}}">{{statusIcon (printf "%s" .Status) (printf "%s" .Status)}}{{.Status}} <span class="muted">{{len .Specs}}</span></h2>
+{{template "boardcards" .}}
+</section>
+{{end}}{{end}}
+</div>
+{{template "foot" .}}
+{{define "boardcards"}}{{range .Specs}}<article class="bcard panel">
+<p class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}"><span class="mono">{{.Spec.Ref}}</span> {{.Spec.Title}}</a>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</p>
+<p><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></p>
+</article>
+{{end}}{{end}}
