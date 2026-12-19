@@ -2,7 +2,6 @@
 <div class="crumbs"><a href="/specs">Specs</a> / <a href="{{specURL .Spec}}">{{.Spec}}</a></div>
 <div class="ed-head">
 <h1>{{.Spec}} {{.Kind}}{{with .Topic}}: {{.}}{{end}}</h1>
-<nav class="seg" aria-label="Document">{{range .Kinds}}<a href="{{specURL $.Spec}}/outline/{{.}}"{{if eq . $.Kind}} class="on" aria-current="page"{{end}}>{{.}}</a>{{end}}{{if .Topic}}<a href="{{.Base}}{{.Query}}" class="on" aria-current="page">research</a>{{end}}</nav>
 <nav class="seg" aria-label="View"><a href="{{.Base}}{{.Query}}" class="on" aria-current="page">Cards</a><a href="{{.DocHref}}">Document</a></nav>
 <div class="push">{{if .ReadOnly}}<span class="muted">Published version {{.Version}}, read-only</span>{{else}}{{if .Zoom}}<a class="btn" href="{{.Base}}{{.Unzoom}}">Show whole tree</a>{{end}}<a class="btn primary" href="{{.DocHref}}#publish">Publish</a>{{end}}</div>
 </div>
