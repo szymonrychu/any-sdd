@@ -4,7 +4,7 @@
 
 - Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
 - The home page is a board of specs by status.
-- Specs move on the board by drag and drop.
+- Specs move on the board by drag and drop only; cards have no move buttons.
 - The Document view picks the working copy or any published version.
 - Old document version links redirect to the Document view.
 

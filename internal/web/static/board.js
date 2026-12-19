@@ -1,5 +1,5 @@
 // Board drag and drop: a card dropped on a column submits the card's own move
-// form with the button of that status; a review card dropped on approved opens
+// form with that status; a review card dropped on approved opens
 // its approvals page instead, as approving is a decision of its own.
 (function () {
   "use strict";
@@ -48,8 +48,8 @@
       return;
     }
     var form = card.querySelector("form");
-    var button = form.querySelector('button[value="' + col.dataset.status + '"]');
-    if (button) { form.requestSubmit(button); }
+    form.elements.status.value = col.dataset.status;
+    form.requestSubmit();
   });
 
   board.addEventListener("dragend", function () {

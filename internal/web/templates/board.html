@@ -17,7 +17,7 @@
 {{define "boardcards"}}{{$root := .Root}}{{range .Link.Specs}}{{$o := specURL .Spec.Name}}<article class="bcard panel" draggable="true" data-moves="{{.Moves}}"{{if eq .Spec.Status "review"}} data-approvals="{{$o}}/approvals"{{end}}>
 <p class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}"><span class="mono">{{.Spec.Ref}}</span> {{.Spec.Title}}</a>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</p>
 <p><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></p>
-<form method="post" action="{{$o}}/status" class="bar"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/">{{range .Actions}}<button type="submit" name="status" value="{{.Status}}" class="{{.Class}}">{{.Label}}</button>
-{{end}}{{if eq .Spec.Status "review"}}<a class="btn" href="{{$o}}/approvals">Review</a>{{end}}</form>
+<form method="post" action="{{$o}}/status" ><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="status" value=""></form>
+{{if eq .Spec.Status "review"}}<p><a class="btn" href="{{$o}}/approvals">Review</a></p>{{end}}
 </article>
 {{end}}{{end}}

@@ -71,24 +71,23 @@ func TestBoardGroupsSpecsByStatus(t *testing.T) {
 func TestBoardCardMoves(t *testing.T) {
 	for _, c := range []struct {
 		status sdd.SpecStatus
-		moves  []string
 		drag   string
 		review bool
 	}{
-		{sdd.SpecDraft, []string{"review", "archived"}, "review archived", false},
-		{sdd.SpecReview, []string{"draft", "archived"}, "draft archived approved", true},
-		{sdd.SpecDone, []string{"in_progress", "archived"}, "in_progress archived", false},
+		{sdd.SpecDraft, "review archived", false},
+		{sdd.SpecReview, "draft archived approved", true},
+		{sdd.SpecDone, "in_progress archived", false},
 	} {
 		t.Run(string(c.status), func(t *testing.T) {
 			f := &boardService{specs: []sdd.Spec{{ID: 1, Name: "alpha", Title: "A", Status: c.status}}}
 			_, body := get(t, start(t, f, local())+"/")
 			wantAll(t, body, `action="/specs/alpha/status"`, `name="back" value="/"`, `name="csrf"`, `<a href="/" class="on" aria-current="page">Board</a>`,
 				`draggable="true"`, `data-moves="`+c.drag+`"`, `data-status="`+string(c.status)+`"`, `<script src="/static/board.js" defer>`)
-			if n := strings.Count(body, `name="status"`); n != len(c.moves) {
-				t.Errorf("%d move buttons, want %d", n, len(c.moves))
+			if strings.Contains(body, "<button") {
+				t.Errorf("card has a move button:\n%s", body)
 			}
-			for _, m := range c.moves {
-				wantAll(t, body, `name="status" value="`+m+`"`)
+			if n := strings.Count(body, `<input type="hidden" name="status" value="">`); n != 1 {
+				t.Errorf("%d hidden status inputs, want 1", n)
 			}
 			if got := strings.Contains(body, `href="/specs/alpha/approvals"`); got != c.review {
 				t.Errorf("approvals link = %v, want %v", got, c.review)
