@@ -72,7 +72,7 @@ func matchStatus(sel map[string]bool, s sdd.Spec) bool {
 	return len(sel) == 0 || sel[string(s.Status)] || (sel[blockedStatus] && specBlocked(s))
 }
 
-var sortKeys = []string{"id", "name", "title", "status", "created", "updated", "progress"}
+var sortKeys = []string{"id", "name", "title", "status", "created", "updated", "progress", "priority"}
 
 // specSort validates a sort key and direction (empty direction means desc
 // when the key is also empty, else asc; an empty key means id).
@@ -135,6 +135,8 @@ func sortSpecs(specs []sdd.Spec, key string, desc bool) {
 			return a.CreatedAt.Compare(b.CreatedAt)
 		case "updated":
 			return a.UpdatedAt.Compare(b.UpdatedAt)
+		case "priority":
+			return cmp.Compare(a.Priority, b.Priority)
 		case "progress":
 			if a.Progress == nil || b.Progress == nil {
 				return 0

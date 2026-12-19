@@ -19,6 +19,7 @@
 <p><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></p>
 <form method="post" action="{{$o}}/status" ><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="status" value=""></form>
 <form method="post" action="{{$o}}/move" class="bmove"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value=""><input type="hidden" name="position" value=""></form>
+{{if or .Prev .Next}}<div class="bsteps">{{if .Prev}}<form method="post" action="{{$o}}/move" class="bstep"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value="{{.Prev}}"><input type="hidden" name="position" value="before"><button class="btn" aria-label="Move up">Up</button></form>{{end}}{{if .Next}}<form method="post" action="{{$o}}/move" class="bstep"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value="{{.Next}}"><input type="hidden" name="position" value="after"><button class="btn" aria-label="Move down">Down</button></form>{{end}}</div>{{end}}
 {{if eq .Spec.Status "review"}}<p><a class="btn" href="{{$o}}/approvals">Review</a></p>{{end}}
 </article>
 {{end}}{{end}}

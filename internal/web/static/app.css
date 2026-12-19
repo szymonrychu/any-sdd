@@ -1025,6 +1025,7 @@ main:has(> .board) { display: flex; flex-direction: column; }
 .col summary { cursor: pointer; }
 .bcard { margin: 0 0 var(--app-space-2); padding: var(--app-space-2) var(--app-space-3); }
 .bcard[draggable] { cursor: grab; }
+.bsteps { display: flex; gap: var(--app-space-2); }
 .col.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .bcard.drop-before { box-shadow: 0 -3px 0 var(--accent); }
 .bcard.drop-after { box-shadow: 0 3px 0 var(--accent); }
