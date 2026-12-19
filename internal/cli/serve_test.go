@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -37,7 +38,17 @@ func startServe(t *testing.T, yaml string, args ...string) string {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- root.ExecuteContext(ctx) }()
-	t.Cleanup(func() { cancel() })
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil && !errors.Is(err, context.Canceled) {
+				t.Errorf("serve stopped with %v", err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Errorf("serve did not stop within 10s: %s", logs.String())
+		}
+	})
 	select {
 	case a := <-listening:
 		return "http://127.0.0.1:" + strconv.Itoa(a.(*net.TCPAddr).Port)
