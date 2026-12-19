@@ -46,3 +46,17 @@ func TestTenantsListsGrantedWithoutSelection(t *testing.T) {
 		t.Fatalf("whoami without selection = %d, want 403", code)
 	}
 }
+
+func TestTenantsEmptyWithoutAnyTenant(t *testing.T) {
+	iss := authtest.New(t)
+	v, err := auth.New(context.Background(), config.Auth{OIDC: config.OIDC{Issuer: iss.URL, Audience: authtest.Audience}}, config.Tenancy{}, func(p sdd.Principal) sdd.Principal { return p })
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest("GET", "http://example.com/", nil)
+	req.Header.Set("Authorization", "Bearer "+iss.Token(t, nil))
+	got, def, err := v.ListTenants(req)
+	if err != nil || len(got) != 0 || got == nil || def != "" {
+		t.Fatalf("ListTenants = %v %q %v, want [] and no default", got, def, err)
+	}
+}
