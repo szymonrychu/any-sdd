@@ -17,6 +17,7 @@ type boardCard struct {
 	Spec     sdd.Spec
 	Blocked  bool
 	Progress sdd.Progress
+	Actions  []action
 }
 
 // boardColumn holds the specs of one status.
@@ -41,7 +42,7 @@ func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, e
 		if i < 0 {
 			continue
 		}
-		c := boardCard{Spec: s, Blocked: specBlocked(s)}
+		c := boardCard{Spec: s, Blocked: specBlocked(s), Actions: lifecycleActions(s.Status)}
 		if s.Progress != nil {
 			c.Progress = *s.Progress
 		}

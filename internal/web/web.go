@@ -252,9 +252,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	_, _ = w.Write(buf.Bytes())
 }
 
-// navSection is the sidebar entry a path belongs to: specs (spec pages and
+// navSection is the sidebar entry a path belongs to: the board, specs (spec pages and
 // their documents, outlines and graphs), tasks or history.
 func navSection(path string) string {
+	if path == "/" {
+		return "board"
+	}
 	for _, s := range []string{"specs", "tasks", "history"} {
 		if path == "/"+s || strings.HasPrefix(path, "/"+s+"/") {
 			return s

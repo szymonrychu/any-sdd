@@ -11,8 +11,9 @@
 <body>
 <div class="app">
 <nav class="side" aria-label="Main">
-<a class="brand" href="/specs">any-sdd</a>
+<a class="brand" href="/">any-sdd</a>
 <div class="nav">
+<a href="/"{{if eq .Nav "board"}} class="on" aria-current="page"{{end}}>Board</a>
 <a href="/specs"{{if eq .Nav "specs"}} class="on" aria-current="page"{{end}}>Specs</a>
 <a href="/tasks"{{if eq .Nav "tasks"}} class="on" aria-current="page"{{end}}>Tasks</a>
 <a href="/history"{{if eq .Nav "history"}} class="on" aria-current="page"{{end}}>History</a>

@@ -2,18 +2,33 @@ package web_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// boardService lists one spec per status; the in_progress one is blocked.
+// boardService lists specs (one per status, the in_progress one blocked, when
+// none is set) and records the patch of a status move.
 type boardService struct {
 	sdd.Service
+	specs     []sdd.Spec
+	patch     sdd.SpecPatch
+	updateErr error
 }
 
-func (boardService) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sdd.Spec, error) {
+func (f *boardService) UpdateSpec(_ context.Context, _ sdd.Principal, name string, p sdd.SpecPatch) (sdd.Spec, error) {
+	f.patch = p
+	return sdd.Spec{Name: name}, f.updateErr
+}
+
+func (f *boardService) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([]sdd.Spec, error) {
+	if f.specs != nil {
+		return f.specs, nil
+	}
 	return []sdd.Spec{
 		{ID: 1, Name: "s-draft", Title: "T1", Status: sdd.SpecDraft},
 		{ID: 2, Name: "s-review", Title: "T2", Status: sdd.SpecReview},
@@ -25,7 +40,7 @@ func (boardService) ListSpecs(context.Context, sdd.Principal, sdd.SpecFilter) ([
 }
 
 func TestBoardGroupsSpecsByStatus(t *testing.T) {
-	resp, body := get(t, start(t, boardService{}, local())+"/")
+	resp, body := get(t, start(t, &boardService{}, local())+"/")
 	if resp.StatusCode != 200 {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
@@ -51,4 +66,47 @@ func TestBoardGroupsSpecsByStatus(t *testing.T) {
 		t.Errorf("archived column is not a collapsed details:\n%s", body)
 	}
 	wantAll(t, body, `<span class="badge blocked">blocked</span>`, `<progress max="100" value="25">`)
+}
+
+func TestBoardCardMoves(t *testing.T) {
+	for _, c := range []struct {
+		status sdd.SpecStatus
+		moves  []string
+		review bool
+	}{
+		{sdd.SpecDraft, []string{"review", "archived"}, false},
+		{sdd.SpecReview, []string{"draft", "archived"}, true},
+		{sdd.SpecDone, []string{"in_progress", "archived"}, false},
+	} {
+		t.Run(string(c.status), func(t *testing.T) {
+			f := &boardService{specs: []sdd.Spec{{ID: 1, Name: "alpha", Title: "A", Status: c.status}}}
+			_, body := get(t, start(t, f, local())+"/")
+			wantAll(t, body, `action="/specs/alpha/status"`, `name="back" value="/"`, `name="csrf"`, `<a href="/" class="on" aria-current="page">Board</a>`)
+			if n := strings.Count(body, `name="status"`); n != len(c.moves) {
+				t.Errorf("%d move buttons, want %d", n, len(c.moves))
+			}
+			for _, m := range c.moves {
+				wantAll(t, body, `name="status" value="`+m+`"`)
+			}
+			if got := strings.Contains(body, `href="/specs/alpha/approvals"`); got != c.review {
+				t.Errorf("approvals link = %v, want %v", got, c.review)
+			}
+		})
+	}
+}
+
+func TestBoardMoveReturnsToBoard(t *testing.T) {
+	f := &boardService{specs: []sdd.Spec{{ID: 1, Name: "alpha", Title: "A", Status: sdd.SpecDraft}}}
+	base := start(t, f, local())
+	form := func() url.Values { return url.Values{"status": {"review"}, "back": {"/"}} }
+	resp, _ := post(t, base+"/specs/alpha/status", form(), "tok")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" || f.patch.Status == nil || *f.patch.Status != sdd.SpecReview {
+		t.Errorf("move = %d %q patch %+v", resp.StatusCode, resp.Header.Get("Location"), f.patch)
+	}
+	f.updateErr = fmt.Errorf("%w: 2 tasks are still open", sdd.ErrConflict)
+	resp, body := post(t, base+"/specs/alpha/status", form(), "tok")
+	if resp.StatusCode != http.StatusConflict {
+		t.Errorf("refused move = %d, want 409", resp.StatusCode)
+	}
+	wantAll(t, body, `class="err"`, "2 tasks are still open", `id="col-draft"`)
 }
