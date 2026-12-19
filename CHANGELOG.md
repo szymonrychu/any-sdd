@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.18.0 - 2026-12-19
+
+### Changed
+
+- The Cards view no longer shows the plan/impl_plan/retro switcher; each document is reached from the spec page Documents table.
+
 ## v0.17.0 - 2026-12-19
 
 ### Security

@@ -307,9 +307,6 @@ func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int, byID 
 	return tree, find(tree), depth
 }
 
-// outlineKinds are the tabs of the editor header; research needs a topic.
-var outlineKinds = []sdd.DocKind{sdd.DocPlan, sdd.DocImplPlan, sdd.DocRetro}
-
 // outlineImport builds the tree from pasted markdown or from the latest
 // published document (from_document), then opens it.
 func (h *handler) outlineImport(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
@@ -341,14 +338,10 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if err != nil {
 		return err
 	}
-	kinds := outlineKinds
-	if key.Kind.Custom() {
-		kinds = append(slices.Clone(outlineKinds), key.Kind)
-	}
 	base := specURL(spec) + "/outline/" + string(key.Kind)
 	data := map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
-		"Topic": key.Topic, "Kinds": kinds, "Base": base, "Versions": vp.Metas, "Version": vp.N, "PickAction": base,
+		"Topic": key.Topic, "Base": base, "Versions": vp.Metas, "Version": vp.N, "PickAction": base,
 	}
 	if vp.N > 0 {
 		root, err := sdd.ParseOutline(vp.Doc.Body, string(key.Kind), 0)
