@@ -4,6 +4,7 @@
 
 - Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
 - The home page is a board of specs by status.
+- Specs move on the board by drag and drop.
 
 ## v0.9.0 - 2026-12-16
 

@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -18,6 +19,8 @@ type boardCard struct {
 	Blocked  bool
 	Progress sdd.Progress
 	Actions  []action
+	// Moves lists the statuses a card can be dropped on, space separated.
+	Moves string
 }
 
 // boardColumn holds the specs of one status.
@@ -43,6 +46,14 @@ func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, e
 			continue
 		}
 		c := boardCard{Spec: s, Blocked: specBlocked(s), Actions: lifecycleActions(s.Status)}
+		moves := make([]string, 0, len(c.Actions)+1)
+		for _, a := range c.Actions {
+			moves = append(moves, string(a.Status))
+		}
+		if s.Status == sdd.SpecReview {
+			moves = append(moves, string(sdd.SpecApproved)) // opens the approvals page, never moves directly
+		}
+		c.Moves = strings.Join(moves, " ")
 		if s.Progress != nil {
 			c.Progress = *s.Progress
 		}
