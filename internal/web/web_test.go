@@ -155,6 +155,28 @@ func TestSpecListSortsAndShowsID(t *testing.T) {
 	}
 }
 
+func TestSpecListRemembersSort(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	resp, _ := get(t, base+"/specs?filtered=1&sort=name&dir=asc")
+	var cookie string
+	for _, c := range resp.Cookies() {
+		if c.Name == "sdd_sort" {
+			cookie = c.Value
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no sdd_sort cookie")
+	}
+	_, body := get(t, base+"/specs?filtered=1", "Cookie", "sdd_sort="+cookie)
+	if strings.Index(body, ">S-1</a>") > strings.Index(body, ">S-4</a>") {
+		t.Errorf("cookie sort not applied:\n%s", body)
+	}
+	_, body = get(t, base+"/specs?filtered=1", "Cookie", "sdd_sort=junk")
+	if strings.Index(body, ">S-4</a>") > strings.Index(body, ">S-1</a>") {
+		t.Errorf("invalid cookie not ignored")
+	}
+}
+
 func TestSpecPageShowsDocsProgressBlockers(t *testing.T) {
 	base := start(t, &fakeService{}, local())
 	_, body := get(t, base+"/specs/alpha")

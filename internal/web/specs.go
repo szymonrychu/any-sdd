@@ -63,11 +63,9 @@ func matchStatus(sel map[string]bool, s sdd.Spec) bool {
 
 var sortKeys = []string{"id", "name", "title", "status", "created", "updated", "progress"}
 
-// specSort reads the list order from the query: sort (default id) and dir
-// (default desc when sort is absent, else asc).
-func specSort(r *http.Request) (key string, desc bool, err error) {
-	q := r.URL.Query()
-	key, dir := q.Get("sort"), q.Get("dir")
+// specSort validates a sort key and direction (empty direction means desc
+// when the key is also empty, else asc; an empty key means id).
+func specSort(key, dir string) (string, bool, error) {
 	if key == "" {
 		key = "id"
 		if dir == "" {
@@ -81,6 +79,34 @@ func specSort(r *http.Request) (key string, desc bool, err error) {
 		return "", false, badInput("unknown sort %q %q", key, dir)
 	}
 	return key, dir == "desc", nil
+}
+
+const sortCookie = "sdd_sort"
+
+// requestSort is the list order of a request: the sort parameter (remembered
+// in a cookie), else a valid remembered choice, else ID descending.
+func requestSort(w http.ResponseWriter, r *http.Request) (string, bool, error) {
+	q := r.URL.Query()
+	if q.Has("sort") || q.Has("dir") {
+		key, desc, err := specSort(q.Get("sort"), q.Get("dir"))
+		if err != nil {
+			return "", false, err
+		}
+		dir := "asc"
+		if desc {
+			dir = "desc"
+		}
+		http.SetCookie(w, &http.Cookie{Name: sortCookie, Value: key + ":" + dir, Path: "/specs", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+		return key, desc, nil
+	}
+	if c, err := r.Cookie(sortCookie); err == nil {
+		if key, dir, ok := strings.Cut(c.Value, ":"); ok && dir != "" {
+			if key, desc, err := specSort(key, dir); err == nil {
+				return key, desc, nil
+			}
+		}
+	}
+	return specSort("", "")
 }
 
 // sortSpecs orders specs by key; ties fall back to ID, and a spec without
@@ -127,7 +153,7 @@ func sortSpecs(specs []sdd.Spec, key string, desc bool) {
 func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	sel, isDefault := specStatusFilter(q)
-	key, desc, err := specSort(r)
+	key, desc, err := requestSort(w, r)
 	if err != nil {
 		return err
 	}
