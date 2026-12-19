@@ -7,18 +7,34 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-const specCols = `id, name, title, status, labels, external_ref, created_by, created_at, updated_at`
+const specCols = `id, name, title, status, labels, external_ref, priority, created_by, created_at, updated_at`
 
 func scanSpec(r scanner) (sdd.Spec, error) {
 	var s sdd.Spec
-	err := r.Scan(&s.ID, &s.Name, &s.Title, &s.Status, strList{&s.Labels}, &s.ExternalRef, &s.CreatedBy, ts{&s.CreatedAt}, ts{&s.UpdatedAt})
+	err := r.Scan(&s.ID, &s.Name, &s.Title, &s.Status, strList{&s.Labels}, &s.ExternalRef, &s.Priority, &s.CreatedBy, ts{&s.CreatedAt}, ts{&s.UpdatedAt})
 	return s, err
 }
 
-// InsertSpec creates a draft spec; a name taken in the tenant is sdd.ErrExists.
+// LockSpecRanks serializes rank changes of the tenant's specs until the
+// transaction ends: on Postgres a transaction advisory lock, since READ
+// COMMITTED would let concurrent moves shift from stale ranks and concurrent
+// creates both take max + 1; SQLite already has a single writer.
+func (tx *Tx) LockSpecRanks(ctx context.Context, t sdd.TenantID) error {
+	if !tx.pg {
+		return nil
+	}
+	_, err := tx.exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(?), hashtext('spec_rank'))`, t)
+	return err
+}
+
+// InsertSpec creates a draft spec at the bottom of the tenant's ranking; a name taken in the tenant is sdd.ErrExists.
 func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, by string) (sdd.Spec, error) {
-	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, external_ref, created_by)
-		VALUES (?, ?, ?, ?, ?, ?) RETURNING `+specCols, t, in.Name, in.Title, strList{&in.Labels}, in.ExternalRef, by))
+	if err := tx.LockSpecRanks(ctx, t); err != nil {
+		return sdd.Spec{}, err
+	}
+	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, external_ref, created_by, priority)
+		VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(priority), 0) + 1 FROM specs WHERE tenant_id = ?)) RETURNING `+specCols,
+		t, in.Name, in.Title, strList{&in.Labels}, in.ExternalRef, by, t))
 	if isUnique(err) {
 		return sdd.Spec{}, sdd.Exists("spec %s", in.Name)
 	}
@@ -43,10 +59,10 @@ func (tx *Tx) SpecByID(ctx context.Context, t sdd.TenantID, id sdd.SpecID) (sdd.
 	return s, notFound(err, sdd.NotFound("spec S-%d", id))
 }
 
-// ListSpecs returns the tenant's specs matching f, ordered by name.
+// ListSpecs returns the tenant's specs matching f, ordered by priority.
 func (tx *Tx) ListSpecs(ctx context.Context, t sdd.TenantID, f sdd.SpecFilter) ([]sdd.Spec, error) {
 	specs, err := collect(ctx, tx, scanSpec, `SELECT `+specCols+` FROM specs
-		WHERE tenant_id = ? AND (? = '' OR status = ?) AND (? = '' OR external_ref = ?) ORDER BY name`,
+		WHERE tenant_id = ? AND (? = '' OR status = ?) AND (? = '' OR external_ref = ?) ORDER BY priority, name`,
 		t, f.Status, f.Status, f.ExternalRef, f.ExternalRef)
 	if f.Label == "" || err != nil {
 		return specs, err
@@ -85,5 +101,22 @@ func (tx *Tx) LockSpec(ctx context.Context, t sdd.TenantID, id sdd.SpecID) error
 		return nil
 	}
 	_, err := tx.exec(ctx, `SELECT id FROM specs WHERE tenant_id = ? AND id = ? FOR UPDATE`, t, id)
+	return err
+}
+
+// ShiftSpecs adds delta to the priority of every spec of the tenant whose
+// priority lies in from..to.
+func (tx *Tx) ShiftSpecs(ctx context.Context, t sdd.TenantID, from, to, delta int) error {
+	_, err := tx.exec(ctx, `UPDATE specs SET priority = priority + ?
+		WHERE tenant_id = ? AND priority >= ? AND priority <= ?`, delta, t, from, to)
+	return err
+}
+
+// SetSpecPriority sets the priority of the spec; a missing spec is sdd.ErrNotFound.
+func (tx *Tx) SetSpecPriority(ctx context.Context, t sdd.TenantID, id sdd.SpecID, priority int) error {
+	n, err := tx.exec(ctx, `UPDATE specs SET priority = ?, updated_at = {now} WHERE tenant_id = ? AND id = ?`, priority, t, id)
+	if err == nil && n == 0 {
+		return sdd.ErrNotFound
+	}
 	return err
 }

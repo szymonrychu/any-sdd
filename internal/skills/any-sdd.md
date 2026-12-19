@@ -40,6 +40,11 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`, or a custom
 - `edge_add` relation `depends_on` links any spec or task to any other; the source is blocked until the target is done, dropped (task) or done, archived (spec). Blocked is derived, never set. Cycles are refused. `edge_remove` undoes an edge.
 - `task_list` with `blocked` true shows what cannot start.
 
+## Priority
+
+- Specs carry a rank, lowest first: `spec_list` and the board return them in that order. Pick work by priority, the lowest rank first.
+- `spec_move` (spec, relative_to, position before or after) reprioritises a spec. Use it only when the owner asks.
+
 ## Reading state
 
 - `spec_get`: documents (research once per topic; `doc_get` takes the topic), progress, blockers and the latest approval. `graph`: nodes, edges, rollup and a Mermaid diagram. `history`: the event log of a spec or task.

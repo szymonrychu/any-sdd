@@ -6,10 +6,26 @@
 
 - The web UI has a colour e-paper mode (white surfaces, black text and 2px outlines, six accent colours, no motion, shadow or opacity state) for the BOOX Note Air6 C. It replaces the `prefers-contrast: more` palette and is also set by `?theme=epaper` (stored in the browser as `any.theme.v1`; `?theme=standard` clears it).
 
+## v0.16.0 - 2026-12-19
+
+### Added
+
+- Spec priority rank: every spec has a tenant-wide `priority` (1 = highest), and the board lanes and the views board follow it. Drag a card within its board lane to reorder.
+- `spec_moved` event, recorded whenever a spec is moved before or after another.
+- `spec_move` over MCP, `POST /api/v1/specs/{spec}/move` and `any-sdd spec move <spec>` rank a spec before or after another.
+- Existing specs are ranked by ID, newest first. A rank is kept across status changes, and concurrent rank changes are serialised per tenant on postgres.
+- The spec list sorts by `priority`, and the choice is remembered like the other sort keys.
+- Board cards have Up and Down buttons that work without JavaScript.
+
+### Changed
+
+- `spec_list`, `GET /api/v1/specs` and `any-sdd spec list` now return specs in priority order by default, instead of name order.
+
 ## v0.15.0
 
 ### Added
 
+- Mermaid fences on the outline, outline-doc and graph pages are drawn as diagrams (mermaid 13.0.0 vendored, no CSP change); an invalid fence stays as text.
 - `GET /views/task/{id}` on the views listener returns the task page data: the task, its blocked_by, depends_on, required_by, part_of and children links, the allowed next statuses and the comments. The task page renders as before from the same builder.
 - `GET /views/spec/{name}` also returns `documents`: every published document grouped by kind and topic with its versions, newest first, so research documents can be listed per topic.
 

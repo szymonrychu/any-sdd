@@ -421,3 +421,23 @@ func TestCachedLoginIsNotSentOverCleartextHTTP(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestMoveSpecRoundTrip(t *testing.T) {
+	c := realServe(t)
+	ctx := t.Context()
+	for _, n := range []string{"t", "u"} {
+		of(c.CreateSpec(ctx, sdd.Principal{}, sdd.SpecInput{Name: n, Title: n})).must(t)
+	}
+	of(c.MoveSpec(ctx, sdd.Principal{}, "u", "s", true)).must(t)
+	list := of(c.ListSpecs(ctx, sdd.Principal{}, sdd.SpecFilter{})).must(t)
+	var names []string
+	for _, s := range list {
+		names = append(names, s.Name)
+	}
+	if got := strings.Join(names, ","); got != "u,s,t" {
+		t.Errorf("order = %s, want u,s,t", got)
+	}
+	if _, err := c.MoveSpec(ctx, sdd.Principal{}, "u", "nope", true); !errors.Is(err, sdd.ErrNotFound) {
+		t.Errorf("unknown relative err = %v, want not found", err)
+	}
+}

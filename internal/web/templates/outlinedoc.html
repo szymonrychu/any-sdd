@@ -34,6 +34,7 @@
 <p><label>Note <input type="text" name="note"></label></p>
 <p><button type="submit" class="primary">Publish</button></p>
 </form>{{end}}
+<script defer src="{{asset "mermaid-init.js"}}" data-mermaid="{{asset "mermaid.min.js"}}"></script>
 {{template "foot" .}}
 {{define "versionpicker"}}{{if .Versions}}<form method="get" action="{{.PickAction}}" hx-get="{{.PickAction}}" hx-trigger="change" hx-target="body" hx-push-url="true" class="bar">
 {{with .Topic}}<input type="hidden" name="topic" value="{{.}}">{{end}}

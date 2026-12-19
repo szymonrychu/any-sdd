@@ -24,12 +24,12 @@ type fakeService struct {
 func (f *fakeService) ListSpecs(_ context.Context, _ sdd.Principal, flt sdd.SpecFilter) ([]sdd.Spec, error) {
 	f.filter = flt
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 9, 0, 0, 0, time.UTC) }
-	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress, CreatedAt: day(3), UpdatedAt: day(9),
+	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress, Priority: 2, CreatedAt: day(3), UpdatedAt: day(9),
 		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}},
-		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true, CreatedAt: day(1), UpdatedAt: day(8)},
-		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone, CreatedAt: day(4), UpdatedAt: day(7),
+		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true, Priority: 4, CreatedAt: day(1), UpdatedAt: day(8)},
+		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone, Priority: 1, CreatedAt: day(4), UpdatedAt: day(7),
 			Progress: &sdd.Progress{Done: 2, Total: 2, Percent: 100}},
-		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true, CreatedAt: day(2), UpdatedAt: day(6),
+		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true, Priority: 3, CreatedAt: day(2), UpdatedAt: day(6),
 			Progress: &sdd.Progress{Done: 1, Total: 2, Percent: 50}}}, nil
 }
 
@@ -131,6 +131,7 @@ func TestSpecListSortsAndShowsID(t *testing.T) {
 		{"&sort=status&dir=asc", []string{"S-2", "S-1", "S-3", "S-4"}},
 		{"&sort=progress&dir=desc", []string{"S-3", "S-4", "S-1", "S-2"}},
 		{"&sort=created&dir=asc", []string{"S-2", "S-4", "S-1", "S-3"}},
+		{"&sort=priority&dir=asc", []string{"S-3", "S-1", "S-4", "S-2"}},
 	} {
 		_, body := get(t, base+"/specs?filtered=1"+c.query)
 		last := -1

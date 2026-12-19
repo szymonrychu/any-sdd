@@ -43,6 +43,9 @@ func (f *fake) GetSpec(_ context.Context, _ sdd.Principal, s string) (sdd.SpecVi
 func (f *fake) UpdateSpec(_ context.Context, _ sdd.Principal, s string, pa sdd.SpecPatch) (sdd.Spec, error) {
 	return sdd.Spec{}, f.rec("UpdateSpec", s, "/", *pa.Status)
 }
+func (f *fake) MoveSpec(_ context.Context, _ sdd.Principal, s, rel string, before bool) (sdd.Spec, error) {
+	return sdd.Spec{}, f.rec("MoveSpec", s, "/", rel, "/", before)
+}
 func (f *fake) PutDoc(_ context.Context, _ sdd.Principal, s string, in sdd.DocInput) (sdd.Document, error) {
 	return sdd.Document{}, f.rec("PutDoc", s, "/", in.Kind, "/", in.Body)
 }
@@ -130,6 +133,8 @@ func TestRoutesCallService(t *testing.T) {
 		{"POST", "/api/v1/specs", `{"name":"a","title":"A"}`, 201, "CreateSpec aA"},
 		{"GET", "/api/v1/specs/S-1", "", 200, "GetSpec S-1"},
 		{"PATCH", "/api/v1/specs/a", `{"status":"review"}`, 200, "UpdateSpec a/review"},
+		{"POST", "/api/v1/specs/a/move", `{"relative_to":"b","position":"before"}`, 200, "MoveSpec a/b/true"},
+		{"POST", "/api/v1/specs/a/move", `{"relative_to":"b","position":"after"}`, 200, "MoveSpec a/b/false"},
 		{"GET", "/api/v1/specs/a/docs/plan?version=3", "", 200, "GetDoc a/plan/3"},
 		{"GET", "/api/v1/specs/a/docs/plan", "", 200, "GetDoc a/plan/0"},
 		{"GET", "/api/v1/specs/a/docs/plan/versions", "", 200, "ListDocs a/plan"},
@@ -169,6 +174,7 @@ func TestBadInputIs400WithoutCallingService(t *testing.T) {
 		{"GET", "/api/v1/history?limit=-1", ""},
 		{"DELETE", "/api/v1/edges?from=T-1&relation=depends_on", ""},
 		{"POST", "/api/v1/specs", `{"nope":1}`},
+		{"POST", "/api/v1/specs/a/move", `{"relative_to":"b","position":"beside"}`},
 	} {
 		f := &fake{}
 		code, body, _ := do(t, tc.method, newServer(t, f, nil).URL+tc.path, tc.body)

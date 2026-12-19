@@ -26,6 +26,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 	cases := map[string]func(*testing.T, *store.Store){
 		"SpecNameUniquePerTenant":     specNameUniquePerTenant,
 		"TenantScoping":               tenantScoping,
+		"SpecListOrderedByPriority":   specListOrderedByPriority,
 		"GuardedSpecStatus":           guardedSpecStatus,
 		"SpecFieldsAndFilters":        specFieldsAndFilters,
 		"DocVersionsAppendAndLatest":  docVersionsAppendAndLatest,
@@ -56,6 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts
 		cases["ConcurrentEdgeInsertsRefuseCycle"] = concurrentEdgeInsertsRefuseCycle
+		cases["ConcurrentSpecCreatesGetDistinctRanks"] = concurrentSpecCreatesGetDistinctRanks
 		cases["LockSpecSerializesCardWrites"] = lockSpecSerializesCardWrites
 	}
 	for name, fn := range cases {
@@ -87,6 +89,28 @@ func mkSpec(t *testing.T, s *store.Store, tenant sdd.TenantID, name string) sdd.
 		return err
 	})
 	return sp
+}
+
+func specListOrderedByPriority(t *testing.T, s *store.Store) {
+	for _, n := range []string{"c", "a", "b"} {
+		mkSpec(t, s, tenantA, n)
+	}
+	other := mkSpec(t, s, tenantB, "z")
+	if other.Priority != 1 {
+		t.Errorf("first spec of another tenant has priority %d, want 1", other.Priority)
+	}
+	read(t, s, func(tx *store.Tx) error {
+		l, err := tx.ListSpecs(t.Context(), tenantA, sdd.SpecFilter{})
+		if err != nil {
+			return err
+		}
+		for i, want := range []string{"c", "a", "b"} {
+			if l[i].Name != want || l[i].Priority != i+1 {
+				t.Errorf("spec %d is %s with priority %d, want %s with %d", i, l[i].Name, l[i].Priority, want, i+1)
+			}
+		}
+		return nil
+	})
 }
 
 func specNameUniquePerTenant(t *testing.T, s *store.Store) {
@@ -205,7 +229,7 @@ func specFieldsAndFilters(t *testing.T, s *store.Store) {
 			f    sdd.SpecFilter
 			want []string
 		}{
-			{sdd.SpecFilter{}, []string{"a", "b"}},
+			{sdd.SpecFilter{}, []string{"b", "a"}},
 			{sdd.SpecFilter{Status: sdd.SpecReview}, []string{"b"}},
 			{sdd.SpecFilter{Label: "x"}, []string{"a"}},
 			{sdd.SpecFilter{Label: "y", Status: sdd.SpecDraft}, nil},
@@ -415,4 +439,32 @@ func eventSeqIncreases(t *testing.T, s *store.Store) {
 	if seqs[0] <= 0 || seqs[1] <= seqs[0] || seqs[2] <= seqs[1] {
 		t.Fatalf("seqs %v not increasing", seqs)
 	}
+}
+
+func concurrentSpecCreatesGetDistinctRanks(t *testing.T, s *store.Store) {
+	const n = 8
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			write(t, s, func(tx *store.Tx) error {
+				_, err := tx.InsertSpec(t.Context(), tenantA, sdd.SpecInput{Name: fmt.Sprintf("s%d", i), Title: "T"}, "alice")
+				return err
+			})
+		}()
+	}
+	wg.Wait()
+	read(t, s, func(tx *store.Tx) error {
+		l, err := tx.ListSpecs(t.Context(), tenantA, sdd.SpecFilter{})
+		if err != nil {
+			return err
+		}
+		for i, sp := range l {
+			if sp.Priority != i+1 {
+				t.Errorf("spec %s has priority %d, want %d", sp.Name, sp.Priority, i+1)
+			}
+		}
+		return nil
+	})
 }

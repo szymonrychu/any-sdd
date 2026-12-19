@@ -184,6 +184,7 @@ type Spec struct {
 	Status      SpecStatus `json:"status"`
 	Labels      []string   `json:"labels"`
 	ExternalRef string     `json:"external_ref,omitempty"` // id or URL in the source system of an import
+	Priority    int        `json:"priority"`               // tenant-wide rank, 1 = highest
 	CreatedBy   string     `json:"created_by"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
@@ -478,6 +479,7 @@ const (
 	EvSpecCreated EventKind = "spec_created"
 	EvSpecUpdated EventKind = "spec_updated"
 	EvSpecStatus  EventKind = "spec_status"
+	EvSpecMoved   EventKind = "spec_moved"
 	EvDocPut      EventKind = "doc_put"
 	EvCardChanged EventKind = "card_changed"
 	EvApproval    EventKind = "approval"
