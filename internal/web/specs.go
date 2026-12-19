@@ -2,6 +2,7 @@ package web
 
 import (
 	"cmp"
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -215,25 +216,40 @@ func (h *handler) specPage(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	return nil
 }
 
-func (h *handler) specPageData(p sdd.Principal, r *http.Request) (map[string]any, error) {
-	v, err := h.o.Service.GetSpec(r.Context(), p, r.PathValue("spec"))
+type specPage struct {
+	View          sdd.SpecView `json:"view"`
+	Docs          []docRow     `json:"docs"`
+	Steps         []step       `json:"steps"`
+	Actions       []action     `json:"actions"`
+	OpenDecisions int          `json:"open_decisions"`
+}
+
+func (h *handler) buildSpecPage(ctx context.Context, p sdd.Principal, name string) (specPage, error) {
+	v, err := h.o.Service.GetSpec(ctx, p, name)
 	if err != nil {
-		return nil, err
+		return specPage{}, err
 	}
 	v.Spec.Blocked = len(v.BlockedBy) > 0
-	docs := docRows(v)
 	yes := true
-	open, err := h.o.Service.ListDecisions(r.Context(), p, sdd.DecisionFilter{Spec: v.Spec.Name, Open: &yes})
+	open, err := h.o.Service.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: v.Spec.Name, Open: &yes})
+	if err != nil {
+		return specPage{}, err
+	}
+	return specPage{View: v, Docs: docRows(v), Steps: lifecycle(v.Spec.Status), Actions: lifecycleActions(v.Spec.Status), OpenDecisions: len(open)}, nil
+}
+
+func (h *handler) specPageData(p sdd.Principal, r *http.Request) (map[string]any, error) {
+	d, err := h.buildSpecPage(r.Context(), p, r.PathValue("spec"))
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"Title": v.Spec.Name, "Subject": p.Subject, "View": v, "Docs": docs, "Steps": lifecycle(v.Spec.Status), "Actions": lifecycleActions(v.Spec.Status), "OpenDecisions": len(open)}, nil
+	return map[string]any{"Title": d.View.Spec.Name, "Subject": p.Subject, "View": d.View, "Docs": d.Docs, "Steps": d.Steps, "Actions": d.Actions, "OpenDecisions": d.OpenDecisions}, nil
 }
 
 // step is one status of the spec lifecycle stepper: Class is "past", "now" or empty.
 type step struct {
-	Status sdd.SpecStatus
-	Class  string
+	Status sdd.SpecStatus `json:"status"`
+	Class  string         `json:"class"`
 }
 
 // lifecycle lists the main path of a spec with the current status marked; an
@@ -259,9 +275,9 @@ func lifecycle(cur sdd.SpecStatus) []step {
 
 // action is one button of the next-step bar on the spec page.
 type action struct {
-	Status sdd.SpecStatus
-	Label  string
-	Class  string
+	Status sdd.SpecStatus `json:"status"`
+	Label  string         `json:"label"`
+	Class  string         `json:"class"`
 }
 
 var actionLabels = map[sdd.SpecStatus]string{
@@ -272,7 +288,7 @@ var actionLabels = map[sdd.SpecStatus]string{
 // lifecycleActions lists the manual transitions allowed from cur; archiving
 // is secondary and going back to draft is plain.
 func lifecycleActions(cur sdd.SpecStatus) []action {
-	var out []action
+	out := []action{}
 	for _, t := range specStatuses {
 		if sdd.SpecTransition(cur, t) != nil {
 			continue

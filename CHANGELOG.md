@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.14.0
+
+### Added
+
+- A second listener (`views.listen`, default `127.0.0.1:8081`, the chart's `views` port 8081) serves view-model JSON for the any-agents console behind the same authentication and errors as `/api/v1`: `GET /views/board?label`, `GET /views/spec/{name}` and `GET /views/graph-style`. The pages render as before from the same builders.
+
 ## v0.13.0
 
 ### Added

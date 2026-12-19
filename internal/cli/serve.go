@@ -53,6 +53,11 @@ func newServeCmd(deps *rootDeps) *cobra.Command {
 			if err := api.CheckBind(cfg.Server.Listen, cfg.Auth.OIDC.Issuer != "", insecure); err != nil {
 				return &ConfigError{Err: err}
 			}
+			if cfg.Server.Has(config.RoleAPI) {
+				if err := api.CheckBind(cfg.Views.Listen, cfg.Auth.OIDC.Issuer != "", insecure); err != nil {
+					return &ConfigError{Err: err}
+				}
+			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			return runServe(ctx, cmd, cfg, deps)
@@ -136,6 +141,16 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	if deps.onListen != nil {
 		deps.onListen(ln.Addr())
 	}
+	srv := api.New(o)
+	var extra []api.Listener
+	if cfg.Server.Has(config.RoleAPI) {
+		vln, err := net.Listen("tcp", cfg.Views.Listen)
+		if err != nil {
+			return err
+		}
+		extra = append(extra, api.Listener{Ln: vln, Handler: web.Views(e, srv.JSON)})
+		log.Info("serving views", "addr", vln.Addr().String())
+	}
 	log.Info("serving", "addr", ln.Addr().String(), "roles", cfg.Server.Roles)
-	return api.New(o).Serve(ctx, ln)
+	return srv.Serve(ctx, ln, extra...)
 }

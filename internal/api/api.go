@@ -188,24 +188,41 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status{"ready"})
 }
 
+type Listener struct {
+	Ln      net.Listener
+	Handler http.Handler
+}
+
 // Serve serves on ln until ctx is done, then fails readiness and shuts down
 // gracefully: in-flight requests get grace to finish. It returns nil after a
 // clean shutdown.
-func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
-	srv := &http.Server{Handler: s.mux, ReadHeaderTimeout: 10 * time.Second}
-	done := make(chan error, 1)
-	go func() { done <- srv.Serve(ln) }()
+func (s *Server) Serve(ctx context.Context, ln net.Listener, extra ...Listener) error {
+	all := append([]Listener{{Ln: ln, Handler: s.mux}}, extra...)
+	srvs := make([]*http.Server, len(all))
+	done := make(chan error, len(all))
+	for i, l := range all {
+		srvs[i] = &http.Server{Handler: l.Handler, ReadHeaderTimeout: 10 * time.Second}
+		go func() { done <- srvs[i].Serve(l.Ln) }()
+	}
 	select {
 	case err := <-done:
+		for _, srv := range srvs {
+			_ = srv.Close()
+		}
 		return err
 	case <-ctx.Done():
 	}
 	s.draining.Store(true)
 	sctx, cancel := context.WithTimeout(context.Background(), grace)
 	defer cancel()
-	err := srv.Shutdown(sctx)
-	if serr := <-done; !errors.Is(serr, http.ErrServerClosed) && err == nil {
-		err = serr
+	var err error
+	for _, srv := range srvs {
+		err = errors.Join(err, srv.Shutdown(sctx))
+	}
+	for range srvs {
+		if serr := <-done; !errors.Is(serr, http.ErrServerClosed) && err == nil {
+			err = serr
+		}
 	}
 	return err
 }

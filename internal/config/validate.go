@@ -166,6 +166,9 @@ func Loopback(host string) bool {
 func (c Config) ValidateServe() error {
 	var p problems
 	c.validateRoles(&p)
+	if _, _, err := net.SplitHostPort(c.Views.Listen); err != nil {
+		p.add("views.listen: %q must be host:port", c.Views.Listen)
+	}
 	if c.Server.Has(RoleWorker) && c.RAG.URL == "" {
 		p.add("rag.url: required to serve when server.roles has worker")
 	}

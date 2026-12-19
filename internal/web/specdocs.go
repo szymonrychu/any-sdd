@@ -12,9 +12,9 @@ import (
 // docRow is one document of the spec page: a kind (and research topic) with
 // its latest published version, if any.
 type docRow struct {
-	Kind  sdd.DocKind
-	Topic string
-	Meta  *sdd.DocMeta
+	Kind  sdd.DocKind  `json:"kind"`
+	Topic string       `json:"topic"`
+	Meta  *sdd.DocMeta `json:"meta"`
 }
 
 // Query is the outline query of the row's tree.

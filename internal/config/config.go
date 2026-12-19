@@ -21,6 +21,7 @@ type Config struct {
 	Remote   Remote   `koanf:"remote" yaml:"remote"`     // Remote instance.
 	Server   Server   `koanf:"server" yaml:"server"`     // HTTP server.
 	UI       UI       `koanf:"ui" yaml:"ui"`             // Web UI.
+	Views    Views    `koanf:"views" yaml:"views"`       // View-model listener.
 	RAG      RAG      `koanf:"rag" yaml:"rag"`           // any-rag push target.
 }
 
@@ -113,6 +114,10 @@ type Server struct {
 // Has reports whether the server runs role r.
 func (s Server) Has(r Role) bool { return slices.Contains(s.Roles, string(r)) }
 
+type Views struct {
+	Listen string `koanf:"listen" yaml:"listen"` // Listen address of the view-model endpoints (/views/...), served behind the same authentication as /api/v1 on a port of their own.
+}
+
 // UI configures the web UI.
 type UI struct {
 	SessionKey string `koanf:"session_key" yaml:"session_key"` // Secret that seals UI sessions and cookies, at least 32 characters; normally ANY_SDD_UI_SESSION_KEY. How long a web login lasts is decided by the identity provider, not here.
@@ -139,6 +144,7 @@ func Default() Config {
 		Tenancy:  Tenancy{DefaultTenant: "default"},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP), string(RoleUI)}},
+		Views:    Views{Listen: "127.0.0.1:8081"},
 		UI:       UI{SessionKey: varOpen + envSessionKey + "}"},
 		RAG:      RAG{Collection: "sdd", Interval: 30 * time.Second},
 	}

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,23 +16,22 @@ func registerBoard(page pageRegistrar) {
 
 // boardCard is one spec on the board.
 type boardCard struct {
-	Spec     sdd.Spec
-	Blocked  bool
-	Progress sdd.Progress
-	Actions  []action
+	Spec     sdd.Spec     `json:"spec"`
+	Blocked  bool         `json:"blocked"`
+	Progress sdd.Progress `json:"progress"`
+	Actions  []action     `json:"actions"`
 	// Moves lists the statuses a card can be dropped on, space separated.
-	Moves string
+	Moves string `json:"moves"`
 }
 
 // boardColumn holds the specs of one status.
 type boardColumn struct {
-	Status sdd.SpecStatus
-	Specs  []boardCard
+	Status sdd.SpecStatus `json:"status"`
+	Specs  []boardCard    `json:"specs"`
 }
 
-// boardData lists every spec once, newest ID first, grouped by status.
-func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, error) {
-	specs, err := h.o.Service.ListSpecs(r.Context(), p, sdd.SpecFilter{})
+func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label string) ([]boardColumn, error) {
+	specs, err := h.o.Service.ListSpecs(ctx, p, sdd.SpecFilter{Label: label})
 	if err != nil {
 		return nil, err
 	}
@@ -39,6 +39,7 @@ func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, e
 	cols := make([]boardColumn, len(specStatuses))
 	for i, st := range specStatuses {
 		cols[i].Status = st
+		cols[i].Specs = []boardCard{}
 	}
 	for _, s := range specs {
 		i := slices.Index(specStatuses, s.Status)
@@ -58,6 +59,14 @@ func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, e
 			c.Progress = *s.Progress
 		}
 		cols[i].Specs = append(cols[i].Specs, c)
+	}
+	return cols, nil
+}
+
+func (h *handler) boardData(p sdd.Principal, r *http.Request) (map[string]any, error) {
+	cols, err := h.boardColumns(r.Context(), p, "")
+	if err != nil {
+		return nil, err
 	}
 	return map[string]any{"Title": "Board", "Subject": p.Subject, "Columns": cols}, nil
 }

@@ -21,18 +21,23 @@ func (h *handler) graphPage(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return err
 	}
-	type row struct {
-		sdd.Node
-		URL string
-	}
-	rows := make([]row, 0, len(g.Nodes))
-	for _, n := range g.Nodes {
-		rows = append(rows, row{Node: n, URL: nodeURL(g, n)})
-	}
 	h.render(w, r, http.StatusOK, "graph.html", map[string]any{
-		"Title": spec + " graph", "Subject": p.Subject, "Spec": spec, "Graph": g, "Rows": rows,
+		"Title": spec + " graph", "Subject": p.Subject, "Spec": spec, "Graph": g, "Rows": nodeRows(g),
 	})
 	return nil
+}
+
+type nodeRow struct {
+	sdd.Node
+	URL string `json:"url"`
+}
+
+func nodeRows(g sdd.Graph) []nodeRow {
+	rows := make([]nodeRow, 0, len(g.Nodes))
+	for _, n := range g.Nodes {
+		rows = append(rows, nodeRow{Node: n, URL: nodeURL(g, n)})
+	}
+	return rows
 }
 
 type graphNode struct {
@@ -40,6 +45,7 @@ type graphNode struct {
 	Label     string   `json:"label"`
 	Title     string   `json:"title"`
 	Status    string   `json:"status"`
+	Slot      string   `json:"slot"`
 	Class     string   `json:"class"` // the status; "blocked", "blocker" and "external" are added
 	Kind      string   `json:"kind,omitempty"`
 	Done      int      `json:"done"`
@@ -70,14 +76,12 @@ func nodeURL(g sdd.Graph, n sdd.Node) string {
 	return specURL(n.Ref.String())
 }
 
-// graphData is the JSON cytoscape draws: one node per graph node with its
-// status, rollup and open blockers, one edge per relation plus the derived
-// spec-to-task containment edges.
-func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	g, err := h.o.Service.Graph(r.Context(), p, r.PathValue("spec"))
-	if err != nil {
-		return err
-	}
+type graphOut struct {
+	Nodes []graphNode `json:"nodes"`
+	Edges []graphEdge `json:"edges"`
+}
+
+func buildGraph(g sdd.Graph) graphOut {
 	status := map[sdd.Ref]string{}
 	parent := map[sdd.Ref]bool{}
 	for _, n := range g.Nodes {
@@ -89,10 +93,7 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 		}
 	}
 	blockedBy := sdd.BlockedBy(g.Edges, status)
-	out := struct {
-		Nodes []graphNode `json:"nodes"`
-		Edges []graphEdge `json:"edges"`
-	}{Nodes: []graphNode{}, Edges: []graphEdge{}}
+	out := graphOut{Nodes: []graphNode{}, Edges: []graphEdge{}}
 	for _, n := range g.Nodes {
 		gn := graphNode{
 			ID: n.Ref.String(), Label: n.Ref.String() + " " + n.Title, Title: n.Title, Status: n.Status, Class: n.Status,
@@ -101,6 +102,10 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 		}
 		for _, b := range blockedBy[n.Ref] {
 			gn.BlockedBy = append(gn.BlockedBy, b.String())
+		}
+		gn.Slot = n.Status
+		if n.Kind == sdd.KindBlocker {
+			gn.Slot = "blocker"
 		}
 		if n.Blocked {
 			gn.Class += " blocked"
@@ -119,8 +124,16 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 			Open: e.Relation == sdd.RelDependsOn && !sdd.Satisfied(e.To.Type, status[e.To]),
 		})
 	}
+	return out
+}
+
+func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	g, err := h.o.Service.Graph(r.Context(), p, r.PathValue("spec"))
+	if err != nil {
+		return err
+	}
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(out)
+	return json.NewEncoder(w).Encode(buildGraph(g))
 }
 
 func (h *handler) historyPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {

@@ -10,31 +10,31 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// call runs one service call for the authenticated principal and writes its
-// result (status code) as JSON; a nil result writes 204.
-type call func(p sdd.Principal, r *http.Request) (any, error)
+type Call func(p sdd.Principal, r *http.Request) (any, error)
+
+func (s *Server) JSON(code int, c Call) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, err := s.o.Auth(r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+		v, err := c(p, r)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if v == nil {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, code, v)
+	}
+}
 
 func (s *Server) routes() {
-	h := func(pattern string, code int, c call) {
-		s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			p, err := s.o.Auth(r)
-			if err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
-			v, err := c(p, r)
-			if err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			if v == nil {
-				w.WriteHeader(http.StatusNoContent)
-				return
-			}
-			writeJSON(w, code, v)
-		})
-	}
+	h := func(pattern string, code int, c Call) { s.mux.HandleFunc(pattern, s.JSON(code, c)) }
 	s.mux.HandleFunc("GET /api/v1/tenants", s.tenants)
 	svc := s.o.Service
 	h("GET /api/v1/whoami", 200, func(p sdd.Principal, r *http.Request) (any, error) {

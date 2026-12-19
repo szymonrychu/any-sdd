@@ -37,3 +37,13 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `/mcp` | MCP streamable HTTP, same principal | |
 
 Errors are `{"error": "<message>"}` with 400 invalid input, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict or already exists, 413 body too large.
+
+## Views
+
+`any-sdd serve` with the `api` role also listens on `views.listen` (default `127.0.0.1:8081`; the chart exposes it as the `views` port and the Ingress never routes it). The routes answer JSON behind the same authentication, tenant header and errors as `/api/v1`.
+
+| Route | Purpose | Success |
+|---|---|---|
+| `GET /views/board?label=` | `{columns}`: one column per spec status, each spec with `progress`, `blocked`, its allowed `actions` and the statuses a card can move to (`moves`) | 200 |
+| `GET /views/spec/{name}` | the spec page data (`view`, `docs`, lifecycle `steps`, next-step `actions`, `open_decisions`) plus the `graph` (nodes with status class, `blocked_by`, derived `contains` edges, open `depends_on`) and the `nodes` table | 200 |
+| `GET /views/graph-style` | selectors, status colour slots as Material 3 role names, progress fill, dashed `depends_on` and the dagre layout options | 200 |
