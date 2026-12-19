@@ -74,7 +74,7 @@ func newDecisionService() *decisionService {
 
 func TestPublishedDocShowsDecisionsAtTheirMarkers(t *testing.T) {
 	f := newDecisionService()
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "<strong>text</strong>", "Decision 1", "Which &lt;b&gt;image&lt;/b&gt;?", `name="chosen" value="0"`, `name="chosen" value="1"`,
 		`action="/specs/alpha/decisions/1"`, `value="context note"`, "recommended",
 		"Decision 2", "approvers", "kept &lt;i&gt;note&lt;/i&gt;", "owner", "2026-12-14", "Change answer", "[[decision:99]]")
@@ -177,7 +177,7 @@ func TestMarkerOfAReplacedDecisionShowsTheNewestOne(t *testing.T) {
 		{ID: 11, Spec: "alpha", Question: "Old question?", Options: []string{"a", "b"}, Chosen: -1, ReplacedBy: 15},
 		{ID: 15, Spec: "alpha", Question: "New question?", Options: []string{"a", "b"}, Chosen: -1},
 	}
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "Decision 15", "New question?", "replaces decision 11", `action="/specs/alpha/decisions/15"`)
 	if strings.Contains(body, "Old question?") || strings.Contains(body, `decisions/11"`) {
 		t.Errorf("the replaced decision is shown:\n%s", body)
@@ -188,9 +188,9 @@ func TestMarkerOfAWithdrawnDecisionShowsNoForm(t *testing.T) {
 	f := newDecisionService()
 	f.body = "[[decision:12]]\n"
 	f.decisions = []sdd.Decision{{ID: 12, Spec: "alpha", Question: "Dropped?", Options: []string{"a", "b"}, Chosen: -1, Withdrawn: true}}
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "Decision 12", "withdrawn", "Dropped?")
-	if strings.Contains(body, "<form") {
+	if strings.Contains(body, `action="/specs/alpha/decisions/`) {
 		t.Errorf("a withdrawn decision has a form:\n%s", body)
 	}
 }
