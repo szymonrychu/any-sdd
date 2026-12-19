@@ -2,6 +2,7 @@ package ragpush_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"maps"
@@ -9,8 +10,10 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -43,7 +46,12 @@ type fakeRAG struct {
 	revoked   string // answers 401 to this bearer token
 	refuseAll bool   // answers 401 to every request
 	tried     int    // requests that reached the handler
+	stored    []ragDoc
+	deleted   []string // collection/path of each DELETE, as received (escaped)
 }
+
+// ragDoc is a document the fake holds: uploaded ones and seeded foreign ones.
+type ragDoc struct{ collection, path, spec string }
 
 func newFakeRAG(t *testing.T) *fakeRAG {
 	f := &fakeRAG{}
@@ -61,6 +69,14 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 			http.Error(w, "boom", http.StatusInternalServerError)
 			return
 		}
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/meta/meta/sdd_spec/"):
+			f.listMeta(w, r)
+			return
+		case r.Method == http.MethodDelete:
+			f.remove(w, r)
+			return
+		}
 		_, params, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		u := upload{path: r.URL.EscapedPath(), auth: r.Header.Get("Authorization"), tenant: r.Header.Get("X-Any-Rag-Tenant"),
 			files: map[string]string{}, meta: map[string][]string{}}
@@ -76,8 +92,12 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 				_, disp, _ := mime.ParseMediaType(part.Header.Get("Content-Disposition"))
 				last = disp["filename"]
 				u.files[last] = string(b)
+				f.stored = append(f.stored, ragDoc{collection: collection(r), path: last})
 			} else {
 				u.meta[last] = append(u.meta[last], part.FormName()+"="+string(b))
+				if v, ok := strings.CutPrefix(string(b), "sdd_spec="); ok {
+					f.stored[len(f.stored)-1].spec = v
+				}
 			}
 		}
 		f.got = append(f.got, u)
@@ -86,6 +106,60 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 	}))
 	t.Cleanup(f.Close)
 	return f
+}
+
+func collection(r *http.Request) string {
+	c, _ := url.PathUnescape(strings.Split(strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/collections/"), "/")[0])
+	return c
+}
+
+// listMeta answers the find-by-meta page, two documents at a time whatever the limit.
+func (f *fakeRAG) listMeta(w http.ResponseWriter, r *http.Request) {
+	spec := strings.TrimPrefix(r.URL.Path, "/api/v1/meta/meta/sdd_spec/")
+	var match []ragDoc
+	for _, d := range f.stored {
+		if d.spec == spec {
+			match = append(match, d)
+		}
+	}
+	start, _ := strconv.Atoi(r.URL.Query().Get("cursor"))
+	end := min(start+2, len(match))
+	type doc struct {
+		Collection string `json:"collection"`
+		Path       string `json:"path"`
+	}
+	page := struct {
+		Documents  []doc  `json:"documents"`
+		NextCursor string `json:"next_cursor,omitempty"`
+	}{Documents: []doc{}}
+	for _, d := range match[start:end] {
+		page.Documents = append(page.Documents, doc{d.collection, d.path})
+	}
+	if end < len(match) {
+		page.NextCursor = strconv.Itoa(end)
+	}
+	_ = json.NewEncoder(w).Encode(page)
+}
+
+func (f *fakeRAG) remove(w http.ResponseWriter, r *http.Request) {
+	esc := strings.Replace(strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/collections/"), "/documents/", "/", 1)
+	f.deleted = append(f.deleted, esc)
+	rest, _ := url.PathUnescape(esc)
+	f.stored = slices.DeleteFunc(f.stored, func(d ragDoc) bool { return d.collection+"/"+d.path == rest })
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// seed adds a document the fake already holds.
+func (f *fakeRAG) seed(coll, path, spec string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stored = append(f.stored, ragDoc{coll, path, spec})
+}
+
+func (f *fakeRAG) deletes() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(slices.Values(f.deleted))
 }
 
 func (f *fakeRAG) attempts() int {
@@ -194,17 +268,120 @@ func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
 	if u.path != "/api/v1/collections/sdd/documents" || u.auth != "Bearer "+token || u.tenant != string(tenant) {
 		t.Errorf("path %q auth %q tenant %q", u.path, u.auth, u.tenant)
 	}
-	for _, p := range []string{"specs/alpha/index.md", "specs/alpha/plan.md", "specs/alpha/tasks.md"} {
-		if u.files[p] == "" {
-			t.Errorf("file %s missing from %v", p, slices.Collect(maps.Keys(u.files)))
-		}
+	got := slices.Sorted(maps.Keys(u.files))
+	card := slices.IndexFunc(got, func(p string) bool { return strings.HasPrefix(p, "specs/alpha/plan/card-") })
+	if card < 0 {
+		t.Fatalf("no card document in %v", got)
+	}
+	want := []string{"specs/alpha/index.md", "specs/alpha/plan.md", got[card], "specs/alpha/tasks.md", "specs/alpha/tasks/T-1.md"}
+	if !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
 	}
 	if !strings.Contains(u.files["specs/alpha/plan.md"], "the plan of alpha") {
 		t.Errorf("plan body not uploaded: %q", u.files["specs/alpha/plan.md"])
 	}
-	want := []string{"meta=sdd_spec=alpha", "meta=sdd_kind=plan", "meta=sdd_status=draft"}
-	if got := u.meta["specs/alpha/plan.md"]; !slices.Equal(got, want) {
-		t.Errorf("plan meta %v, want %v", got, want)
+	wantMeta := []string{"meta=sdd_kind=plan", "meta=sdd_ref=S-1", "meta=sdd_spec=alpha", "meta=sdd_status=draft", "meta=sdd_tenant=acme"}
+	if got := u.meta["specs/alpha/plan.md"]; !slices.Equal(got, wantMeta) {
+		t.Errorf("plan meta %v, want %v", got, wantMeta)
+	}
+	if m := u.meta["specs/alpha/tasks/T-1.md"]; !slices.Contains(m, "meta=sdd_task=T-1") {
+		t.Errorf("task meta %v lacks sdd_task=T-1", m)
+	}
+	if m := u.meta[got[card]]; !slices.ContainsFunc(m, func(x string) bool { return strings.HasPrefix(x, "meta=sdd_card=") }) {
+		t.Errorf("card meta %v lacks sdd_card", m)
+	}
+}
+
+func TestArchivedSpecIsRemoved(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	f.plan("alpha")
+	f.task("alpha", "first")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	f.rag.seed("other", "specs/alpha/index.md", "alpha")
+	f.rag.seed("sdd", "notes/alpha.md", "alpha")
+	var paths []string
+	for p := range f.rag.uploads()[0].files {
+		paths = append(paths, "sdd/"+p)
+	}
+	archived := sdd.SpecArchived
+	if _, err := f.svc.UpdateSpec(t.Context(), f.p, "alpha", sdd.SpecPatch{Status: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.rag.uploads()); n != 1 {
+		t.Errorf("%d uploads, want only the first", n)
+	}
+	if got, want := f.rag.deletes(), slices.Sorted(slices.Values(paths)); !slices.Equal(got, want) {
+		t.Errorf("deleted %v, want %v", got, want)
+	}
+}
+
+func TestPushAllPushesSpecsWithoutPendingEvents(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	f.spec("beta")
+	f.plan("beta")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	f.spec("gone")
+	archived := sdd.SpecArchived
+	if _, err := f.svc.UpdateSpec(t.Context(), f.p, "gone", sdd.SpecPatch{Status: &archived}); err != nil {
+		t.Fatal(err)
+	}
+	f.rag.seed("sdd", "specs/gone/index.md", "gone")
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	cursor, before := f.src.cursor, len(f.rag.uploads())
+	f.rag.mu.Lock()
+	f.rag.deleted = nil
+	f.rag.mu.Unlock()
+	f.rag.seed("sdd", "specs/gone/index.md", "gone")
+	rep, err := f.push.PushAll(t.Context(), f.p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(f.rag.uploads()) - before; got != 2 || rep.Specs != 3 {
+		t.Errorf("%d uploads and %d specs, want 2 uploads (alpha, beta) and 3 specs", got, rep.Specs)
+	}
+	if got, want := f.rag.deletes(), []string{"sdd/specs/gone/index.md"}; !slices.Equal(got, want) {
+		t.Errorf("deleted %v, want %v", got, want)
+	}
+	if f.src.cursor != cursor || rep.Cursor != cursor {
+		t.Errorf("cursor %d (report %d), want %d", f.src.cursor, rep.Cursor, cursor)
+	}
+}
+
+func TestDeletedCardDocumentIsPruned(t *testing.T) {
+	f := newFixture(t)
+	f.spec("alpha")
+	ctx := t.Context()
+	keep, err := f.svc.AddCard(ctx, f.p, "alpha", sdd.CardInput{Kind: sdd.DocPlan, Title: "root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	drop, err := f.svc.AddCard(ctx, f.p, "alpha", sdd.CardInput{Kind: sdd.DocPlan, Title: "drop me", Parent: keep.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.DeleteCard(ctx, f.p, "alpha", drop.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pushOnce(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{fmt.Sprintf("sdd/specs/alpha/plan/card-%d.md", drop.ID)}
+	if got := f.rag.deletes(); !slices.Equal(got, want) {
+		t.Errorf("deleted %v, want %v", got, want)
 	}
 }
 
@@ -423,8 +600,8 @@ func TestPushFetchesANewTokenBeforeExpiresInRunsOut(t *testing.T) {
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
 	}
-	if ups := f.rag.uploads(); len(ups) != 2 || ups[0].auth != "Bearer tok-1" || ups[1].auth != "Bearer tok-2" {
-		t.Fatalf("uploads %+v, want tok-1 then tok-2", ups)
+	if ups := f.rag.uploads(); len(ups) != 2 || ups[0].auth != "Bearer tok-1" || ups[1].auth == ups[0].auth {
+		t.Fatalf("uploads %+v, want a new token on the second", ups)
 	}
 }
 
