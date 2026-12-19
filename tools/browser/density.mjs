@@ -106,6 +106,12 @@ try {
     if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`e-paper ${step}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
   await ctx.close();
+  const more = await browser.newContext({ viewport: { width: 1280, height: 800 }, contrast: "more" });
+  const mp = await more.newPage();
+  await mp.goto(base + "/", { waitUntil: "networkidle" });
+  const border = await mp.evaluate(() => getComputedStyle(document.querySelector(".col")).borderTopWidth);
+  if (border !== "2px") failures.push(`prefers-contrast: more: .col border is ${border}, want 2px`);
+  await more.close();
 } finally {
   if (browser) await browser.close();
   stop();

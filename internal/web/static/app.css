@@ -711,11 +711,6 @@
     --md-sys-state-dragged-state-layer-opacity: 0;
     --md-sys-state-disabled-opacity: 1;
   }
-  :root *, :root ::before, :root ::after { transition: none; animation: none; scroll-behavior: auto; box-shadow: none !important; }
-  :root * { border-width: 2px; }
-  :root :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  :root a { text-decoration: underline; text-decoration-thickness: 2px; }
-  :root .t-node.dim > .ol-card, :root .ol-card.ol-dragging, :root .glegend { opacity: 1; }
 }
 
 :root[data-contrast="epaper"] {
@@ -775,11 +770,6 @@
   --md-sys-state-dragged-state-layer-opacity: 0;
   --md-sys-state-disabled-opacity: 1;
 }
-:root[data-contrast="epaper"] *, :root[data-contrast="epaper"] ::before, :root[data-contrast="epaper"] ::after { transition: none; animation: none; scroll-behavior: auto; box-shadow: none !important; }
-:root[data-contrast="epaper"] * { border-width: 2px; }
-:root[data-contrast="epaper"] :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-:root[data-contrast="epaper"] a { text-decoration: underline; text-decoration-thickness: 2px; }
-:root[data-contrast="epaper"] .t-node.dim > .ol-card, :root[data-contrast="epaper"] .ol-card.ol-dragging, :root[data-contrast="epaper"] .glegend { opacity: 1; }
 
 * { box-sizing: border-box; }
 body { margin: 0; font: var(--md-sys-typescale-body-medium-font-size)/var(--md-sys-typescale-body-medium-line-height) var(--app-font-sans); color: var(--ink); background: var(--bg); }
@@ -1033,3 +1023,25 @@ main:has(> .board) { display: flex; flex-direction: column; }
   input[type=text], input[type=number], input[type=search], input:not([type]), select, textarea,
   .gbar input[type=search], .ce-title, .ce-body { font-size: var(--md-sys-typescale-body-large-font-size); }
 }
+
+@media (prefers-contrast: more) {
+  :root *, :root ::before, :root ::after { transition: none; animation: none; scroll-behavior: auto; box-shadow: none !important; }
+  :root * { border-width: 2px; }
+  :root :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  :root a { text-decoration: underline; text-decoration-thickness: 2px; }
+  :root .t-node.dim > .ol-card, :root .ol-card.ol-dragging, :root .glegend { opacity: 1; }
+  :root .ol-card.active, :root .seg a.on, :root .seg button.on { border-width: 4px; }
+  :root .ol-card.ol-drop-before { border-top-width: 4px; }
+  :root .ol-card.ol-drop-after { border-bottom-width: 4px; }
+  :root .ol-card.ol-drop-child { border-left-width: 4px; }
+}
+
+:root[data-contrast="epaper"] *, :root[data-contrast="epaper"] ::before, :root[data-contrast="epaper"] ::after { transition: none; animation: none; scroll-behavior: auto; box-shadow: none !important; }
+:root[data-contrast="epaper"] * { border-width: 2px; }
+:root[data-contrast="epaper"] :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+:root[data-contrast="epaper"] a { text-decoration: underline; text-decoration-thickness: 2px; }
+:root[data-contrast="epaper"] .t-node.dim > .ol-card, :root[data-contrast="epaper"] .ol-card.ol-dragging, :root[data-contrast="epaper"] .glegend { opacity: 1; }
+:root[data-contrast="epaper"] .ol-card.active, :root[data-contrast="epaper"] .seg a.on, :root[data-contrast="epaper"] .seg button.on { border-width: 4px; }
+:root[data-contrast="epaper"] .ol-card.ol-drop-before { border-top-width: 4px; }
+:root[data-contrast="epaper"] .ol-card.ol-drop-after { border-bottom-width: 4px; }
+:root[data-contrast="epaper"] .ol-card.ol-drop-child { border-left-width: 4px; }
