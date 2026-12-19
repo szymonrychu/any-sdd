@@ -99,16 +99,16 @@ func sortSpecs(specs []sdd.Spec, key string, desc bool) {
 		case "updated":
 			return a.UpdatedAt.Compare(b.UpdatedAt)
 		case "progress":
+			if a.Progress == nil || b.Progress == nil {
+				return 0
+			}
 			return cmp.Compare(a.Progress.Percent, b.Progress.Percent)
 		}
 		return cmp.Compare(a.ID, b.ID)
 	}
 	slices.SortStableFunc(specs, func(a, b sdd.Spec) int {
-		if key == "progress" && (a.Progress == nil || b.Progress == nil) {
-			switch {
-			case a.Progress == b.Progress:
-				return cmp.Compare(a.ID, b.ID)
-			case a.Progress == nil:
+		if key == "progress" && (a.Progress == nil) != (b.Progress == nil) {
+			if a.Progress == nil {
 				return 1
 			}
 			return -1
