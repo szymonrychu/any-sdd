@@ -10,7 +10,7 @@
 {{if .ReadOnly}}<div class="tree-wrap"><ul class="tree cols-{{.Cols}}">
 {{range .Tree}}{{template "tnode" (ctx $ .)}}{{end}}
 </ul></div>
-{{else}}<script src="/static/outline.js" defer></script>
+{{else}}<script src="{{asset "outline.js"}}" defer></script>
 {{if .Empty}}<form method="post" action="{{.Base}}/card/add-root" id="form-add-root" class="panel">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="topic" value="{{.Topic}}">
 <p><label>Root card title <input type="text" name="title" required maxlength="200"></label> <button type="submit" class="primary">Add root card</button></p>

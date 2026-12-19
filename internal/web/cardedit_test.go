@@ -26,7 +26,7 @@ func TestCardEditorShowsCardAndLinksBack(t *testing.T) {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
 	wantAll(t, body, `value="T3"`, `<textarea name="body"`, `href="/specs/alpha/outline/plan?card=3&amp;zoom=1"`,
-		`name="at"`, `name="split_title"`, `value="explode"`, `src="/static/cardedit.js"`)
+		`name="at"`, `name="split_title"`, `value="explode"`, `src="/static/cardedit.js?v=`)
 	if resp, _ := get(t, base+"/specs/alpha/outline/plan/cards/42/edit"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("missing card status %d", resp.StatusCode)
 	}

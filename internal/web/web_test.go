@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -266,5 +267,17 @@ func TestCSRFGuardOnPost(t *testing.T) {
 		if got := post(c.cookie, c.field, c.site); got != c.want {
 			t.Errorf("%s: %d, want %d", name, got, c.want)
 		}
+	}
+}
+
+func TestStaticAssetsAreReferencedWithContentVersion(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	_, body := get(t, base+"/specs")
+	m := regexp.MustCompile(`href="(/static/app\.css\?v=[0-9a-f]{10})"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("page does not reference app.css with a content version:\n%s", body)
+	}
+	if resp, _ := get(t, base+m[1]); resp.StatusCode != http.StatusOK {
+		t.Errorf("%s = %d, want 200", m[1], resp.StatusCode)
 	}
 }

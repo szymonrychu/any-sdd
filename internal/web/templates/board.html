@@ -12,7 +12,7 @@
 </section>
 {{end}}{{end}}
 </div>
-<script src="/static/board.js" defer></script>
+<script src="{{asset "board.js"}}" defer></script>
 {{template "foot" .}}
 {{define "boardcards"}}{{$root := .Root}}{{range .Link.Specs}}{{$o := specURL .Spec.Name}}<article class="bcard panel" draggable="true" data-moves="{{.Moves}}"{{if eq .Spec.Status "review"}} data-approvals="{{$o}}/approvals"{{end}}>
 <p class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}"><span class="mono">{{.Spec.Ref}}</span> {{.Spec.Title}}</a>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</p>

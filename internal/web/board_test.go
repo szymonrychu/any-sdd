@@ -82,7 +82,7 @@ func TestBoardCardMoves(t *testing.T) {
 			f := &boardService{specs: []sdd.Spec{{ID: 1, Name: "alpha", Title: "A", Status: c.status}}}
 			_, body := get(t, start(t, f, local())+"/")
 			wantAll(t, body, `action="/specs/alpha/status"`, `name="back" value="/"`, `name="csrf"`, `<a href="/" class="on" aria-current="page">Board</a>`,
-				`draggable="true"`, `data-moves="`+c.drag+`"`, `data-status="`+string(c.status)+`"`, `<script src="/static/board.js" defer>`)
+				`draggable="true"`, `data-moves="`+c.drag+`"`, `data-status="`+string(c.status)+`"`, `<script src="/static/board.js?v=`)
 			if strings.Contains(body, "<button") {
 				t.Errorf("card has a move button:\n%s", body)
 			}
