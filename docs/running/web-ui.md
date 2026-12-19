@@ -17,10 +17,11 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 
 | Path | Shows |
 |---|---|
-| `/specs` | spec list with status and progress; `/specs/new` creates one |
+| `/` | the board: a column per status from draft to done, archived as a collapsed column at the end; each card shows ID, title, status, blocked badge and task progress, with a button per allowed move (a spec in review shows Review, which opens its approvals page) and drag and drop onto a column it may move to; a refused move shows its message above the columns |
+| `/specs` | spec list with the spec ID first, status and progress, sorted by `sort` (id, name, title, status, created, updated, progress) and `dir` (asc, desc), default ID descending; the last sort is remembered in a cookie and applied when `/specs` is opened with no `sort`; `/specs/new` creates one |
 | `/specs/{name}` | one spec: documents and versions, tasks, status, and a next-step bar under the lifecycle stepper with a button per allowed move (plus Approve and Reject while in review; a refused move shows its message on the spec page); `/edit` edits it and has the status buttons |
-| `/specs/{name}/docs/{kind}` | a document body (`?version=N`, `/versions` lists them, `/edit` saves a new version, except for `plan`: its `/edit` and save redirect (303) to `/specs/{name}/outline/plan`, since a plan is authored as cards); bodies render as Markdown (GitHub flavour: tables, strikethrough, autolinks, task lists; raw HTML is dropped) |
-| `/specs/{name}/outline/{kind}` | the card editor: the tree laid out right and down with connector lines, the path to the active card highlighted; icons on the active card add a child or a card below, split, join, focus the branch and delete; `/doc` is the document view with the publish form |
+| `/specs/{name}/docs/{kind}` | old links: `?version=N` and `/versions` answer 303 to the document view of `/specs/{name}/outline/{kind}/doc` (at that version when given); `/edit` saves a new version, except for `plan`: its `/edit` and save redirect (303) to `/specs/{name}/outline/plan`, since a plan is authored as cards; bodies render as Markdown (GitHub flavour: tables, strikethrough, autolinks, task lists; raw HTML is dropped) |
+| `/specs/{name}/outline/{kind}` | the card editor: the tree laid out right and down with connector lines, the path to the active card highlighted; icons on the active card add a child or a card below, split, join, focus the branch and delete; `/doc` is the document view with the publish form; `?version=N` on the cards page and on `/doc` shows that published version read-only (cards parsed from its body, or its rendered body), picked with the version picker (working copy by default) |
 | `/specs/{name}/approvals` | the review page of a spec, also reachable as `/specs/S-<n>/approvals`: links to its documents, its open decisions with answer forms, the answered ones, then the approve or reject form (approvers). Open decisions do not block approval. The spec page button shows how many are open |
 | `/specs/{name}/decisions/{id}` | POST only: answers a decision (`chosen`, `note`, CSRF token) and returns to the page the form was on; needs the write role |
 | `/specs/{name}/graph` | deliverable graph, blocked nodes marked, with the Mermaid text |
@@ -36,6 +37,7 @@ export ANY_SDD_DATABASE__URL="file:$PWD/web-ui.db"
 (exec any-sdd serve --listen 127.0.0.1:7881) &
 server=$!
 curl -sf --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:7881/readyz
+curl -sf http://127.0.0.1:7881/ | grep -q 'Board'
 curl -sf http://127.0.0.1:7881/specs | grep -q 'Specs'
 curl -sf http://127.0.0.1:7881/history >/dev/null
 kill "$server"

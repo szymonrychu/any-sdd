@@ -6,6 +6,7 @@
 - The home page is a board of specs by status.
 - Specs move on the board by drag and drop.
 - The Document view picks the working copy or any published version.
+- Old document version links redirect to the Document view.
 
 ## v0.9.0 - 2026-12-16
 
