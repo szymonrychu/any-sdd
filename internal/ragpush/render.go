@@ -4,6 +4,9 @@ package ragpush
 
 import (
 	"fmt"
+	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -22,45 +25,151 @@ var docFile = map[sdd.DocKind]string{
 	sdd.DocPlan: "plan", sdd.DocResearch: "research", sdd.DocImplPlan: "impl-plan", sdd.DocRetro: "retro",
 }
 
-// Render returns the files of one spec: index.md, one file per document kind in
-// docs (research with a topic as research-<topic>.md), and tasks.md when there
-// are tasks. Decision markers in document bodies become the rendered decision
-// from decisions, which are those of the spec and its tasks; index.md lists all
-// of them.
-func Render(v sdd.SpecView, docs []sdd.Document, tasks []sdd.Task, g sdd.Graph, decisions []sdd.Decision) []File {
+// Input is everything Render needs for one spec. Decisions are those of the
+// spec and its tasks; Trees are the working-copy card trees by key; Comments
+// are those of the spec and its tasks.
+type Input struct {
+	View      sdd.SpecView
+	Docs      []sdd.Document
+	Trees     map[sdd.CardKey][]sdd.OutlineNode
+	Tasks     []sdd.Task
+	Graph     sdd.Graph
+	Decisions []sdd.Decision
+	Comments  []sdd.Comment
+	Links     Links
+}
+
+// Links builds UI links: Base is the public URL of the any-sdd UI (empty for
+// site paths) and Tenant names the tenant in the text, since UI links carry none.
+type Links struct {
+	Base, Tenant string
+}
+
+// card is the cards page of a tree, with card id active unless it is 0.
+func (l Links) card(s sdd.Spec, key sdd.CardKey, id int) string {
+	q := url.Values{}
+	if id != 0 {
+		q.Set("card", strconv.Itoa(id))
+	}
+	if key.Topic != "" {
+		q.Set("topic", key.Topic)
+	}
+	u := l.spec(s) + "/outline/" + url.PathEscape(string(key.Kind))
+	if len(q) == 0 {
+		return u
+	}
+	return u + "?" + q.Encode()
+}
+
+func (l Links) task(t sdd.Task) string {
+	return strings.TrimRight(l.Base, "/") + "/tasks/" + t.Ref().String()
+}
+
+func (l Links) spec(s sdd.Spec) string {
+	return strings.TrimRight(l.Base, "/") + "/specs/" + s.Ref().String()
+}
+
+// doc is the Document view of one published version.
+func (l Links) doc(s sdd.Spec, m sdd.DocMeta) string {
+	q := "?version=" + strconv.Itoa(m.Version)
+	if m.Topic != "" {
+		q += "&topic=" + url.QueryEscape(m.Topic)
+	}
+	return l.spec(s) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc" + q
+}
+
+// Render returns the files of one spec: index.md, one file per document kind
+// (research with a topic as research-<topic>.md), one file per card of each
+// working-copy tree under <kind-file>/card-<id>.md, tasks.md listing the tasks
+// and one tasks/T-<n>.md per task with its comments. A kind with a tree is an outline of its cards; a kind with published
+// versions and no tree is its latest published body. Decision markers become
+// the rendered decision; index.md lists all of them.
+func Render(in Input) []File {
+	v := in.View
 	name := v.Spec.Name
-	byID := make(map[int64]sdd.Decision, len(decisions))
-	for _, d := range decisions {
+	byID := make(map[int64]sdd.Decision, len(in.Decisions))
+	for _, d := range in.Decisions {
 		byID[d.ID] = d
 	}
 	var out []File
-	add := func(kind, base, body string) {
-		out = append(out, File{
-			Path: "specs/" + name + "/" + base + ".md",
-			Body: body,
-			Meta: map[string]string{"sdd_spec": name, "sdd_kind": kind, "sdd_status": string(v.Spec.Status)},
-		})
-	}
-	add("index", "index", renderIndex(v, g, decisions))
-	for _, d := range docs {
-		base, ok := docFile[d.Kind]
-		if !ok {
-			base = string(d.Kind) // custom kind; sdd.ValidDocKind keeps it off the names above
+	add := func(kind, base, body string, extra ...string) {
+		meta := map[string]string{"sdd_spec": name, "sdd_kind": kind, "sdd_status": string(v.Spec.Status),
+			"sdd_ref": v.Spec.Ref().String(), "sdd_tenant": in.Links.Tenant}
+		for i := 0; i+1 < len(extra); i += 2 {
+			meta[extra[i]] = extra[i+1]
 		}
-		if d.Topic != "" {
-			base += "-" + slug(d.Topic)
-		}
-		add(string(d.Kind), base, renderDoc(v.Spec.Title, d, byID))
+		out = append(out, File{Path: "specs/" + name + "/" + base + ".md", Body: body, Meta: meta})
 	}
-	if len(tasks) > 0 {
-		add("tasks", "tasks", renderTasks(v.Spec.Title, tasks, g))
+	add("index", "index", renderIndex(in))
+	docs := map[sdd.CardKey]*sdd.Document{}
+	var keys []sdd.CardKey
+	for i, d := range in.Docs {
+		k := sdd.CardKey{Kind: d.Kind, Topic: d.Topic}
+		docs[k] = &in.Docs[i]
+		keys = append(keys, k)
+	}
+	for _, k := range v.Trees {
+		if docs[k] == nil {
+			keys = append(keys, k)
+		}
+	}
+	for _, k := range keys {
+		base := kindFile(k)
+		latest, tree := docs[k], in.Trees[k]
+		if len(tree) == 0 {
+			if latest != nil {
+				add(string(k.Kind), base, renderDoc(in, *latest, byID))
+			}
+			continue
+		}
+		add(string(k.Kind), base, renderOutline(in, k, latest, tree))
+		var walk func(nodes []sdd.OutlineNode, path []sdd.Card)
+		walk = func(nodes []sdd.OutlineNode, path []sdd.Card) {
+			for _, n := range nodes {
+				p := append(slices.Clone(path), n.Card)
+				extra := []string{"sdd_card", strconv.Itoa(n.ID)}
+				if latest != nil {
+					extra = append(extra, "sdd_version", strconv.Itoa(latest.Version))
+				}
+				add("card", base+"/card-"+strconv.Itoa(n.ID), renderCard(in, k, latest, p, byID), extra...)
+				walk(n.Children, p)
+			}
+		}
+		walk(tree, nil)
+	}
+	if len(in.Tasks) > 0 {
+		add("tasks", "tasks", renderTaskList(in))
+	}
+	byTask := map[sdd.Ref][]sdd.Comment{}
+	for _, c := range in.Comments {
+		if c.Task != nil {
+			byTask[*c.Task] = append(byTask[*c.Task], c)
+		}
+	}
+	blocked := blockedBy(in.Graph)
+	for _, t := range in.Tasks {
+		add("task", "tasks/"+t.Ref().String(), renderTask(in, t, blocked[t.Ref()], byTask[t.Ref()]), "sdd_task", t.Ref().String())
 	}
 	return out
 }
 
-func renderIndex(v sdd.SpecView, g sdd.Graph, decisions []sdd.Decision) string {
+// kindFile is the file name of a kind under specs/<name>/.
+func kindFile(k sdd.CardKey) string {
+	base, ok := docFile[k.Kind]
+	if !ok {
+		base = string(k.Kind) // custom kind; sdd.ValidDocKind keeps it off the names above
+	}
+	if k.Topic != "" {
+		base += "-" + slug(k.Topic)
+	}
+	return base
+}
+
+func renderIndex(in Input) string {
+	v, l := in.View, in.Links
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s\n\n- Spec: %s (%s)\n- Status: %s\n- Labels: %s\n", v.Spec.Title, v.Spec.Name, v.Spec.Ref(), v.Spec.Status, strings.Join(v.Spec.Labels, ", "))
+	fmt.Fprintf(&b, "# %s (%s)\n\n- Spec: %s (%s)\n- Tenant: %s\n- Link: %s\n- Status: %s\n- Labels: %s\n",
+		v.Spec.Title, v.Spec.Ref(), v.Spec.Name, v.Spec.Ref(), l.Tenant, l.spec(v.Spec), v.Spec.Status, strings.Join(v.Spec.Labels, ", "))
 	fmt.Fprintf(&b, "- Progress: %d of %d tasks done (%d%%)\n", v.Progress.Done, v.Progress.Total, v.Progress.Percent)
 	if a := v.Approval; a != nil {
 		fmt.Fprintf(&b, "- Latest approval: %s by %s on %s", a.Verdict, a.By, a.At.UTC().Format("2006-01-02"))
@@ -71,32 +180,106 @@ func renderIndex(v sdd.SpecView, g sdd.Graph, decisions []sdd.Decision) string {
 	}
 	b.WriteString("\n## Documents\n\n")
 	for _, d := range v.Docs {
+		kind := string(d.Kind)
 		if d.Topic != "" {
-			fmt.Fprintf(&b, "- %s (%s) version %d\n", d.Kind, d.Topic, d.Version)
-			continue
+			kind += " (" + d.Topic + ")"
 		}
-		fmt.Fprintf(&b, "- %s version %d\n", d.Kind, d.Version)
+		fmt.Fprintf(&b, "- %s version %d: %s\n", kind, d.Version, l.doc(v.Spec, d))
 	}
-	b.WriteString(renderDecisionIndex(decisions))
-	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(g))
+	b.WriteString(renderDecisionIndex(in.Decisions))
+	var specComments []sdd.Comment
+	for _, c := range in.Comments {
+		if c.Task == nil {
+			specComments = append(specComments, c)
+		}
+	}
+	b.WriteString(renderComments(specComments, l.spec(v.Spec)))
+	fmt.Fprintf(&b, "\n## Graph\n\n```mermaid\n%s```\n", sdd.Mermaid(in.Graph))
 	return b.String()
 }
 
-func renderDoc(title string, d sdd.Document, byID map[int64]sdd.Decision) string {
+func kindTitle(b *strings.Builder, k sdd.CardKey, s sdd.Spec) {
+	fmt.Fprintf(b, "# %s: %s (%s)\n\n", k.Kind, s.Title, s.Ref())
+}
+
+// idLines writes the id lines of a kind file or card document: card 0 is
+// none, an empty link is left out.
+func idLines(b *strings.Builder, in Input, k sdd.CardKey, latest *sdd.Document, card int, link string) {
+	s := in.View.Spec
+	fmt.Fprintf(b, "- Spec: %s (%s)\n- Tenant: %s\n- Kind: %s\n", s.Name, s.Ref(), in.Links.Tenant, k.Kind)
+	if k.Topic != "" {
+		fmt.Fprintf(b, "- Topic: %s\n", k.Topic)
+	}
+	if card != 0 {
+		fmt.Fprintf(b, "- Card: %d\n", card)
+	}
+	if latest != nil {
+		fmt.Fprintf(b, "- Published: version %d: %s\n", latest.Version, in.Links.doc(s, latest.DocMeta))
+	} else {
+		b.WriteString("- Published: not published yet\n")
+	}
+	if link != "" {
+		fmt.Fprintf(b, "- Link: %s\n", link)
+	}
+	b.WriteString("\n")
+}
+
+func implPlanSections(b *strings.Builder, latest *sdd.Document) {
+	if latest == nil || latest.ImplPlan == nil {
+		return
+	}
+	p := latest.ImplPlan
+	section(b, "Goal", p.Goal)
+	section(b, "Architecture", p.Architecture)
+	section(b, "Tech stack", p.TechStack)
+	section(b, "Constraints", bullets(p.Constraints))
+	section(b, "Review focus", bullets(p.ReviewFocus))
+}
+
+// renderDoc is the latest published body of a kind that has no card tree.
+func renderDoc(in Input, d sdd.Document, byID map[int64]sdd.Decision) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "# %s: %s\n\n", d.Kind, title)
-	if d.Topic != "" {
-		fmt.Fprintf(&b, "Topic: %s\n\n", d.Topic)
-	}
-	if p := d.ImplPlan; p != nil {
-		section(&b, "Goal", p.Goal)
-		section(&b, "Architecture", p.Architecture)
-		section(&b, "Tech stack", p.TechStack)
-		section(&b, "Constraints", bullets(p.Constraints))
-		section(&b, "Review focus", bullets(p.ReviewFocus))
-	}
+	k := sdd.CardKey{Kind: d.Kind, Topic: d.Topic}
+	kindTitle(&b, k, in.View.Spec)
+	idLines(&b, in, k, &d, 0, "")
+	implPlanSections(&b, &d)
 	b.WriteString(resolveMarkers(d.Body, byID))
 	return b.String()
+}
+
+// renderOutline is the kind file of a tree: its header and the card titles
+// with ids and links; the bodies are in the card documents.
+func renderOutline(in Input, k sdd.CardKey, latest *sdd.Document, tree []sdd.OutlineNode) string {
+	var b strings.Builder
+	kindTitle(&b, k, in.View.Spec)
+	idLines(&b, in, k, latest, 0, in.Links.card(in.View.Spec, k, 0))
+	implPlanSections(&b, latest)
+	b.WriteString("## Cards\n\n")
+	var walk func(nodes []sdd.OutlineNode, depth int)
+	walk = func(nodes []sdd.OutlineNode, depth int) {
+		for _, n := range nodes {
+			fmt.Fprintf(&b, "%s- %s (card %d): %s\n", strings.Repeat("  ", depth), n.Title, n.ID, in.Links.card(in.View.Spec, k, n.ID))
+			walk(n.Children, depth+1)
+		}
+	}
+	walk(tree, 0)
+	return b.String()
+}
+
+// renderCard is the document of the last card of path: one heading per
+// ancestor and the card itself, so the heading path names its place and ids,
+// then its id lines and body.
+func renderCard(in Input, k sdd.CardKey, latest *sdd.Document, path []sdd.Card, byID map[int64]sdd.Decision) string {
+	c := path[len(path)-1]
+	var b strings.Builder
+	s := in.View.Spec
+	kindTitle(&b, k, s)
+	for i, a := range path {
+		fmt.Fprintf(&b, "%s %s (card %d)\n\n", strings.Repeat("#", min(i+2, 6)), a.Title, a.ID)
+	}
+	idLines(&b, in, k, latest, c.ID, in.Links.card(s, k, c.ID))
+	b.WriteString(resolveMarkers(c.Body, byID))
+	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
 func section(b *strings.Builder, head, body string) {
@@ -113,41 +296,71 @@ func bullets(items []string) string {
 	return strings.Join(lines, "\n")
 }
 
-// renderTasks lists each task with every depends_on target ("Depends on") and
-// the unsatisfied ones ("Blocked by"), as the graph's node statuses decide.
-func renderTasks(title string, tasks []sdd.Task, g sdd.Graph) string {
-	rel := func(t sdd.Task, r sdd.Relation) string {
+// renderComments is the ## Comments section; link is the page the comments
+// show on, since a comment has no page of its own.
+func renderComments(cs []sdd.Comment, link string) string {
+	if len(cs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n## Comments\n")
+	for _, c := range cs {
+		fmt.Fprintf(&b, "\n### Comment %d by %s on %s\n\nLink: %s\n\n%s\n", c.ID, c.CreatedBy, c.CreatedAt.UTC().Format("2006-01-02"), link, c.Body)
+	}
+	return b.String()
+}
+
+// renderTaskList is tasks.md: one line per task with its status and link.
+func renderTaskList(in Input) string {
+	s, l := in.View.Spec, in.Links
+	var b strings.Builder
+	fmt.Fprintf(&b, "# Tasks: %s (%s)\n\n- Spec: %s (%s)\n- Tenant: %s\n- Link: %s\n\n## Tasks\n\n", s.Title, s.Ref(), s.Name, s.Ref(), l.Tenant, l.spec(s))
+	for _, t := range in.Tasks {
+		fmt.Fprintf(&b, "- %s %s (%s): %s\n", t.Ref(), t.Title, t.Status, l.task(t))
+	}
+	return b.String()
+}
+
+// blockedBy is the unsatisfied depends_on targets of each task, as the
+// graph's node statuses decide.
+func blockedBy(g sdd.Graph) map[sdd.Ref][]sdd.Ref {
+	status := map[sdd.Ref]string{}
+	for _, n := range g.Nodes {
+		status[n.Ref] = n.Status
+	}
+	return sdd.BlockedBy(g.Edges, status)
+}
+
+// renderTask is the document of one task: every depends_on target ("Depends
+// on"), the unsatisfied ones ("Blocked by"), its body and its comments.
+func renderTask(in Input, t sdd.Task, blocked []sdd.Ref, comments []sdd.Comment) string {
+	rel := func(r sdd.Relation) string {
 		var refs []string
-		for _, e := range g.Edges {
+		for _, e := range in.Graph.Edges {
 			if e.From == t.Ref() && e.Relation == r {
 				refs = append(refs, e.To.String())
 			}
 		}
 		return strings.Join(refs, ", ")
 	}
-	status := map[sdd.Ref]string{}
-	for _, n := range g.Nodes {
-		status[n.Ref] = n.Status
+	var by []string
+	for _, r := range blocked {
+		by = append(by, r.String())
 	}
-	blocked := sdd.BlockedBy(g.Edges, status)
+	s, l := in.View.Spec, in.Links
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Tasks: %s\n", title)
-	for _, t := range tasks {
-		var by []string
-		for _, r := range blocked[t.Ref()] {
-			by = append(by, r.String())
-		}
-		fmt.Fprintf(&b, "\n## %s %s\n\n- Status: %s\n- Kind: %s\n", t.Ref(), t.Title, t.Status, t.Kind)
-		for _, f := range [][2]string{{"Assignee", t.Assignee}, {"Depends on", rel(t, sdd.RelDependsOn)},
-			{"Blocked by", strings.Join(by, ", ")}, {"Part of", rel(t, sdd.RelPartOf)}} {
-			if f[1] != "" {
-				fmt.Fprintf(&b, "- %s: %s\n", f[0], f[1])
-			}
-		}
-		if t.Body != "" {
-			fmt.Fprintf(&b, "\n%s\n", t.Body)
+	fmt.Fprintf(&b, "# %s %s (%s)\n\n- Spec: %s (%s)\n- Tenant: %s\n- Task: %s\n- Link: %s\n- Status: %s\n- Kind: %s\n",
+		t.Ref(), t.Title, s.Ref(), s.Name, s.Ref(), l.Tenant, t.Ref(), l.task(t), t.Status, t.Kind)
+	for _, f := range [][2]string{{"Assignee", t.Assignee}, {"Depends on", rel(sdd.RelDependsOn)},
+		{"Blocked by", strings.Join(by, ", ")}, {"Part of", rel(sdd.RelPartOf)}} {
+		if f[1] != "" {
+			fmt.Fprintf(&b, "- %s: %s\n", f[0], f[1])
 		}
 	}
+	if t.Body != "" {
+		fmt.Fprintf(&b, "\n%s\n", t.Body)
+	}
+	b.WriteString(renderComments(comments, l.task(t)))
 	return b.String()
 }
 

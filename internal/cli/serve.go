@@ -116,7 +116,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	}
 	if cfg.Server.Has(config.RoleWorker) {
 		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
-			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log}
+			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL}
 		var principals []sdd.Principal
 		for _, t := range e.Tenants() {
 			principals = append(principals, sdd.Principal{Subject: "any-sdd-worker", TenantID: t, AllGroups: true})

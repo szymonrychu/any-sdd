@@ -13,11 +13,13 @@ import (
 
 func newRagCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "rag", Short: "Push specs and tasks to any-rag"}
-	cmd.AddCommand(&cobra.Command{
+	var all bool
+	push := &cobra.Command{
 		Use:   "push",
 		Short: "Push the specs changed since the last push to any-rag (once, for the local tenant)",
 		Long: "Render every spec touched since the stored cursor and upload it to rag.url (collection rag.collection, token rag.token). " +
-			"The cursor lives in the local database, so the command is refused when remote.url is set.",
+			"The cursor lives in the local database, so the command is refused when remote.url is set. " +
+			"--all pushes every spec of the tenant, archived ones included (their documents are removed), whatever the cursor says, then moves the cursor to the last event.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			cfg, err := loadConfig(cmd)
@@ -40,8 +42,12 @@ func newRagCmd() *cobra.Command {
 			}
 			defer func() { err = errors.Join(err, e.Close()) }()
 			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(cmd.Context(), cfg.RAG),
-				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection}
-			rep, err := p.Push(cmd.Context(), e.LocalPrincipal())
+				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, UIURL: cfg.Server.PublicURL}
+			run := p.Push
+			if all {
+				run = p.PushAll
+			}
+			rep, err := run(cmd.Context(), e.LocalPrincipal())
 			if err != nil {
 				return err
 			}
@@ -50,6 +56,8 @@ func newRagCmd() *cobra.Command {
 				return err
 			})
 		},
-	})
+	}
+	push.Flags().BoolVar(&all, "all", false, "push every spec, not only those changed since the last push")
+	cmd.AddCommand(push)
 	return cmd
 }

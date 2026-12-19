@@ -3,12 +3,15 @@ package ragpush
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -108,6 +111,7 @@ type Source interface {
 	RAGCursor(ctx context.Context, t sdd.TenantID) (int64, error)
 	SetRAGCursor(ctx context.Context, t sdd.TenantID, seq int64) error
 	PendingEvents(ctx context.Context, t sdd.TenantID, after int64, limit int) ([]sdd.Event, error)
+	RAGComments(ctx context.Context, t sdd.TenantID, spec string) ([]sdd.Comment, error)
 }
 
 // Pusher uploads the specs touched since the tenant cursor to any-rag.
@@ -116,6 +120,7 @@ type Pusher struct {
 	Src                    Source
 	HTTP                   *http.Client
 	URL, Token, Collection string
+	UIURL                  string // public URL of the any-sdd UI for links; empty writes site paths
 	Log                    *slog.Logger
 }
 
@@ -157,10 +162,49 @@ func (p *Pusher) Push(ctx context.Context, principal sdd.Principal) (Report, err
 	return rep, err
 }
 
+// PushAll pushes every spec of the tenant, archived ones included (they are
+// removed), whatever the cursor says. The cursor moves to the last event seen
+// before the first spec was read, and only after every spec succeeded, so an
+// event arriving meanwhile is still pushed by the next pass.
+func (p *Pusher) PushAll(ctx context.Context, principal sdd.Principal) (Report, error) {
+	t := principal.TenantID
+	cursor, err := p.Src.RAGCursor(ctx, t)
+	if err != nil {
+		return Report{}, err
+	}
+	for {
+		evs, err := p.Src.PendingEvents(ctx, t, cursor, pageSize)
+		if err != nil {
+			return Report{Cursor: cursor}, err
+		}
+		if len(evs) == 0 {
+			break
+		}
+		cursor = evs[len(evs)-1].Seq
+	}
+	rep := Report{Cursor: cursor}
+	specs, err := p.Svc.ListSpecs(ctx, principal, sdd.SpecFilter{})
+	if err != nil {
+		return rep, err
+	}
+	for _, s := range specs {
+		n, err := p.pushSpec(ctx, principal, s.Name)
+		if err != nil {
+			return rep, fmt.Errorf("push spec %s: %w", s.Name, err)
+		}
+		rep.Specs++
+		rep.Files += n
+	}
+	return rep, p.Src.SetRAGCursor(ctx, t, cursor)
+}
+
 func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (int, error) {
 	v, err := p.Svc.GetSpec(ctx, pr, name)
 	if err != nil {
 		return 0, err
+	}
+	if v.Spec.Status == sdd.SpecArchived {
+		return 0, p.prune(ctx, pr.TenantID, name, nil)
 	}
 	var docs []sdd.Document
 	for _, m := range v.Docs {
@@ -169,6 +213,12 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 			return 0, err
 		}
 		docs = append(docs, d)
+	}
+	trees := map[sdd.CardKey][]sdd.OutlineNode{}
+	for _, k := range v.Trees {
+		if trees[k], err = p.Svc.Outline(ctx, pr, name, k); err != nil {
+			return 0, err
+		}
 	}
 	tasks, err := p.Svc.ListTasks(ctx, pr, sdd.TaskFilter{Spec: name})
 	if err != nil {
@@ -182,8 +232,74 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
-	files := Render(v, docs, tasks, g, decisions)
-	return len(files), p.upload(ctx, pr.TenantID, files)
+	comments, err := p.Src.RAGComments(ctx, pr.TenantID, name)
+	if err != nil {
+		return 0, err
+	}
+	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions, Comments: comments,
+		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}})
+	if err := p.upload(ctx, pr.TenantID, files); err != nil {
+		return 0, err
+	}
+	keep := make([]string, len(files))
+	for i, f := range files {
+		keep[i] = f.Path
+	}
+	return len(files), p.prune(ctx, pr.TenantID, name, keep)
+}
+
+// prune deletes the documents of spec name that any-rag holds in the
+// configured collection under specs/<name>/ and that are not in keep. The
+// listing spans every collection, so each entry is checked against the
+// collection and the prefix before anything is deleted.
+func (p *Pusher) prune(ctx context.Context, t sdd.TenantID, name string, keep []string) error {
+	prefix := "specs/" + name + "/"
+	var stale []string
+	for cursor, more := "", true; more; {
+		page, err := p.listSpecDocs(ctx, t, name, cursor)
+		if err != nil {
+			return err
+		}
+		for _, d := range page.Documents {
+			if d.Collection == p.Collection && strings.HasPrefix(d.Path, prefix) && path.Clean(d.Path) == d.Path && !slices.Contains(keep, d.Path) {
+				stale = append(stale, d.Path)
+			}
+		}
+		cursor, more = page.NextCursor, page.NextCursor != ""
+	}
+	for _, doc := range stale {
+		segs := strings.Split(doc, "/")
+		for i, s := range segs {
+			segs[i] = url.PathEscape(s)
+		}
+		u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection) + "/documents/" + strings.Join(segs, "/")
+		if _, err := p.request(ctx, t, http.MethodDelete, u, nil, "", "delete", http.StatusNotFound); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+type metaPage struct {
+	Documents []struct {
+		Collection string `json:"collection"`
+		Path       string `json:"path"`
+	} `json:"documents"`
+	NextCursor string `json:"next_cursor"`
+}
+
+func (p *Pusher) listSpecDocs(ctx context.Context, t sdd.TenantID, name, cursor string) (metaPage, error) {
+	var page metaPage
+	u := strings.TrimRight(p.URL, "/") + "/api/v1/meta/meta/sdd_spec/" + url.PathEscape(name) +
+		"?limit=200&cursor=" + url.QueryEscape(cursor)
+	body, err := p.request(ctx, t, http.MethodGet, u, nil, "", "list", 0)
+	if err != nil {
+		return page, err
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return page, fmt.Errorf("any-rag list: %w", err)
+	}
+	return page, nil
 }
 
 // upload sends the files in one multipart request; each file part is followed
@@ -199,7 +315,7 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 		if _, err := io.WriteString(w, f.Body); err != nil {
 			return err
 		}
-		for _, k := range []string{"sdd_spec", "sdd_kind", "sdd_status"} {
+		for _, k := range slices.Sorted(maps.Keys(f.Meta)) {
 			if err := mw.WriteField("meta", k+"="+f.Meta[k]); err != nil {
 				return err
 			}
@@ -209,11 +325,24 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 		return err
 	}
 	u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection) + "/documents"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
-	if err != nil {
-		return err
+	_, err := p.request(ctx, t, http.MethodPost, u, &buf, mw.FormDataContentType(), "upload", 0)
+	return err
+}
+
+// request sends one authenticated any-rag request and returns the body of a
+// 2xx answer; a status equal to tolerate (when not 0) counts as done.
+func (p *Pusher) request(ctx context.Context, t sdd.TenantID, method, u string, body *bytes.Buffer, contentType, what string, tolerate int) ([]byte, error) {
+	var rd io.Reader
+	if body != nil {
+		rd = body
 	}
-	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req, err := http.NewRequestWithContext(ctx, method, u, rd)
+	if err != nil {
+		return nil, err
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
 	if p.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+p.Token)
 	}
@@ -224,14 +353,17 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return fmt.Errorf("any-rag upload: %w", err)
+		return nil, fmt.Errorf("any-rag %s: %w", what, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == tolerate {
+		return nil, nil
+	}
 	if resp.StatusCode/100 != 2 {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("any-rag upload: status %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+		return nil, fmt.Errorf("any-rag %s: status %d: %s", what, resp.StatusCode, strings.TrimSpace(string(b)))
 	}
-	return nil
+	return io.ReadAll(resp.Body)
 }
 
 // Run pushes for every principal, then again after every, until ctx ends. A

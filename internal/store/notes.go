@@ -42,6 +42,11 @@ func (tx *Tx) ListComments(ctx context.Context, t sdd.TenantID, spec sdd.SpecID,
 	return collect(ctx, tx, scanComment, commentSelect+` AND c.spec_id = ? AND c.task_id = ? ORDER BY c.id`, t, spec, task)
 }
 
+// SpecComments returns the comments on spec and on every one of its tasks, oldest first.
+func (tx *Tx) SpecComments(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) ([]sdd.Comment, error) {
+	return collect(ctx, tx, scanComment, commentSelect+` AND c.spec_id = ? ORDER BY c.id`, t, spec)
+}
+
 const decisionSelect = `SELECT d.id, s.name, d.task_id, d.question, d.options, d.recommended, d.chosen, d.note,
 	d.replaced_by, d.withdrawn, d.decided_by, d.decided_at, d.created_by, d.created_at
 	FROM decisions d JOIN specs s ON s.tenant_id = d.tenant_id AND s.id = d.spec_id WHERE d.tenant_id = ?`

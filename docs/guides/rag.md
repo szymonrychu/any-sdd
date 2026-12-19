@@ -16,13 +16,29 @@ The any-sdd tenant name is sent unchanged as the any-rag tenant, so each tenant 
 
 ## Files
 
-Per spec, under `specs/<name>/`: `index.md` (status, progress, approval, Mermaid graph), one file per document kind that exists (`plan.md`, `research-<topic>.md`, `impl-plan.md`, `retro.md`, and `<kind>.md` for a custom kind) and `tasks.md` when there are tasks. A line `[[decision:<id>]]` in a document becomes the decision (question, options, recommended and chosen option, who answered when, note), and `index.md` has a "Decisions" section listing every decision of the spec and its tasks with its state, so decisions that no card places are searchable too. Answering a decision records an event, so the next pass uploads the spec again with the new answer. Specs that have had no event since an upgrade are uploaded again after their next one (a comment is enough). Each file carries the meta keys `sdd_spec`, `sdd_kind` (`index`, a document kind or `tasks`) and `sdd_status`.
+Per spec, under `specs/<name>/`, one document each:
+
+- `index.md`: status, progress, approval, Mermaid graph and a "Decisions" section listing every decision of the spec and its tasks with its state, so decisions that no card places are searchable too.
+- One file per document kind that exists (`plan.md`, `research-<topic>.md`, `impl-plan.md`, `retro.md`, and `<kind>.md` for a custom kind). A kind with a working-copy card tree is an outline: its cards, each with a link to its own document, and no card text. A kind with published versions and no tree is its latest published body.
+- `<kind-file>/card-<id>.md` per card of the working-copy tree (for example `plan/card-12.md`, so `plan.md` has `plan/card-12.md` beside it). It holds the card text under one heading per ancestor, so a search hit names the card's place. Cards come from the working copy, because only it has card ids; the published version is not what is searched.
+- `tasks.md` when there are tasks: an outline listing them with links.
+- `tasks/T-<n>.md` per task: its text, status, what blocks it and its comments (read in one query per spec).
+
+Text is pushed once: the outline files carry links, the card and task documents carry the text, so a search does not return the same paragraph twice. Search hits carry no document meta, so ids and links are written into the text: the headings and an id line hold the spec, card or task id, the tenant, and a link to the page in the UI. The links use `server.public_url` when it is set and site paths (`/specs/...`) when it is not; they carry no tenant, as the UI has none in its URLs.
+
+A line `[[decision:<id>]]` in a document becomes the decision (question, options, recommended and chosen option, who answered when, note). Answering a decision records an event, so the next pass uploads the spec again with the new answer. Specs that have had no event since an upgrade are uploaded again after their next one (a comment is enough), or at once with `rag push --all`.
+
+Every document carries the meta keys `sdd_spec`, `sdd_kind` (`index`, a document kind, `card`, `tasks` or `task`), `sdd_status`, `sdd_ref` (the spec reference, `S-<id>`) and `sdd_tenant`; card documents add `sdd_card` (the card id) and `sdd_version` (the latest published version of the kind, when there is one), task documents add `sdd_task` (`T-<n>`). Find documents by key with any-rag `find_by_meta`.
+
+Each pass removes what is stale: a document under `specs/<name>/` in the configured collection, tagged `sdd_spec=<name>`, that the spec no longer renders (a deleted card, a dropped task) is deleted from any-rag. An archived spec has every one of its documents removed; its content stays in any-sdd. Deleting needs the write rule on `specs/**` for the any-sdd principal in any-rag.
 
 ## Pushing
 
 `any-sdd rag push` runs one pass for the local tenant (refused when `remote.url` is set). The worker role (`server.roles: [api, mcp, worker]`, not a default) does the same for every tenant read at start, every `rag.interval`; new tenants need a restart.
 
 A pass reads the events after the stored cursor, 500 at a time in seq order, stopping at the first event younger than a 10 second settle window so a slow transaction cannot be skipped. It uploads every spec those events touched, then moves the cursor. A failure leaves the cursor, so the next pass redoes the page; unchanged content is a no-op in any-rag.
+
+`any-sdd rag push --all` uploads every spec of the tenant, archived ones included (their documents are removed), whatever the cursor says, then moves the cursor to the last event. Use it once after an upgrade that changes the layout: documents of the old layout are removed as stale.
 
 ```sh ci
 mkdir -p .any-sdd

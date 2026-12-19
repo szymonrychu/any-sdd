@@ -1,13 +1,15 @@
-# Gamma
+# Gamma (S-2)
 
 - Spec: gamma (S-2)
+- Tenant: 
+- Link: /specs/S-2
 - Status: draft
 - Labels: 
 - Progress: 0 of 0 tasks done (0%)
 
 ## Documents
 
-- plan version 1
+- plan version 1: /specs/S-2/outline/plan/doc?version=1
 
 ## Decisions
 
@@ -22,4 +24,4 @@
 flowchart TD
 ```
 
---- meta: gamma index draft
+--- meta: sdd_kind=index sdd_ref=S-2 sdd_spec=gamma sdd_status=draft sdd_tenant=

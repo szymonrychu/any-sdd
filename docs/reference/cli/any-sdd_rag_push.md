@@ -4,7 +4,7 @@ Push the specs changed since the last push to any-rag (once, for the local tenan
 
 ### Synopsis
 
-Render every spec touched since the stored cursor and upload it to rag.url (collection rag.collection, token rag.token). The cursor lives in the local database, so the command is refused when remote.url is set.
+Render every spec touched since the stored cursor and upload it to rag.url (collection rag.collection, token rag.token). The cursor lives in the local database, so the command is refused when remote.url is set. --all pushes every spec of the tenant, archived ones included (their documents are removed), whatever the cursor says, then moves the cursor to the last event.
 
 ```
 any-sdd rag push [flags]
@@ -13,6 +13,7 @@ any-sdd rag push [flags]
 ### Options
 
 ```
+      --all    push every spec, not only those changed since the last push
   -h, --help   help for push
 ```
 

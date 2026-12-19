@@ -1,4 +1,9 @@
-# plan: Beta
+# plan: Beta (S-1)
+
+- Spec: beta (S-1)
+- Tenant: 
+- Kind: plan
+- Published: version 1: /specs/S-1/outline/plan/doc?version=1
 
 Intro.
 
@@ -26,4 +31,4 @@ Note: approvers only
 [[decision:3]]
 ```
 
---- meta: beta plan draft
+--- meta: sdd_kind=plan sdd_ref=S-1 sdd_spec=beta sdd_status=draft sdd_tenant=
