@@ -249,8 +249,13 @@ func (s *Service) UpdateSpec(ctx context.Context, _ sdd.Principal, spec string, 
 }
 
 // MoveSpec implements sdd.Service.
-func (s *Service) MoveSpec(context.Context, sdd.Principal, string, string, bool) (sdd.Spec, error) {
-	return sdd.Spec{}, sdd.ErrNotImplemented
+func (s *Service) MoveSpec(ctx context.Context, _ sdd.Principal, spec, relativeTo string, before bool) (v sdd.Spec, err error) {
+	position := "after"
+	if before {
+		position = "before"
+	}
+	in := map[string]string{"relative_to": relativeTo, "position": position}
+	return v, s.call(ctx, http.MethodPost, specPath(spec)+"/move", nil, in, &v)
 }
 
 // PutDoc implements sdd.Service.

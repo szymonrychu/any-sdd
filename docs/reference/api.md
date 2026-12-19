@@ -7,10 +7,11 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `GET /healthz`, `GET /readyz` | liveness, store readiness | 200 |
 | `GET /api/v1/whoami` | subject, tenant, groups, admin | 200 |
 | `GET /api/v1/tenants` | `{tenants,default}`: the tenants the caller is granted, and `tenancy.default_tenant` when granted; ignores `X-Any-Sdd-Tenant` | 200 |
-| `GET /api/v1/specs?status=&label=` | list specs, each with its leaf `progress` and `blocked` | 200 |
+| `GET /api/v1/specs?status=&label=` | list specs in priority order (rank 1 first), each with its leaf `progress` and `blocked` | 200 |
 | `POST /api/v1/specs` | create `{name,title,labels}` | 201 |
 | `GET /api/v1/specs/{spec}` | spec with documents, progress, blockers, approval | 200 |
 | `PATCH /api/v1/specs/{spec}` | change `title`, `labels`, `status` | 200 |
+| `POST /api/v1/specs/{spec}/move` | rank the spec before or after another `{relative_to,position}` (`position` is `before` or `after`) | 200 |
 | `GET /api/v1/specs/{spec}/docs/{kind}?version=` | read a document (latest by default) | 200 |
 | `POST /api/v1/specs/{spec}/docs/{kind}` | store the next version `{body,note,topic,impl_plan,split_level}` of any kind (built-in or custom); the body's headings rebuild the kind's card tree and the compiled tree is stored | 201 |
 | `GET /api/v1/specs/{spec}/docs/{kind}/versions` | list versions | 200 |
