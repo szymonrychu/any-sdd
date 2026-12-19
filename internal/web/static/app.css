@@ -1037,3 +1037,5 @@ main:has(> .board) { display: flex; flex-direction: column; }
   input[type=text], input[type=number], input[type=search], input:not([type]), select, textarea,
   .gbar input[type=search], .ce-title, .ce-body { font-size: var(--md-sys-typescale-body-large-font-size); }
 }
+
+figure.mermaid { overflow: auto; max-width: 100%; margin: var(--app-space-4) 0; }
