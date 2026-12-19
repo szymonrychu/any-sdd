@@ -149,6 +149,13 @@ func (f *fakeRAG) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// seed adds a document the fake already holds.
+func (f *fakeRAG) seed(coll, path, spec string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stored = append(f.stored, ragDoc{coll, path, spec})
+}
+
 func (f *fakeRAG) deletes() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -293,6 +300,8 @@ func TestArchivedSpecIsPushed(t *testing.T) {
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
 	}
+	f.rag.seed("other", "specs/alpha/index.md", "alpha")
+	f.rag.seed("sdd", "notes/alpha.md", "alpha")
 	archived := sdd.SpecArchived
 	if _, err := f.svc.UpdateSpec(t.Context(), f.p, "alpha", sdd.SpecPatch{Status: &archived}); err != nil {
 		t.Fatal(err)
