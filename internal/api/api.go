@@ -24,6 +24,10 @@ func Local(p sdd.Principal) Authenticator {
 	return func(*http.Request) (sdd.Principal, error) { return p, nil }
 }
 
+// TenantLister lists the tenants the caller of r is granted and the default
+// among them (empty when none), ignoring the tenant header.
+type TenantLister func(r *http.Request) (tenants []string, def string, err error)
+
 // MaxBody bounds one request body.
 const MaxBody = 2 << 20
 
@@ -41,6 +45,9 @@ type Options struct {
 	Service sdd.Service
 	// Auth derives the principal; required.
 	Auth Authenticator
+	// Tenants lists the caller's granted tenants for GET /api/v1/tenants; nil
+	// lists the one tenant of the principal Auth derives.
+	Tenants TenantLister
 	// Resource, when set (token authentication), is served as RFC 9728
 	// protected resource metadata and named in the WWW-Authenticate header
 	// of every 401.

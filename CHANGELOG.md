@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.13.0
+
+### Added
+
+- `GET /api/v1/tenants` lists the tenants the caller is granted and `tenancy.default_tenant` when it is one of them, without the `X-Any-Sdd-Tenant` header the other routes need.
+
 ## v0.12.0 - 2026-12-19
 
 The web UI follows the material-you-compact standard.

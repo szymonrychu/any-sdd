@@ -109,10 +109,45 @@ func New(ctx context.Context, a config.Auth, t config.Tenancy, resolve func(sdd.
 
 func unauthenticated(reason string) error { return &sdd.Unauthenticated{Reason: reason} }
 
-// Authenticate is an api.Authenticator: a missing or invalid token is an
-// *sdd.Unauthenticated naming the reason category, a tenant that cannot be
-// selected sdd.ErrForbidden. No error carries token or claim values.
+// Authenticate is an api.Authenticator: Identify, then the tenant selected by
+// the request and the admin resolution. A tenant that cannot be selected is
+// sdd.ErrForbidden.
 func (v *Verifier) Authenticate(r *http.Request) (sdd.Principal, error) {
+	p, err := v.Identify(r)
+	if err != nil {
+		return sdd.Principal{}, err
+	}
+	if p, err = v.Select(p, r.Header.Get(sdd.TenantHeader)); err != nil {
+		return sdd.Principal{}, err
+	}
+	return v.resolve(p), nil
+}
+
+// ListTenants is an api.TenantLister: the tenants the caller is granted, in
+// config order (the one default tenant without tenancy.tenants), and
+// tenancy.default_tenant when it is one of them. It ignores the tenant header.
+func (v *Verifier) ListTenants(r *http.Request) ([]string, string, error) {
+	p, err := v.Identify(r)
+	if err != nil {
+		return nil, "", err
+	}
+	granted := []string{string(p.TenantID)}
+	if len(v.tenancy.Tenants) > 0 {
+		granted = granted[:0]
+		for _, t := range v.Tenants(p.Groups) {
+			granted = append(granted, string(t))
+		}
+	}
+	if slices.Contains(granted, v.tenancy.DefaultTenant) {
+		return granted, v.tenancy.DefaultTenant, nil
+	}
+	return granted, "", nil
+}
+
+// Identify verifies the bearer token and maps its claims (MapClaims). A
+// missing or invalid token is an *sdd.Unauthenticated naming the reason
+// category. No error carries token or claim values.
+func (v *Verifier) Identify(r *http.Request) (sdd.Principal, error) {
 	scheme, raw, ok := strings.Cut(r.Header.Get("Authorization"), " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
 		return sdd.Principal{}, unauthenticated("missing token")
@@ -145,11 +180,7 @@ func (v *Verifier) Authenticate(r *http.Request) (sdd.Principal, error) {
 	if tok.Subject == "" {
 		return sdd.Principal{}, unauthenticated("missing subject")
 	}
-	p, err := v.Select(v.MapClaims(claims, tok.Subject), r.Header.Get(sdd.TenantHeader))
-	if err != nil {
-		return sdd.Principal{}, err
-	}
-	return v.resolve(p), nil
+	return v.MapClaims(claims, tok.Subject), nil
 }
 
 // MapClaims maps verified token claims to a principal (subject and groups)
