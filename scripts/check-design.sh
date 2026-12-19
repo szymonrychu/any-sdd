@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Design rules of the web UI: colour literals live only in :root blocks, and no
-# font size is set in px. Usage: scripts/check-design.sh (from anywhere inside the repo)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 css=internal/web/static/app.css
