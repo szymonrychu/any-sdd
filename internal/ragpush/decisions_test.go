@@ -1,6 +1,7 @@
 package ragpush_test
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -84,8 +85,9 @@ func TestAnsweringADecisionPushesItsNewText(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := f.rag.uploads()[0].files
-	if !strings.Contains(first["specs/alpha/plan.md"], "Which road?") || strings.Contains(first["specs/alpha/plan.md"], "[[decision:") {
-		t.Errorf("plan.md = %q, want the open decision, no marker", first["specs/alpha/plan.md"])
+	cardDoc := fmt.Sprintf("specs/alpha/plan/card-%d.md", root.ID)
+	if !strings.Contains(first[cardDoc], "Which road?") || strings.Contains(first[cardDoc], "[[decision:") {
+		t.Errorf("%s = %q, want the open decision, no marker", cardDoc, first[cardDoc])
 	}
 	if !strings.Contains(first["specs/alpha/index.md"], "Which road?") {
 		t.Errorf("index.md lacks the decision: %q", first["specs/alpha/index.md"])
@@ -98,7 +100,7 @@ func TestAnsweringADecisionPushesItsNewText(t *testing.T) {
 		t.Fatalf("pass after the answer: %+v %v", rep, err)
 	}
 	ups := f.rag.uploads()
-	if got := ups[len(ups)-1].files["specs/alpha/plan.md"]; !strings.Contains(got, "south it is") || !strings.Contains(got, "south (chosen)") {
-		t.Errorf("plan.md after the answer = %q", got)
+	if got := ups[len(ups)-1].files[cardDoc]; !strings.Contains(got, "south it is") || !strings.Contains(got, "south (chosen)") {
+		t.Errorf("%s after the answer = %q", cardDoc, got)
 	}
 }

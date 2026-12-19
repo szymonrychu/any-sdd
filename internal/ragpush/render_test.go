@@ -47,8 +47,19 @@ func TestRenderFileSet(t *testing.T) {
 		v.Docs = append(v.Docs, d.DocMeta)
 	}
 	g.Mermaid = sdd.Mermaid(g)
+	card := func(id int, title, body string, children ...sdd.OutlineNode) sdd.OutlineNode {
+		return sdd.OutlineNode{Card: sdd.Card{ID: id, Title: title, Body: body}, Children: children}
+	}
+	caching := sdd.CardKey{Kind: sdd.DocResearch, Topic: "Caching"}
+	trees := map[sdd.CardKey][]sdd.OutlineNode{
+		{Kind: sdd.DocPlan}:     {card(10, "Plan root", "Root body.\n", card(11, "Choice", "Before.\n\n[[decision:7]]\n"))},
+		{Kind: sdd.DocImplPlan}: {card(30, "Steps", "Step one.\n")},
+		caching:                 {card(20, "Cache notes", "Unpublished notes.\n")},
+	}
+	v.Trees = []sdd.CardKey{{Kind: sdd.DocPlan}, {Kind: sdd.DocImplPlan}, caching}
+	decisions := []sdd.Decision{{ID: 7, Spec: "alpha", Question: "Which cache?", Options: []string{"lru", "none"}, Recommended: 0, Chosen: -1}}
 
-	in := ragpush.Input{View: v, Docs: docs, Tasks: []sdd.Task{t1, t2, t3, t4}, Graph: g,
+	in := ragpush.Input{View: v, Docs: docs, Trees: trees, Tasks: []sdd.Task{t1, t2, t3, t4}, Graph: g, Decisions: decisions,
 		Links: ragpush.Links{Base: "https://sdd.example.com", Tenant: "t1"}}
 	files := ragpush.Render(in)
 	checkGolden(t, "", files)
@@ -56,7 +67,9 @@ func TestRenderFileSet(t *testing.T) {
 	for _, f := range files {
 		paths = append(paths, f.Path)
 	}
-	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/retro.md specs/alpha/adr.md specs/alpha/tasks.md"
+	wantPaths := "specs/alpha/index.md specs/alpha/plan.md specs/alpha/plan/card-10.md specs/alpha/plan/card-11.md " +
+		"specs/alpha/research-storage.md specs/alpha/impl-plan.md specs/alpha/impl-plan/card-30.md specs/alpha/retro.md specs/alpha/adr.md " +
+		"specs/alpha/research-caching.md specs/alpha/research-caching/card-20.md specs/alpha/tasks.md"
 	if strings.Join(paths, " ") != wantPaths {
 		t.Errorf("paths %v", paths)
 	}

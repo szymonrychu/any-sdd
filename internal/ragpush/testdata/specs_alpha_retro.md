@@ -1,4 +1,9 @@
-# retro: Alpha
+# retro: Alpha (S-1)
+
+- Spec: alpha (S-1)
+- Tenant: t1
+- Kind: retro
+- Published: version 1: https://sdd.example.com/specs/S-1/outline/retro/doc?version=1
 
 Retro body.
 

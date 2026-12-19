@@ -171,6 +171,12 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 		}
 		docs = append(docs, d)
 	}
+	trees := map[sdd.CardKey][]sdd.OutlineNode{}
+	for _, k := range v.Trees {
+		if trees[k], err = p.Svc.Outline(ctx, pr, name, k); err != nil {
+			return 0, err
+		}
+	}
 	tasks, err := p.Svc.ListTasks(ctx, pr, sdd.TaskFilter{Spec: name})
 	if err != nil {
 		return 0, err
@@ -183,7 +189,7 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
-	files := Render(Input{View: v, Docs: docs, Tasks: tasks, Graph: g, Decisions: decisions,
+	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions,
 		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}})
 	return len(files), p.upload(ctx, pr.TenantID, files)
 }

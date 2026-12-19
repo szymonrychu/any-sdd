@@ -16,6 +16,10 @@
 - retro version 1: https://sdd.example.com/specs/S-1/outline/retro/doc?version=1
 - adr version 3: https://sdd.example.com/specs/S-1/outline/adr/doc?version=3
 
+## Decisions
+
+- Decision 7 (open): Which cache?
+
 ## Graph
 
 ```mermaid

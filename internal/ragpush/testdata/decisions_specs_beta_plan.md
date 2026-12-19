@@ -1,4 +1,9 @@
-# plan: Beta
+# plan: Beta (S-1)
+
+- Spec: beta (S-1)
+- Tenant: 
+- Kind: plan
+- Published: version 1: /specs/S-1/outline/plan/doc?version=1
 
 Intro.
 

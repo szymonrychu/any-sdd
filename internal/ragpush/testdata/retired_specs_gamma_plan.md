@@ -1,4 +1,9 @@
-# plan: Gamma
+# plan: Gamma (S-2)
+
+- Spec: gamma (S-2)
+- Tenant: 
+- Kind: plan
+- Published: version 1: /specs/S-2/outline/plan/doc?version=1
 
 **Decision 15 (open):** Which image?
 

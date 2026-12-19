@@ -1,6 +1,10 @@
-# research: Alpha
+# research: Alpha (S-1)
 
-Topic: storage
+- Spec: alpha (S-1)
+- Tenant: t1
+- Kind: research
+- Topic: storage
+- Published: version 1: https://sdd.example.com/specs/S-1/outline/research/doc?version=1&topic=storage
 
 Research body.
 
