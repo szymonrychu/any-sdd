@@ -6,6 +6,13 @@
 
 - The web UI has a colour e-paper mode (white surfaces, black text and 2px outlines, six accent colours, no motion, shadow or opacity state) for the BOOX Note Air6 C. It replaces the `prefers-contrast: more` palette and is also set by `?theme=epaper` (stored in the browser as `any.theme.v1`; `?theme=standard` clears it).
 
+## v0.15.0
+
+### Added
+
+- `GET /views/task/{id}` on the views listener returns the task page data: the task, its blocked_by, depends_on, required_by, part_of and children links, the allowed next statuses and the comments. The task page renders as before from the same builder.
+- `GET /views/spec/{name}` also returns `documents`: every published document grouped by kind and topic with its versions, newest first, so research documents can be listed per topic.
+
 ## v0.14.0
 
 ### Added
