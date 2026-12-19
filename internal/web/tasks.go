@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -105,68 +106,83 @@ func (h *handler) taskCreate(p sdd.Principal, w http.ResponseWriter, r *http.Req
 
 func taskURL(id sdd.TaskID) string { return "/tasks/" + strconv.FormatInt(int64(id), 10) }
 
-// taskPage shows a task with its neighbours, read from the spec graph.
-func (h *handler) taskPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	id, err := taskID(r.PathValue("id"))
+type taskLink struct {
+	Edge  sdd.Edge `json:"edge"`
+	Other sdd.Node `json:"other"`
+	Href  string   `json:"href"`
+}
+
+type taskPageData struct {
+	Task       sdd.Task         `json:"task"`
+	BlockedBy  []taskLink       `json:"blocked_by"`
+	DependsOn  []taskLink       `json:"depends_on"`
+	RequiredBy []taskLink       `json:"required_by"`
+	PartOf     []taskLink       `json:"part_of"`
+	Children   []taskLink       `json:"children"`
+	Next       []sdd.TaskStatus `json:"next"`
+}
+
+func (h *handler) buildTaskPage(ctx context.Context, p sdd.Principal, idText string) (taskPageData, error) {
+	id, err := taskID(idText)
 	if err != nil {
-		return err
+		return taskPageData{}, err
 	}
-	t, err := h.o.Service.GetTask(r.Context(), p, id)
+	t, err := h.o.Service.GetTask(ctx, p, id)
 	if err != nil {
-		return err
+		return taskPageData{}, err
 	}
-	g, err := h.o.Service.Graph(r.Context(), p, t.Spec)
+	g, err := h.o.Service.Graph(ctx, p, t.Spec)
 	if err != nil {
-		return err
+		return taskPageData{}, err
 	}
 	titles := map[sdd.Ref]sdd.Node{}
+	status := map[sdd.Ref]string{}
 	for _, n := range g.Nodes {
 		titles[n.Ref] = n
+		status[n.Ref] = n.Status
 	}
-	type link struct {
-		Edge  sdd.Edge
-		Other sdd.Node
-		Href  string
-	}
-	mk := func(e sdd.Edge, o sdd.Ref) link {
+	mk := func(e sdd.Edge, o sdd.Ref) taskLink {
 		href := "/specs/" + o.String()
 		if o.Type == sdd.NodeTask {
 			href = taskURL(sdd.TaskID(o.ID))
 		}
-		return link{e, titles[o], href}
-	}
-	status := map[sdd.Ref]string{}
-	for _, n := range g.Nodes {
-		status[n.Ref] = n.Status
+		return taskLink{e, titles[o], href}
 	}
 	unmet := map[sdd.Ref]bool{}
 	for _, r := range sdd.BlockedBy(g.Edges, status)[t.Ref()] {
 		unmet[r] = true
 	}
-	var blockedBy, dependsOn, requiredBy, partOf, children []link
+	d := taskPageData{Task: t, BlockedBy: []taskLink{}, DependsOn: []taskLink{}, RequiredBy: []taskLink{}, PartOf: []taskLink{}, Children: []taskLink{}, Next: []sdd.TaskStatus{}}
 	for _, e := range g.Edges {
 		switch {
 		case e.From == t.Ref() && e.Relation == sdd.RelDependsOn && unmet[e.To]:
-			blockedBy = append(blockedBy, mk(e, e.To))
+			d.BlockedBy = append(d.BlockedBy, mk(e, e.To))
 		case e.From == t.Ref() && e.Relation == sdd.RelDependsOn:
-			dependsOn = append(dependsOn, mk(e, e.To))
+			d.DependsOn = append(d.DependsOn, mk(e, e.To))
 		case e.To == t.Ref() && e.Relation == sdd.RelDependsOn:
-			requiredBy = append(requiredBy, mk(e, e.From))
+			d.RequiredBy = append(d.RequiredBy, mk(e, e.From))
 		case e.From == t.Ref() && e.Relation == sdd.RelPartOf:
-			partOf = append(partOf, mk(e, e.To))
+			d.PartOf = append(d.PartOf, mk(e, e.To))
 		case e.To == t.Ref() && e.Relation == sdd.RelPartOf:
-			children = append(children, mk(e, e.From))
+			d.Children = append(d.Children, mk(e, e.From))
 		}
 	}
-	var next []sdd.TaskStatus
 	for _, s := range taskStatuses {
 		if sdd.TaskTransition(t.Status, s) == nil {
-			next = append(next, s)
+			d.Next = append(d.Next, s)
 		}
 	}
+	return d, nil
+}
+
+func (h *handler) taskPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+	d, err := h.buildTaskPage(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		return err
+	}
 	h.render(w, r, http.StatusOK, "task.html", map[string]any{
-		"Title": "T-" + strconv.FormatInt(int64(t.ID), 10), "Subject": p.Subject, "Task": t,
-		"BlockedBy": blockedBy, "DependsOn_": dependsOn, "RequiredBy": requiredBy, "PartOfEdges": partOf, "Children": children, "Next": next, "Back": taskURL(t.ID),
+		"Title": "T-" + strconv.FormatInt(int64(d.Task.ID), 10), "Subject": p.Subject, "Task": d.Task,
+		"BlockedBy": d.BlockedBy, "DependsOn_": d.DependsOn, "RequiredBy": d.RequiredBy, "PartOfEdges": d.PartOf, "Children": d.Children, "Next": d.Next, "Back": taskURL(d.Task.ID),
 		"PartOf": sdd.RelPartOf, "DependsOn": sdd.RelDependsOn,
 	})
 	return nil
