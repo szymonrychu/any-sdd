@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/szymonrychu/any-sdd/internal/api"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -15,6 +16,7 @@ func Views(svc sdd.Service, json func(int, api.Call) http.HandlerFunc) http.Hand
 	v := &views{h: &handler{o: Options{Service: svc}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /views/board", json(http.StatusOK, v.board))
+	mux.HandleFunc("GET /views/task/{id}", json(http.StatusOK, v.task))
 	mux.HandleFunc("GET /views/spec/{name}", json(http.StatusOK, v.spec))
 	mux.HandleFunc("GET /views/graph-style", json(http.StatusOK, v.graphStyle))
 	return mux
@@ -30,10 +32,64 @@ func (v *views) board(p sdd.Principal, r *http.Request) (any, error) {
 	}{cols}, nil
 }
 
+type taskView struct {
+	taskPageData
+	Comments []sdd.Comment `json:"comments"`
+}
+
+func (v *views) task(p sdd.Principal, r *http.Request) (any, error) {
+	d, err := v.h.buildTaskPage(r.Context(), p, r.PathValue("id"))
+	if err != nil {
+		return nil, err
+	}
+	cs, err := v.h.o.Service.ListComments(r.Context(), p, d.Task.Ref().String())
+	if err != nil {
+		return nil, err
+	}
+	if cs == nil {
+		cs = []sdd.Comment{}
+	}
+	return taskView{taskPageData: d, Comments: cs}, nil
+}
+
+type docGroup struct {
+	Kind     sdd.DocKind   `json:"kind"`
+	Topic    string        `json:"topic"`
+	Versions []sdd.DocMeta `json:"versions"`
+}
+
 type specView struct {
 	specPage
-	Graph graphOut  `json:"graph"`
-	Nodes []nodeRow `json:"nodes"`
+	Documents []docGroup `json:"documents"`
+	Graph     graphOut   `json:"graph"`
+	Nodes     []nodeRow  `json:"nodes"`
+}
+
+func (v *views) documents(r *http.Request, p sdd.Principal, name string, rows []docRow) ([]docGroup, error) {
+	out := []docGroup{}
+	metas := map[sdd.DocKind][]sdd.DocMeta{}
+	for _, d := range rows {
+		if d.Meta == nil {
+			continue
+		}
+		all, ok := metas[d.Kind]
+		if !ok {
+			var err error
+			if all, err = v.h.o.Service.ListDocs(r.Context(), p, name, d.Kind); err != nil {
+				return nil, err
+			}
+			metas[d.Kind] = all
+		}
+		g := docGroup{Kind: d.Kind, Topic: d.Topic, Versions: []sdd.DocMeta{}}
+		for _, m := range all {
+			if m.Topic == d.Topic {
+				g.Versions = append(g.Versions, m)
+			}
+		}
+		slices.SortFunc(g.Versions, func(a, b sdd.DocMeta) int { return b.Version - a.Version })
+		out = append(out, g)
+	}
+	return out, nil
 }
 
 func (v *views) spec(p sdd.Principal, r *http.Request) (any, error) {
@@ -46,7 +102,11 @@ func (v *views) spec(p sdd.Principal, r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return specView{specPage: page, Graph: buildGraph(g), Nodes: nodeRows(g)}, nil
+	docs, err := v.documents(r, p, name, page.Docs)
+	if err != nil {
+		return nil, err
+	}
+	return specView{specPage: page, Documents: docs, Graph: buildGraph(g), Nodes: nodeRows(g)}, nil
 }
 
 type styleRule struct {

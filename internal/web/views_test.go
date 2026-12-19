@@ -89,11 +89,48 @@ func TestBoardView(t *testing.T) {
 type specViewService struct{ graphService }
 
 func (specViewService) GetSpec(context.Context, sdd.Principal, string) (sdd.SpecView, error) {
-	return sdd.SpecView{Spec: sdd.Spec{ID: 5, Name: "alpha", Title: "Alpha", Status: sdd.SpecInProgress}}, nil
+	return sdd.SpecView{Spec: sdd.Spec{ID: 5, Name: "alpha", Title: "Alpha", Status: sdd.SpecInProgress},
+		Docs: []sdd.DocMeta{{Kind: sdd.DocResearch, Topic: "x", Version: 2}}}, nil
+}
+
+func (specViewService) ListDocs(context.Context, sdd.Principal, string, sdd.DocKind) ([]sdd.DocMeta, error) {
+	return []sdd.DocMeta{{Kind: sdd.DocResearch, Topic: "x", Version: 1}, {Kind: sdd.DocResearch, Topic: "y", Version: 3}, {Kind: sdd.DocResearch, Topic: "x", Version: 2}}, nil
 }
 
 func (specViewService) ListDecisions(context.Context, sdd.Principal, sdd.DecisionFilter) ([]sdd.Decision, error) {
 	return nil, nil
+}
+
+type taskViewService struct{ taskService }
+
+func (taskViewService) ListComments(context.Context, sdd.Principal, string) ([]sdd.Comment, error) {
+	return []sdd.Comment{{ID: 1, Body: "first"}}, nil
+}
+
+func TestTaskView(t *testing.T) {
+	resp, body := get(t, startViews(t, &taskViewService{}, local())+"/views/task/T-7")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d %s", resp.StatusCode, body)
+	}
+	var v struct {
+		Task      struct{ ID int }
+		BlockedBy []struct {
+			Href  string
+			Other struct{ Title string }
+		} `json:"blocked_by"`
+		DependsOn []struct{} `json:"depends_on"`
+		Children  []struct{ Href string }
+		Next      []string
+		Comments  []struct{ Body string }
+	}
+	if err := json.Unmarshal([]byte(body), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.Task.ID != 7 || len(v.BlockedBy) != 1 || v.BlockedBy[0].Href != "/tasks/9" || v.BlockedBy[0].Other.Title != "Other" ||
+		len(v.DependsOn) != 0 || len(v.Children) != 1 || v.Children[0].Href != "/tasks/9" ||
+		!slices.Equal(v.Next, []string{"todo", "review", "dropped"}) || len(v.Comments) != 1 || v.Comments[0].Body != "first" {
+		t.Errorf("task view %s", body)
+	}
 }
 
 func TestSpecView(t *testing.T) {
@@ -102,7 +139,11 @@ func TestSpecView(t *testing.T) {
 		t.Fatalf("status %d %s", resp.StatusCode, body)
 	}
 	var v struct {
-		View  struct{ Spec struct{ Name string } }
+		View      struct{ Spec struct{ Name string } }
+		Documents []struct {
+			Kind, Topic string
+			Versions    []struct{ Version int }
+		}
 		Graph struct {
 			Nodes []struct {
 				ID, Class, Slot string
@@ -136,6 +177,10 @@ func TestSpecView(t *testing.T) {
 	urls := []string{}
 	for _, n := range v.Nodes {
 		urls = append(urls, n.URL)
+	}
+	if len(v.Documents) != 1 || v.Documents[0].Kind != "research" || v.Documents[0].Topic != "x" || len(v.Documents[0].Versions) != 2 ||
+		v.Documents[0].Versions[0].Version != 2 || v.Documents[0].Versions[1].Version != 1 {
+		t.Errorf("documents %+v", v.Documents)
 	}
 	if v.View.Spec.Name != "alpha" || !slices.Equal(urls, []string{"/specs/alpha", "/tasks/1", "/tasks/2", "/specs/S-9"}) {
 		t.Errorf("view %+v nodes %v", v.View, urls)
