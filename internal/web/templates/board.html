@@ -14,10 +14,12 @@
 </div>
 <script src="{{asset "board.js"}}" defer></script>
 {{template "foot" .}}
-{{define "boardcards"}}{{$root := .Root}}{{range .Link.Specs}}{{$o := specURL .Spec.Name}}<article class="bcard panel" draggable="true" data-moves="{{.Moves}}"{{if eq .Spec.Status "review"}} data-approvals="{{$o}}/approvals"{{end}}>
+{{define "boardcards"}}{{$root := .Root}}{{range .Link.Specs}}{{$o := specURL .Spec.Name}}<article class="bcard panel" draggable="true" data-spec="{{.Spec.Name}}" data-moves="{{.Moves}}"{{if eq .Spec.Status "review"}} data-approvals="{{$o}}/approvals"{{end}}>
 <p class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}"><span class="mono">{{.Spec.Ref}}</span> {{.Spec.Title}}</a>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</p>
 <p><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></p>
 <form method="post" action="{{$o}}/status" ><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="status" value=""></form>
+<form method="post" action="{{$o}}/move" class="bmove"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value=""><input type="hidden" name="position" value=""></form>
+{{if or .Prev .Next}}<div class="bsteps">{{if .Prev}}<form method="post" action="{{$o}}/move" class="bstep"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value="{{.Prev}}"><input type="hidden" name="position" value="before"><button class="btn" aria-label="Move up">Up</button></form>{{end}}{{if .Next}}<form method="post" action="{{$o}}/move" class="bstep"><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="relative" value="{{.Next}}"><input type="hidden" name="position" value="after"><button class="btn" aria-label="Move down">Down</button></form>{{end}}</div>{{end}}
 {{if eq .Spec.Status "review"}}<p><a class="btn" href="{{$o}}/approvals">Review</a></p>{{end}}
 </article>
 {{end}}{{end}}

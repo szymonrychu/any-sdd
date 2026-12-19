@@ -1,6 +1,6 @@
 ## any-sdd spec
 
-Create, list, show and update specs
+Create, list, show, update and reprioritise specs
 
 ### Options
 
@@ -24,6 +24,7 @@ Create, list, show and update specs
 * [any-sdd](any-sdd.md)	 - Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd spec create](any-sdd_spec_create.md)	 - Create a spec in draft
 * [any-sdd spec get](any-sdd_spec_get.md)	 - Show a spec: status, labels, documents, progress, blockers and last approval
-* [any-sdd spec list](any-sdd_spec_list.md)	 - List specs
+* [any-sdd spec list](any-sdd_spec_list.md)	 - List specs in priority order
+* [any-sdd spec move](any-sdd_spec_move.md)	 - Change a spec's priority: rank it before or after another spec
 * [any-sdd spec update](any-sdd_spec_update.md)	 - Change a spec's title, labels or status
 

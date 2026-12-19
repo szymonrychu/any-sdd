@@ -33,7 +33,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 * [any-sdd rag](any-sdd_rag.md)	 - Push specs and tasks to any-rag
 * [any-sdd serve](any-sdd_serve.md)	 - Run the HTTP service (API, MCP and web UI, per server.roles)
 * [any-sdd skills](any-sdd_skills.md)	 - Show or install the any-sdd agent skill
-* [any-sdd spec](any-sdd_spec.md)	 - Create, list, show and update specs
+* [any-sdd spec](any-sdd_spec.md)	 - Create, list, show, update and reprioritise specs
 * [any-sdd task](any-sdd_task.md)	 - Create, list, show and update tasks
 * [any-sdd version](any-sdd_version.md)	 - Print build information
 * [any-sdd whoami](any-sdd_whoami.md)	 - Print the principal commands run as (subject, tenant, groups, admin)
