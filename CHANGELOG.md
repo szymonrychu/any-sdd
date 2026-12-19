@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.12.0 - 2026-12-19
+
+The web UI follows the material-you-compact standard.
+
 ### Changed
 
 - Web: the UI follows the material-you-compact standard: compact space, shape and type tokens, Material 3 colour roles from one static scheme (seed `#1F6F78`, light, dark and higher contrast), and self-hosted Google Sans Flex and Google Sans Code instead of Inter and JetBrains Mono.
