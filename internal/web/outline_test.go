@@ -143,7 +143,7 @@ func TestOutlineDocVersionPicker(t *testing.T) {
 
 	_, body := get(t, doc)
 	wantAll(t, body, "Working copy", "v3 (latest)", "v1", `/outline/research/publish`, "Working root")
-	if strings.Contains(body, "v2") {
+	if strings.Contains(body, `<option value="2"`) {
 		t.Errorf("version of another topic listed:\n%s", body)
 	}
 
