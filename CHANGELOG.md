@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.17.0 - 2026-12-19
+
+### Security
+
+- Keycloak logout now ends access: the CLI login no longer requests `offline_access`, the protected resource metadata and the 401 `WWW-Authenticate` scope no longer advertise it (an offline token survives logout), and the bearer verifier rejects tokens whose `typ` claim is not `Bearer` (an ID token is not an access token).
+
 ### Changed
 
 - The web UI has a colour e-paper mode (white surfaces, black text and 2px outlines, six accent colours, no motion, shadow or opacity state) for the BOOX Note Air6 C. It replaces the `prefers-contrast: more` palette and is also set by `?theme=epaper` (stored in the browser as `any.theme.v1`; `?theme=standard` clears it).
