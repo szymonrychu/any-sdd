@@ -44,7 +44,7 @@ async function ready() {
   throw new Error("server not ready");
 }
 
-const pages = ["/", "/specs", "/tasks", "/history", `/specs/${spec}`, `/specs/${spec}/outline/plan`, `/specs/${spec}/outline/plan/doc`];
+const pages = ["/", "/specs", "/tasks", "/history", `/specs/${spec}`, `/specs/${spec}/outline/plan`, `/specs/${spec}/outline/plan/doc`, `/specs/${spec}/graph`];
 const viewports = [[360, 800], [768, 1024], [1280, 800]];
 const maxRow = 72;
 const minInput = 16;
@@ -67,6 +67,7 @@ try {
         document.addEventListener("securitypolicyviolation", (e) => window.__v.push(e.violatedDirective + " " + e.blockedURI), true);
       });
       await page.goto(base + p, { waitUntil: "networkidle" });
+      if (p.endsWith("/graph")) await page.locator("details.mermaid-src > summary").click();
       const diagrams = async (w) => {
         try { await page.waitForSelector("figure.mermaid svg", { timeout: 15000 }); } catch { /* counted below */ }
         const svgs = await page.locator("figure.mermaid svg").count();
@@ -74,7 +75,7 @@ try {
         if (svgs !== 1) failures.push(`${w}: ${svgs} diagrams, want 1`);
         if (p.includes("/outline/plan") && left !== 1) failures.push(`${w}: ${left} undrawn mermaid fences, want 1`);
       };
-      if (p.includes("/outline/plan")) await diagrams(what);
+      if (p.includes("/outline/plan") || p.endsWith("/graph")) await diagrams(what);
       if (p.endsWith("/outline/plan/doc")) {
         await page.selectOption("select[name=version]", "1");
         await page.waitForURL(/version=1/);
