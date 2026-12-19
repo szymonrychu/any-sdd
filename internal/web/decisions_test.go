@@ -74,7 +74,7 @@ func newDecisionService() *decisionService {
 
 func TestPublishedDocShowsDecisionsAtTheirMarkers(t *testing.T) {
 	f := newDecisionService()
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "<strong>text</strong>", "Decision 1", "Which &lt;b&gt;image&lt;/b&gt;?", `name="chosen" value="0"`, `name="chosen" value="1"`,
 		`action="/specs/alpha/decisions/1"`, `value="context note"`, "recommended",
 		"Decision 2", "approvers", "kept &lt;i&gt;note&lt;/i&gt;", "owner", "2026-12-14", "Change answer", "[[decision:99]]")
@@ -98,7 +98,7 @@ func TestOutlineDocumentViewShowsDecisions(t *testing.T) {
 func TestReviewPageListsOpenThenAnsweredAndKeepsApproval(t *testing.T) {
 	f := newDecisionService()
 	_, body := get(t, start(t, f, local())+"/specs/S-1/approvals")
-	wantAll(t, body, "1 open decision", `href="/specs/alpha/docs/plan?version=3"`, `action="/specs/alpha/decisions/1"`, "Decision 2", `name="verdict"`)
+	wantAll(t, body, "1 open decision", `href="/specs/alpha/outline/plan/doc?version=3"`, `action="/specs/alpha/decisions/1"`, "Decision 2", `name="verdict"`)
 	if i, j := strings.Index(body, "Decision 1"), strings.Index(body, "Decision 2"); i < 0 || j < 0 || i > j {
 		t.Errorf("open decision does not come before the answered one")
 	}
@@ -118,8 +118,8 @@ func TestSpecPageButtonCountsOpenDecisions(t *testing.T) {
 func TestAnsweringCallsDecideAndReturnsToThePage(t *testing.T) {
 	f := newDecisionService()
 	base := start(t, f, local())
-	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"1"}, "note": {"confirmed"}, "back": {"/specs/alpha/docs/plan?version=3"}}, "tok")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/plan?version=3#decision-1" {
+	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"1"}, "note": {"confirmed"}, "back": {"/specs/alpha/outline/plan/doc?version=3"}}, "tok")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan/doc?version=3#decision-1" {
 		t.Errorf("answer = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	if len(f.decided) != 1 || f.decided[0] != "1|1|confirmed" {
@@ -177,7 +177,7 @@ func TestMarkerOfAReplacedDecisionShowsTheNewestOne(t *testing.T) {
 		{ID: 11, Spec: "alpha", Question: "Old question?", Options: []string{"a", "b"}, Chosen: -1, ReplacedBy: 15},
 		{ID: 15, Spec: "alpha", Question: "New question?", Options: []string{"a", "b"}, Chosen: -1},
 	}
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "Decision 15", "New question?", "replaces decision 11", `action="/specs/alpha/decisions/15"`)
 	if strings.Contains(body, "Old question?") || strings.Contains(body, `decisions/11"`) {
 		t.Errorf("the replaced decision is shown:\n%s", body)
@@ -188,9 +188,9 @@ func TestMarkerOfAWithdrawnDecisionShowsNoForm(t *testing.T) {
 	f := newDecisionService()
 	f.body = "[[decision:12]]\n"
 	f.decisions = []sdd.Decision{{ID: 12, Spec: "alpha", Question: "Dropped?", Options: []string{"a", "b"}, Chosen: -1, Withdrawn: true}}
-	_, body := get(t, start(t, f, local())+"/specs/alpha/docs/plan")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "Decision 12", "withdrawn", "Dropped?")
-	if strings.Contains(body, "<form") {
+	if strings.Contains(body, `action="/specs/alpha/decisions/`) {
 		t.Errorf("a withdrawn decision has a form:\n%s", body)
 	}
 }

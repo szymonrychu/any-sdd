@@ -9,10 +9,13 @@ package web
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"embed"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"html/template"
 	"io/fs"
 	"log/slog"
@@ -63,13 +66,17 @@ type pageRegistrar func(pattern string, f pageFunc)
 
 // New builds the UI handler; mount it at "/".
 func New(o Options) http.Handler {
-	return build(o, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph, registerDecisions)
+	return build(o, registerBoard, registerSpecs, registerSpecEdit, registerDocs, registerOutline, registerTasks, registerGraph, registerDecisions)
 }
 
 // build mounts the given areas; tests add their own.
 func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 	if o.Log == nil {
 		o.Log = slog.Default()
+	}
+	static, err := fs.Sub(staticFS, "static")
+	if err != nil {
+		panic(err)
 	}
 	h := &handler{o: o, tmpl: template.Must(template.New("").Funcs(template.FuncMap{
 		"specURL":    specURL,
@@ -79,16 +86,10 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 		"markdown":   renderMarkdown,
 		"specIcon":   specIcon,
 		"statusIcon": statusIcon,
+		"asset":      assetURLs(static),
 	}).ParseFS(templateFS, "templates/*.html"))}
-	static, err := fs.Sub(staticFS, "static")
-	if err != nil {
-		panic(err)
-	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", cached(http.FileServerFS(static))))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/specs", http.StatusSeeOther)
-	})
 	page := func(pattern string, f pageFunc) { mux.HandleFunc(pattern, h.guard(f)) }
 	for _, a := range areas {
 		a(page)
@@ -99,6 +100,35 @@ func build(o Options, areas ...func(pageRegistrar)) http.Handler {
 		root = o.OIDC.m.Middleware(mux) // one session resolution per request
 	}
 	return secure(root)
+}
+
+// assetURLs returns the template func that names a static file with a short
+// hash of its bytes in the query, computed once, so a changed file is a new URL
+// and the hour of caching on /static never keeps a deploy from a browser.
+func assetURLs(static fs.FS) func(string) (string, error) {
+	sums := map[string]string{}
+	err := fs.WalkDir(static, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(static, p)
+		if err != nil {
+			return err
+		}
+		sum := sha256.Sum256(b)
+		sums[p] = hex.EncodeToString(sum[:5])
+		return nil
+	})
+	if err != nil {
+		panic(err)
+	}
+	return func(name string) (string, error) {
+		v, ok := sums[name]
+		if !ok {
+			return "", fmt.Errorf("no static file %q", name)
+		}
+		return "/static/" + name + "?v=" + v, nil
+	}
 }
 
 // pair passes the page data along with one item into a nested template.
@@ -255,9 +285,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	_, _ = w.Write(buf.Bytes())
 }
 
-// navSection is the sidebar entry a path belongs to: specs (spec pages and
+// navSection is the sidebar entry a path belongs to: the board, specs (spec pages and
 // their documents, outlines and graphs), tasks or history.
 func navSection(path string) string {
+	if path == "/" {
+		return "board"
+	}
 	for _, s := range []string{"specs", "tasks", "history"} {
 		if path == "/"+s || strings.HasPrefix(path, "/"+s+"/") {
 			return s

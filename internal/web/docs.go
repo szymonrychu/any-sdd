@@ -3,16 +3,17 @@ package web
 import (
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// registerDocs adds the document pages: view, versions, edit form and save.
+// registerDocs adds the document pages: old-link redirects, edit form and save.
 func registerDocs(page pageRegistrar) {
-	page("GET /specs/{spec}/docs/{kind}", (*handler).docPage)
-	page("GET /specs/{spec}/docs/{kind}/versions", (*handler).docVersions)
+	page("GET /specs/{spec}/docs/{kind}", (*handler).docRedirect)
+	page("GET /specs/{spec}/docs/{kind}/versions", (*handler).docRedirect)
 	page("GET /specs/{spec}/docs/{kind}/edit", (*handler).docForm)
 	page("POST /specs/{spec}/docs/{kind}", (*handler).docSave)
 }
@@ -37,46 +38,27 @@ func splitLines(s string) []string {
 	return out
 }
 
-func (h *handler) docPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+// docRedirect sends an old document or versions link to the Document view,
+// at the version in the query when there is one.
+func (h *handler) docRedirect(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	kind, err := docKind(r)
 	if err != nil {
 		return err
 	}
-	v := r.URL.Query().Get("version")
-	n := 0
-	if v != "" {
-		if n, err = strconv.Atoi(v); err != nil || n < 1 {
+	spec := r.PathValue("spec")
+	to := specURL(spec) + "/outline/" + url.PathEscape(string(kind)) + "/doc"
+	if v := r.URL.Query().Get("version"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 {
 			return sdd.ErrInvalid
 		}
+		d, err := h.o.Service.GetDoc(r.Context(), p, spec, kind, n)
+		if err != nil {
+			return err
+		}
+		to = docURL(spec, sdd.DocMeta{Kind: kind, Topic: d.Topic, Version: n})
 	}
-	spec := r.PathValue("spec")
-	d, err := h.o.Service.GetDoc(r.Context(), p, spec, kind, n)
-	if err != nil {
-		return err
-	}
-	byID, err := h.decisionsByID(r, p, spec)
-	if err != nil {
-		return err
-	}
-	h.render(w, r, http.StatusOK, "doc.html", map[string]any{
-		"Title": spec + " " + string(kind), "Subject": p.Subject, "Spec": spec, "Kind": kind, "Doc": d, "Parts": bodyParts(d.Body, byID),
-	})
-	return nil
-}
-
-func (h *handler) docVersions(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
-	kind, err := docKind(r)
-	if err != nil {
-		return err
-	}
-	spec := r.PathValue("spec")
-	vs, err := h.o.Service.ListDocs(r.Context(), p, spec, kind)
-	if err != nil {
-		return err
-	}
-	h.render(w, r, http.StatusOK, "docversions.html", map[string]any{
-		"Title": spec + " " + string(kind) + " versions", "Subject": p.Subject, "Spec": spec, "Kind": kind, "Versions": vs,
-	})
+	http.Redirect(w, r, to, http.StatusSeeOther)
 	return nil
 }
 
@@ -141,14 +123,14 @@ func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 		}
 	}
 	spec := r.PathValue("spec")
-	if _, err := h.o.Service.PutDoc(r.Context(), p, spec, in); err != nil {
+	d, err := h.o.Service.PutDoc(r.Context(), p, spec, in)
+	if err != nil {
 		if errors.Is(err, sdd.ErrInvalid) {
-			d := sdd.Document{DocMeta: sdd.DocMeta{Topic: in.Topic}, Body: in.Body, ImplPlan: in.ImplPlan}
-			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, d, err.Error())
+			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, sdd.Document{DocMeta: sdd.DocMeta{Topic: in.Topic}, Body: in.Body, ImplPlan: in.ImplPlan}, err.Error())
 			return nil
 		}
 		return err
 	}
-	http.Redirect(w, r, specURL(spec)+"/docs/"+string(kind), http.StatusSeeOther)
+	http.Redirect(w, r, docURL(spec, sdd.DocMeta{Kind: kind, Topic: in.Topic, Version: d.Version}), http.StatusSeeOther)
 	return nil
 }

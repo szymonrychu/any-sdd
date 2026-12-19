@@ -2,7 +2,7 @@
 <h1>Review of <a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a> <span class="muted">{{.Spec.Status}}</span></h1>
 {{with .Error}}<p class="err">{{.}}</p>{{end}}
 <h2>Documents</h2>
-<ul>{{range .Docs}}<li><a href="{{docURL $.Spec.Name .Kind .Version}}">{{.Kind}}{{with .Topic}}: {{.}}{{end}} v{{.Version}}</a></li>{{else}}<li class="muted">none published yet</li>{{end}}</ul>
+<ul>{{range .Docs}}<li><a href="{{docURL $.Spec.Name .}}">{{.Kind}}{{with .Topic}}: {{.}}{{end}} v{{.Version}}</a></li>{{else}}<li class="muted">none published yet</li>{{end}}</ul>
 <h2>Decisions</h2>
 <p class="muted">{{len .OpenDecisions}} open decision{{if ne (len .OpenDecisions) 1}}s{{end}}; open decisions do not block approval.</p>
 {{range .OpenDecisions}}{{template "decision" ctx $ .}}{{end}}

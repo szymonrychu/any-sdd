@@ -1,0 +1,23 @@
+{{template "head" .}}
+<div class="ed-head"><h1>Board</h1><div class="push"><a class="btn primary" href="/specs/new">New spec</a></div></div>
+{{with .Error}}<p class="err">{{.}}</p>{{end}}
+<div class="board">
+{{range .Columns}}{{if eq .Status "archived"}}<details class="col" data-status="{{.Status}}">
+<summary><h2 id="col-{{.Status}}">{{statusIcon (printf "%s" .Status) (printf "%s" .Status)}}{{.Status}} <span class="muted">{{len .Specs}}</span></h2></summary>
+{{template "boardcards" (ctx $ .)}}
+</details>
+{{else}}<section class="col" data-status="{{.Status}}">
+<h2 id="col-{{.Status}}">{{statusIcon (printf "%s" .Status) (printf "%s" .Status)}}{{.Status}} <span class="muted">{{len .Specs}}</span></h2>
+{{template "boardcards" (ctx $ .)}}
+</section>
+{{end}}{{end}}
+</div>
+<script src="{{asset "board.js"}}" defer></script>
+{{template "foot" .}}
+{{define "boardcards"}}{{$root := .Root}}{{range .Link.Specs}}{{$o := specURL .Spec.Name}}<article class="bcard panel" draggable="true" data-moves="{{.Moves}}"{{if eq .Spec.Status "review"}} data-approvals="{{$o}}/approvals"{{end}}>
+<p class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}"><span class="mono">{{.Spec.Ref}}</span> {{.Spec.Title}}</a>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</p>
+<p><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></p>
+<form method="post" action="{{$o}}/status" ><input type="hidden" name="csrf" value="{{$root.CSRF}}"><input type="hidden" name="back" value="/"><input type="hidden" name="status" value=""></form>
+{{if eq .Spec.Status "review"}}<p><a class="btn" href="{{$o}}/approvals">Review</a></p>{{end}}
+</article>
+{{end}}{{end}}

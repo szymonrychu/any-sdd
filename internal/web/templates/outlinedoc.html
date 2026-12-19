@@ -1,9 +1,20 @@
 {{template "head" .}}
 <div class="crumbs"><a href="/specs">Specs</a> / <a href="{{specURL .Spec}}">{{.Spec}}</a></div>
 <div class="ed-head"><h1>{{.Spec}} {{.Kind}}{{with .Topic}}: {{.}}{{end}}</h1>
-<nav class="seg" aria-label="View"><a href="{{specURL .Spec}}/outline/{{.Kind}}{{with .Topic}}?topic={{urlquery .}}{{end}}">Cards</a><a href="#" class="on" aria-current="page">Document</a></nav></div>
-<p><a href="{{specURL .Spec}}/docs/{{.Kind}}">Latest published version</a></p>
-<div class="page">
+<nav class="seg" aria-label="View"><a href="{{specURL .Spec}}/outline/{{.Kind}}{{if .Version}}?version={{.Version}}{{with .Topic}}&amp;topic={{urlquery .}}{{end}}{{else}}{{with .Topic}}?topic={{urlquery .}}{{end}}{{end}}">Cards</a><a href="#" class="on" aria-current="page">Document</a></nav></div>
+<div class="bar">{{template "versionpicker" .}}{{if ne (printf "%s" .Kind) "plan"}} <a href="{{specURL .Spec}}/docs/{{.Kind}}/edit">Write a new version</a>{{end}}</div>
+{{if .Version}}<p class="muted">Published version {{.Version}}, read-only</p>
+{{if eq (printf "%s" .Kind) "impl_plan"}}{{with .Plan}}<dl>
+<dt>Goal</dt><dd>{{.Goal}}</dd>
+<dt>Architecture</dt><dd>{{.Architecture}}</dd>
+<dt>Tech stack</dt><dd>{{.TechStack}}</dd>
+<dt>Constraints</dt><dd><ul>{{range .Constraints}}<li>{{.}}</li>{{else}}<li class="muted">none</li>{{end}}</ul></dd>
+<dt>Review focus</dt><dd><ul>{{range .ReviewFocus}}<li>{{.}}</li>{{else}}<li class="muted">none</li>{{end}}</ul></dd>
+</dl>{{end}}{{end}}
+<div class="doc-body">
+{{template "parts" ctx $ .Parts}}
+</div>
+{{else}}<div class="page">
 {{range .Cards}}<section>
 {{if eq .Level 1}}<h1>{{.Title}}</h1>{{else if eq .Level 2}}<h2>{{.Title}}</h2>{{else if eq .Level 3}}<h3>{{.Title}}</h3>{{else if eq .Level 4}}<h4>{{.Title}}</h4>{{else if eq .Level 5}}<h5>{{.Title}}</h5>{{else}}<h6>{{.Title}}</h6>{{end}}
 <p class="muted"><small><a href="{{specURL $.Spec}}/outline/{{$.Kind}}?card={{.ID}}{{with $.Topic}}&amp;topic={{urlquery .}}{{end}}">card {{.ID}}</a></small></p>
@@ -22,5 +33,9 @@
 <p><label>Review focus (one per line)<br><textarea name="review_focus" rows="4" cols="80">{{.ReviewFocus}}</textarea></label></p>{{end}}
 <p><label>Note <input type="text" name="note"></label></p>
 <p><button type="submit" class="primary">Publish</button></p>
-</form>
+</form>{{end}}
 {{template "foot" .}}
+{{define "versionpicker"}}{{if .Versions}}<form method="get" action="{{.PickAction}}" hx-get="{{.PickAction}}" hx-trigger="change" hx-target="body" hx-push-url="true" class="bar">
+{{with .Topic}}<input type="hidden" name="topic" value="{{.}}">{{end}}
+<label>Version <select name="version"><option value="">Working copy</option>{{range $i, $v := .Versions}}<option value="{{$v.Version}}"{{if eq $v.Version $.Version}} selected{{end}}>v{{$v.Version}}{{if eq $i 0}} (latest){{end}} - {{$v.CreatedAt.Format "2006-01-02 15:04"}} by {{$v.CreatedBy}}</option>{{end}}</select></label> <button type="submit">Show</button>
+</form>{{end}}{{end}}

@@ -11,6 +11,6 @@
 <p><label>Review focus (one per line)<br><textarea name="review_focus" rows="4" cols="80">{{.ReviewFocus}}</textarea></label></p>{{end}}
 <p><label>Body<br><textarea name="body" rows="20" cols="80">{{.Doc.Body}}</textarea></label></p>
 <p><label>Note <input type="text" name="note"></label></p>
-<button type="submit">Save</button>
+<button type="submit">Save</button> <a href="{{specURL .Spec}}/outline/{{.Kind}}/doc{{with .Doc.Topic}}?topic={{urlquery .}}{{end}}">Back to the Document view</a>
 </form>
 {{template "foot" .}}

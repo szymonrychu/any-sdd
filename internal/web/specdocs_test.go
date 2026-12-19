@@ -36,7 +36,7 @@ func TestSpecPageListsEveryDocumentKind(t *testing.T) {
 	wantAll(t, body,
 		`<td>research: cache &amp; co</td>`, `href="/specs/alpha/outline/research?topic=cache&#43;%26&#43;co"`,
 		`<td>adr</td><td><span class="muted">none</span>`, `href="/specs/alpha/outline/adr"`,
-		`href="/specs/alpha/docs/runbook?version=1"`, `action="/specs/alpha/outline"`, `name="kind"`)
+		`href="/specs/alpha/outline/runbook/doc?version=1"`, `action="/specs/alpha/outline"`, `name="kind"`)
 }
 
 func TestNewDocumentOpensEditor(t *testing.T) {

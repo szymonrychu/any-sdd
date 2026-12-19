@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -72,7 +73,7 @@ func TestOutlinePublishPostsAndRedirects(t *testing.T) {
 			base := start(t, f, local())
 			tc.form.Set("csrf", "t")
 			resp := postDoc(t, base+"/specs/alpha/outline/"+tc.kind+"/publish", tc.form, "t")
-			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/"+tc.kind+"?version=4" {
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/"+tc.kind+"/doc?version=4" {
 				t.Fatalf("status %d location %q", resp.StatusCode, resp.Header.Get("Location"))
 			}
 			if f.published != 1 || f.note != "n1" || f.key.Kind != sdd.DocKind(tc.kind) {
@@ -97,6 +98,86 @@ func TestOutlineDocPrefillsImplPlanHeader(t *testing.T) {
 	base := start(t, &outlineService{}, local())
 	_, body := get(t, base+"/specs/alpha/outline/impl_plan/doc")
 	wantAll(t, body, `value="ship it"`, "c1\nc2</textarea>", `action="/specs/alpha/outline/impl_plan/publish"`, `name="csrf"`)
+}
+
+// versionService serves published documents of spec alpha by kind and version.
+type versionService struct {
+	outlineService
+	docs []sdd.Document
+}
+
+func (f *versionService) ListDocs(_ context.Context, _ sdd.Principal, _ string, kind sdd.DocKind) ([]sdd.DocMeta, error) {
+	var out []sdd.DocMeta
+	for _, d := range f.docs {
+		if d.Kind == kind {
+			out = append(out, d.DocMeta)
+		}
+	}
+	return out, nil
+}
+
+func (f *versionService) GetDoc(_ context.Context, _ sdd.Principal, _ string, kind sdd.DocKind, version int) (sdd.Document, error) {
+	for _, d := range f.docs {
+		if d.Kind == kind && d.Version == version {
+			return d, nil
+		}
+	}
+	return sdd.Document{}, sdd.ErrNotFound
+}
+
+func publishedDocs() []sdd.Document {
+	at := time.Date(2026, 12, 2, 9, 0, 0, 0, time.UTC)
+	return []sdd.Document{
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocResearch, Topic: "a", Version: 1, CreatedBy: "ann", CreatedAt: at}, Body: "# Root\nbody v1\n## Child\nc1"},
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocResearch, Topic: "b", Version: 2, CreatedBy: "ann", CreatedAt: at}, Body: "body v2"},
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocResearch, Topic: "a", Version: 3, CreatedBy: "bob", CreatedAt: at}, Body: "# Root\nbody v3"},
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocImplPlan, Version: 5, CreatedBy: "ann", CreatedAt: at}, Body: "plan body",
+			ImplPlan: &sdd.ImplPlan{Goal: "old goal"}},
+	}
+}
+
+func TestOutlineDocVersionPicker(t *testing.T) {
+	f := &versionService{outlineService: outlineService{tree: []sdd.OutlineNode{node(1, "Working root", "w")}}, docs: publishedDocs()}
+	base := start(t, f, local())
+	doc := base + "/specs/alpha/outline/research/doc?topic=a"
+
+	_, body := get(t, doc)
+	wantAll(t, body, "Working copy", "v3 (latest)", "v1", `/outline/research/publish`, "Working root")
+	if strings.Contains(body, "v2") {
+		t.Errorf("version of another topic listed:\n%s", body)
+	}
+
+	_, body = get(t, doc+"&version=1")
+	wantAll(t, body, "body v1", "Published version 1, read-only", `href="/specs/alpha/outline/research?version=1&amp;topic=a"`, `<option value="1" selected>`)
+	if strings.Contains(body, "/outline/research/publish") || strings.Contains(body, "Working root") {
+		t.Errorf("published version shows the working copy or the publish form:\n%s", body)
+	}
+
+	if resp, _ := get(t, doc+"&version=2"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("version of another topic = %d, want 404", resp.StatusCode)
+	}
+	if resp, _ := get(t, doc+"&version=x"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("bad version = %d, want 400", resp.StatusCode)
+	}
+
+	_, body = get(t, base+"/specs/alpha/outline/impl_plan/doc?version=5")
+	wantAll(t, body, "<dt>Goal</dt><dd>old goal</dd>", "plan body")
+}
+
+func TestOutlineCardsShowPublishedVersionReadOnly(t *testing.T) {
+	f := &versionService{outlineService: outlineService{tree: []sdd.OutlineNode{node(1, "Working root", "w")}}, docs: []sdd.Document{
+		{DocMeta: sdd.DocMeta{Kind: sdd.DocPlan, Version: 2, CreatedBy: "ann"}, Body: "# Root\nr\n## Child\nc"},
+	}}
+	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan?version=2")
+	wantAll(t, body, "Root", "Child", `<option value="2" selected>`, `href="/specs/alpha/outline/plan/doc?version=2"`)
+	for _, bad := range []string{"/cards/", "/card/", "outline.js", "Working root"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("read-only version page contains %q:\n%s", bad, body)
+		}
+	}
+	if resp, _ := get(t, start(t, f, local())+"/specs/alpha/outline/plan?version=9"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown version = %d, want 404", resp.StatusCode)
+	}
 }
 
 type cardOpService struct {
@@ -288,7 +369,7 @@ func TestCardOpNeedsCSRF(t *testing.T) {
 func TestOutlineKeyboardHooks(t *testing.T) {
 	base := start(t, &outlineService{tree: opTree()}, local())
 	_, body := get(t, base+"/specs/alpha/outline/plan?card=5")
-	wantAll(t, body, `<script src="/static/outline.js"`, `id="outline"`, `aria-current="true" tabindex="0"`, `id="link-edit"`,
+	wantAll(t, body, `<script src="/static/outline.js?v=`, `id="outline"`, `aria-current="true" tabindex="0"`, `id="link-edit"`,
 		`id="form-up"`, `id="form-down"`, `id="form-indent"`, `id="form-outdent"`, `id="ol-keys"`)
 	resp, js := get(t, base+"/static/outline.js")
 	if resp.StatusCode != 200 {

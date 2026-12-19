@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
+- The home page is a board of specs by status.
+- Specs move on the board by drag and drop only; cards have no move buttons.
+- The Document view picks the working copy or any published version.
+- Old document version links redirect to the Document view.
+
 ## v0.9.0 - 2026-12-16
 
 The identity provider decides how long a web login lasts, and the CLI and stdio MCP refresh their token on every request.

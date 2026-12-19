@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"selfRequestsOnly":true,"responseHandling":[{"code":"204","swap":false},{"code":"401","swap":true},{"code":"403","swap":true},{"code":"503","swap":true},{"code":"[23]..","swap":true},{"code":"[45]..","swap":false,"error":true},{"code":"...","swap":false}]}'>
 <title>{{.Title}} - any-sdd</title>
-<link rel="stylesheet" href="/static/app.css">
-<script src="/static/htmx.min.js" defer></script>
+<link rel="stylesheet" href="{{asset "app.css"}}">
+<script src="{{asset "htmx.min.js"}}" defer></script>
 </head>
 <body>
 <div class="app">
 <nav class="side" aria-label="Main">
-<a class="brand" href="/specs">any-sdd</a>
+<a class="brand" href="/">any-sdd</a>
 <div class="nav">
+<a href="/"{{if eq .Nav "board"}} class="on" aria-current="page"{{end}}>Board</a>
 <a href="/specs"{{if eq .Nav "specs"}} class="on" aria-current="page"{{end}}>Specs</a>
 <a href="/tasks"{{if eq .Nav "tasks"}} class="on" aria-current="page"{{end}}>Tasks</a>
 <a href="/history"{{if eq .Nav "history"}} class="on" aria-current="page"{{end}}>History</a>

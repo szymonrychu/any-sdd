@@ -94,9 +94,12 @@ func fromSpecPage(r *http.Request) bool {
 	return back(r, "") == specURL(r.PathValue("spec"))
 }
 
+// fromBoard reports whether the form was posted from a board card.
+func fromBoard(r *http.Request) bool { return back(r, "") == "/" }
+
 // specMutate applies patch to the spec and redirects to its page; a service
-// refusal re-renders the edit form (the spec page when the form came from
-// it) with the message.
+// refusal re-renders the edit form (the spec page or the board when the form
+// came from it) with the message.
 func (h *handler) specMutate(p sdd.Principal, w http.ResponseWriter, r *http.Request, patch sdd.SpecPatch) error {
 	name := r.PathValue("spec")
 	if _, err := h.o.Service.UpdateSpec(r.Context(), p, name, patch); err != nil {
@@ -106,6 +109,13 @@ func (h *handler) specMutate(p sdd.Principal, w http.ResponseWriter, r *http.Req
 				return derr
 			}
 			return h.formFail(w, r, err, "spec.html", d)
+		}
+		if fromBoard(r) {
+			d, derr := h.boardData(p, r)
+			if derr != nil {
+				return derr
+			}
+			return h.formFail(w, r, err, "board.html", d)
 		}
 		v, gerr := h.o.Service.GetSpec(r.Context(), p, name)
 		if gerr != nil {

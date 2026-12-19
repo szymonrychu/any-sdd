@@ -49,7 +49,7 @@ func (f *docService) ListDocs(context.Context, sdd.Principal, string, sdd.DocKin
 
 func (f *docService) PutDoc(_ context.Context, _ sdd.Principal, _ string, in sdd.DocInput) (sdd.Document, error) {
 	f.put, f.putCall = in, f.putCall+1
-	return sdd.Document{}, f.putErr
+	return sdd.Document{DocMeta: sdd.DocMeta{Version: 7}}, f.putErr
 }
 
 // postDoc sends a form with the CSRF cookie set to token (none when empty).
@@ -69,23 +69,31 @@ func postDoc(t *testing.T, u string, form url.Values, token string) *http.Respon
 	return resp
 }
 
-func TestDocPageShowsLatestAndVersion(t *testing.T) {
-	f := &docService{}
-	base := start(t, f, local())
-	resp, body := get(t, base+"/specs/alpha/docs/plan")
-	if resp.StatusCode != 200 {
-		t.Fatalf("status %d", resp.StatusCode)
+func TestOldDocLinksRedirect(t *testing.T) {
+	base := start(t, &docService{}, local())
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	get := func(_ *testing.T, u string) (*http.Response, error) { return c.Get(u) }
+	for _, tc := range []struct{ path, want string }{
+		{"/specs/alpha/docs/plan", "/specs/alpha/outline/plan/doc"},
+		{"/specs/alpha/docs/plan?version=2", "/specs/alpha/outline/plan/doc?version=2"},
+		{"/specs/alpha/docs/research?version=3", "/specs/alpha/outline/research/doc?version=3&topic=cache+%3Ci%3Edesign%3C%2Fi%3E"},
+		{"/specs/alpha/docs/plan/versions", "/specs/alpha/outline/plan/doc"},
+	} {
+		resp, err := get(t, base+tc.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != tc.want {
+			t.Errorf("GET %s = %d %q, want 303 %q", tc.path, resp.StatusCode, resp.Header.Get("Location"), tc.want)
+		}
 	}
-	wantAll(t, body, "v3", "body v3", "by ann", `/specs/alpha/docs/plan/versions`)
-	_, body = get(t, base+"/specs/alpha/docs/plan?version=2")
-	wantAll(t, body, "body v2")
-	_, body = get(t, base+"/specs/alpha/docs/research")
-	wantAll(t, body, "Topic: cache &lt;i&gt;design&lt;/i&gt;")
-	_, body = get(t, base+"/specs/alpha/docs/impl_plan")
-	wantAll(t, body, "<dt>Goal</dt><dd>ship it</dd>", "<li>c2</li>", "<li>r1</li>")
-	_, body = get(t, base+"/specs/alpha/docs/plan/versions")
-	wantAll(t, body, "second", "bob", "first", "2026-12-02 09:00")
-	if resp, _ := get(t, base+"/specs/alpha/docs/plan?version=x"); resp.StatusCode != http.StatusBadRequest {
+	resp, err := get(t, base+"/specs/alpha/docs/plan?version=x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
 		t.Errorf("bad version = %d, want 400", resp.StatusCode)
 	}
 }
@@ -99,7 +107,7 @@ func TestImplPlanFormSplitsLines(t *testing.T) {
 		"csrf": {"tok"}, "goal": {"g"}, "architecture": {"a"}, "tech_stack": {"go"},
 		"constraints": {"one\r\n\r\n two \n"}, "review_focus": {"x\ny"}, "body": {"b"}, "note": {"n"},
 	}, "tok")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/impl_plan" {
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/impl_plan/doc?version=7" {
 		t.Fatalf("post = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	ip := f.put.ImplPlan
@@ -127,7 +135,10 @@ func TestPlanFormAndSaveRedirectToOutline(t *testing.T) {
 func TestResearchPostCarriesTopic(t *testing.T) {
 	f := &docService{}
 	base := start(t, f, local())
-	postDoc(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	resp := postDoc(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	if resp.Header.Get("Location") != "/specs/alpha/outline/research/doc?version=7&topic=caches" {
+		t.Errorf("save redirect %q", resp.Header.Get("Location"))
+	}
 	if f.put.Topic != "caches" || f.put.ImplPlan != nil {
 		t.Errorf("put %+v", f.put)
 	}
@@ -166,14 +177,14 @@ func TestInvalidKindIs404(t *testing.T) {
 func TestBodyIsRenderedAsSafeMarkdown(t *testing.T) {
 	f := &docService{}
 	base := start(t, f, local())
-	_, body := get(t, base+"/specs/alpha/docs/plan")
+	_, body := get(t, base+"/specs/alpha/outline/plan/doc?version=2")
 	if strings.Contains(body, "<script>x") {
 		t.Errorf("raw html passed through:\n%s", body)
 	}
 	if strings.Contains(body, "javascript:") {
 		t.Errorf("javascript: link passed through:\n%s", body)
 	}
-	if !strings.Contains(body, "<p>body v3") {
+	if !strings.Contains(body, "<p>body v2") {
 		t.Errorf("body not rendered as markdown:\n%s", body)
 	}
 }
@@ -181,7 +192,7 @@ func TestBodyIsRenderedAsSafeMarkdown(t *testing.T) {
 func TestPlanPageHasNoWriteLink(t *testing.T) {
 	base := start(t, &docService{}, local())
 	for kind, want := range map[string]bool{"plan": false, "research": true, "retro": true} {
-		_, body := get(t, base+"/specs/alpha/docs/"+kind)
+		_, body := get(t, base+"/specs/alpha/outline/"+kind+"/doc?version=2")
 		if got := strings.Contains(body, "/docs/"+kind+"/edit"); got != want {
 			t.Errorf("%s page write link = %v, want %v", kind, got, want)
 		}
@@ -231,7 +242,7 @@ func TestTablesRenderOnEveryPage(t *testing.T) {
 		}
 	}
 	t.Run("document", func(t *testing.T) {
-		_, page := get(t, start(t, &docService{body: table}, local())+"/specs/alpha/docs/plan")
+		_, page := get(t, start(t, &docService{body: table}, local())+"/specs/alpha/outline/plan/doc?version=2")
 		check(t, page, `class="doc-body"`)
 	})
 	t.Run("card tree document", func(t *testing.T) {

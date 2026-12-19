@@ -249,3 +249,13 @@ details.mermaid-src button { margin: 6px 0; }
 
 .decision { margin: 12px 0; }
 .decision details { margin-top: 6px; }
+
+/* board */
+main:has(> .board) { display: flex; flex-direction: column; }
+.board { flex: 1 1 auto; display: flex; gap: 8px; align-items: stretch; overflow-x: auto; padding-bottom: 8px; }
+.col { flex: 1 0 200px; min-width: 200px; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 6px 8px; }
+.col > h2, .col summary h2 { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.col summary { cursor: pointer; }
+.bcard { margin: 0 0 6px; padding: 6px 8px; }
+.bcard[draggable] { cursor: grab; }
+.col.drop { outline: 2px dashed var(--accent); outline-offset: -2px; }

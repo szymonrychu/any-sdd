@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -17,8 +19,18 @@ func registerSpecs(page pageRegistrar) {
 
 func specURL(name string) string { return "/specs/" + url.PathEscape(name) }
 
-func docURL(spec string, kind sdd.DocKind, version int) string {
-	return specURL(spec) + "/docs/" + url.PathEscape(string(kind)) + "?version=" + strconv.Itoa(version)
+// docURL is the Document view of one published version of a tree.
+func docURL(spec string, m sdd.DocMeta) string {
+	return specURL(spec) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc" + versionQuery(m.Topic, m.Version)
+}
+
+// versionQuery is the query that selects a published version of a tree.
+func versionQuery(topic string, version int) string {
+	q := "?version=" + strconv.Itoa(version)
+	if topic != "" {
+		q += "&topic=" + url.QueryEscape(topic)
+	}
+	return q
 }
 
 var specStatuses = []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived}
@@ -59,14 +71,108 @@ func matchStatus(sel map[string]bool, s sdd.Spec) bool {
 	return len(sel) == 0 || sel[string(s.Status)] || (sel[blockedStatus] && specBlocked(s))
 }
 
+var sortKeys = []string{"id", "name", "title", "status", "created", "updated", "progress"}
+
+// specSort validates a sort key and direction (empty direction means desc
+// when the key is also empty, else asc; an empty key means id).
+func specSort(key, dir string) (string, bool, error) {
+	if key == "" {
+		key = "id"
+		if dir == "" {
+			dir = "desc"
+		}
+	}
+	if dir == "" {
+		dir = "asc"
+	}
+	if !slices.Contains(sortKeys, key) || (dir != "asc" && dir != "desc") {
+		return "", false, badInput("unknown sort %q %q", key, dir)
+	}
+	return key, dir == "desc", nil
+}
+
+const sortCookie = "sdd_sort"
+
+// requestSort is the list order of a request: the sort parameter (remembered
+// in a cookie), else a valid remembered choice, else ID descending.
+func requestSort(w http.ResponseWriter, r *http.Request) (string, bool, error) {
+	q := r.URL.Query()
+	if q.Has("sort") || q.Has("dir") {
+		key, desc, err := specSort(q.Get("sort"), q.Get("dir"))
+		if err != nil {
+			return "", false, err
+		}
+		dir := "asc"
+		if desc {
+			dir = "desc"
+		}
+		http.SetCookie(w, &http.Cookie{Name: sortCookie, Value: key + ":" + dir, Path: "/specs", HttpOnly: true, SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil})
+		return key, desc, nil
+	}
+	if c, err := r.Cookie(sortCookie); err == nil {
+		if key, dir, ok := strings.Cut(c.Value, ":"); ok && dir != "" {
+			if key, desc, err := specSort(key, dir); err == nil {
+				return key, desc, nil
+			}
+		}
+	}
+	return specSort("", "")
+}
+
+// sortSpecs orders specs by key; ties fall back to ID, and a spec without
+// progress sorts last in either direction.
+func sortSpecs(specs []sdd.Spec, key string, desc bool) {
+	cmpKey := func(a, b sdd.Spec) int {
+		switch key {
+		case "name":
+			return strings.Compare(a.Name, b.Name)
+		case "title":
+			return strings.Compare(a.Title, b.Title)
+		case "status":
+			return cmp.Compare(slices.Index(specStatuses, a.Status), slices.Index(specStatuses, b.Status))
+		case "created":
+			return a.CreatedAt.Compare(b.CreatedAt)
+		case "updated":
+			return a.UpdatedAt.Compare(b.UpdatedAt)
+		case "progress":
+			if a.Progress == nil || b.Progress == nil {
+				return 0
+			}
+			return cmp.Compare(a.Progress.Percent, b.Progress.Percent)
+		}
+		return cmp.Compare(a.ID, b.ID)
+	}
+	slices.SortStableFunc(specs, func(a, b sdd.Spec) int {
+		if key == "progress" && (a.Progress == nil) != (b.Progress == nil) {
+			if a.Progress == nil {
+				return 1
+			}
+			return -1
+		}
+		c := cmpKey(a, b)
+		if desc {
+			c = -c
+		}
+		if c == 0 {
+			c = cmp.Compare(a.ID, b.ID)
+		}
+		return c
+	})
+}
+
 func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	sel, isDefault := specStatusFilter(q)
+	key, desc, err := requestSort(w, r)
+	if err != nil {
+		return err
+	}
 	f := sdd.SpecFilter{Label: q.Get("label")}
 	specs, err := h.o.Service.ListSpecs(r.Context(), p, f)
 	if err != nil {
 		return err
 	}
+	sortSpecs(specs, key, desc)
 	type row struct {
 		Spec     sdd.Spec
 		Blocked  bool
@@ -95,6 +201,7 @@ func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	h.render(w, r, http.StatusOK, name, map[string]any{
 		"Title": "Specs", "Subject": p.Subject, "Specs": rows, "Hidden": len(specs) - len(rows),
 		"StatusOpts": opts, "Default": isDefault, "Label": f.Label,
+		"SortKeys": sortKeys, "Sort": key, "Desc": desc,
 	})
 	return nil
 }
@@ -132,9 +239,9 @@ type step struct {
 // lifecycle lists the main path of a spec with the current status marked; an
 // archived spec is shown as its own last step.
 func lifecycle(cur sdd.SpecStatus) []step {
-	path := []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone}
-	if cur == sdd.SpecArchived {
-		path = append(path, sdd.SpecArchived)
+	path := specStatuses
+	if cur != sdd.SpecArchived {
+		path = path[:len(path)-1]
 	}
 	now := slices.Index(path, cur)
 	out := make([]step, len(path))

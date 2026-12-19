@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -22,11 +23,14 @@ type fakeService struct {
 
 func (f *fakeService) ListSpecs(_ context.Context, _ sdd.Principal, flt sdd.SpecFilter) ([]sdd.Spec, error) {
 	f.filter = flt
-	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress,
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 9, 0, 0, 0, time.UTC) }
+	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress, CreatedAt: day(3), UpdatedAt: day(9),
 		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}},
-		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true},
-		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone},
-		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true}}, nil
+		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true, CreatedAt: day(1), UpdatedAt: day(8)},
+		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone, CreatedAt: day(4), UpdatedAt: day(7),
+			Progress: &sdd.Progress{Done: 2, Total: 2, Percent: 100}},
+		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true, CreatedAt: day(2), UpdatedAt: day(6),
+			Progress: &sdd.Progress{Done: 1, Total: 2, Percent: 50}}}, nil
 }
 
 func (f *fakeService) GetSpec(_ context.Context, _ sdd.Principal, name string) (sdd.SpecView, error) {
@@ -78,13 +82,6 @@ func wantAll(t *testing.T, body string, parts ...string) {
 	}
 }
 
-func TestRootRedirectsToSpecs(t *testing.T) {
-	resp, _ := get(t, start(t, &fakeService{}, local())+"/")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs" {
-		t.Fatalf("/ = %d %q", resp.StatusCode, resp.Header.Get("Location"))
-	}
-}
-
 func TestSpecListRendersRows(t *testing.T) {
 	f := &fakeService{}
 	resp, body := get(t, start(t, f, local())+"/specs?status=in_progress&label=core")
@@ -123,10 +120,61 @@ func TestSpecListStatusFilter(t *testing.T) {
 	}
 }
 
+func TestSpecListSortsAndShowsID(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	for _, c := range []struct {
+		query string
+		order []string
+	}{
+		{"", []string{"S-4", "S-3", "S-2", "S-1"}},
+		{"&sort=name&dir=asc", []string{"S-1", "S-2", "S-3", "S-4"}},
+		{"&sort=status&dir=asc", []string{"S-2", "S-1", "S-3", "S-4"}},
+		{"&sort=progress&dir=desc", []string{"S-3", "S-4", "S-1", "S-2"}},
+		{"&sort=created&dir=asc", []string{"S-2", "S-4", "S-1", "S-3"}},
+	} {
+		_, body := get(t, base+"/specs?filtered=1"+c.query)
+		last := -1
+		for _, id := range c.order {
+			i := strings.Index(body, `>`+id+`</a></td>`)
+			if i <= last {
+				t.Fatalf("%q: %s out of order in\n%s", c.query, id, body)
+			}
+			last = i
+		}
+	}
+	_, body := get(t, base+"/specs?filtered=1")
+	wantAll(t, body, `<td class="mono"><a href="/specs/alpha">S-1</a></td>`)
+	if resp, _ := get(t, base+"/specs?sort=bogus"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("sort=bogus = %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestSpecListRemembersSort(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	resp, _ := get(t, base+"/specs?filtered=1&sort=name&dir=asc")
+	var cookie string
+	for _, c := range resp.Cookies() {
+		if c.Name == "sdd_sort" {
+			cookie = c.Value
+		}
+	}
+	if cookie == "" {
+		t.Fatal("no sdd_sort cookie")
+	}
+	_, body := get(t, base+"/specs?filtered=1", "Cookie", "sdd_sort="+cookie)
+	if strings.Index(body, ">S-1</a>") > strings.Index(body, ">S-4</a>") {
+		t.Errorf("cookie sort not applied:\n%s", body)
+	}
+	_, body = get(t, base+"/specs?filtered=1", "Cookie", "sdd_sort=junk")
+	if strings.Index(body, ">S-4</a>") > strings.Index(body, ">S-1</a>") {
+		t.Errorf("invalid cookie not ignored")
+	}
+}
+
 func TestSpecPageShowsDocsProgressBlockers(t *testing.T) {
 	base := start(t, &fakeService{}, local())
 	_, body := get(t, base+"/specs/alpha")
-	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/docs/plan?version=3"`, `href="/specs/alpha/edit"`, `href="/specs/alpha/approvals"`, "S-9", `<span class="badge approve">approve</span> by bob`, "core", `<li class="past">approved</li>`, `<li class="now" aria-current="step">in_progress</li>`, "todo: 3", "done: 1")
+	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/outline/plan/doc?version=3"`, `href="/specs/alpha/edit"`, `href="/specs/alpha/approvals"`, "S-9", `<span class="badge approve">approve</span> by bob`, "core", `<li class="past">approved</li>`, `<li class="now" aria-current="step">in_progress</li>`, "todo: 3", "done: 1")
 	if resp, _ := get(t, base+"/specs/nope"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown spec = %d, want 404", resp.StatusCode)
 	}
@@ -219,5 +267,17 @@ func TestCSRFGuardOnPost(t *testing.T) {
 		if got := post(c.cookie, c.field, c.site); got != c.want {
 			t.Errorf("%s: %d, want %d", name, got, c.want)
 		}
+	}
+}
+
+func TestStaticAssetsAreReferencedWithContentVersion(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	_, body := get(t, base+"/specs")
+	m := regexp.MustCompile(`href="(/static/app\.css\?v=[0-9a-f]{10})"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatalf("page does not reference app.css with a content version:\n%s", body)
+	}
+	if resp, _ := get(t, base+m[1]); resp.StatusCode != http.StatusOK {
+		t.Errorf("%s = %d, want 200", m[1], resp.StatusCode)
 	}
 }
