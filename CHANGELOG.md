@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- rag push: every card is its own any-rag document (`specs/<name>/<kind-file>/card-<id>.md`) and every task too (`tasks/T-<n>.md`, with its comments); kind files and `tasks.md` are outlines with links, so search hits name the card or task and its UI link.
+- rag push: every document carries `sdd_ref`, `sdd_tenant`, and `sdd_card`, `sdd_version` or `sdd_task` where they apply.
+- rag push removes documents a spec no longer renders, and every document of an archived spec.
+- `any-sdd rag push --all` pushes every spec, archived ones included, whatever the cursor says.
 - Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
 - The home page is a board of specs by status.
 - Specs move on the board by drag and drop only; cards have no move buttons.
