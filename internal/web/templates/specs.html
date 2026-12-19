@@ -5,6 +5,8 @@
 <fieldset class="chips"><legend>Status</legend>
 {{range .StatusOpts}}<label class="chip"><input type="checkbox" name="status" value="{{.Value}}"{{if .On}} checked{{end}}>{{statusIcon .Value .Value}}{{.Value}}</label>
 {{end}}</fieldset>
+<label>Sort <select name="sort">{{$sort := .Sort}}{{range .SortKeys}}<option value="{{.}}"{{if eq . $sort}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<label>Direction <select name="dir"><option value="asc"{{if not .Desc}} selected{{end}}>ascending</option><option value="desc"{{if .Desc}} selected{{end}}>descending</option></select></label>
 <label>Label <input type="text" name="label" value="{{.Label}}"></label>
 <button type="submit">Filter</button>
 </form>
@@ -12,9 +14,9 @@
 {{template "foot" .}}
 {{define "specrows"}}<div id="specs">
 {{if .Specs}}<table>
-<tr><th>Name</th><th>Title</th><th>Status</th><th>Progress</th></tr>
-{{range .Specs}}<tr><td class="mono"><span class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a></span></td><td>{{.Spec.Title}}</td><td><span class="badge {{.Spec.Status}}">{{.Spec.Status}}</span>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</td><td><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></td></tr>
+<tr><th>ID</th><th>Name</th><th>Title</th><th>Status</th><th>Progress</th></tr>
+{{range .Specs}}<tr><td class="mono"><a href="{{specURL .Spec.Name}}">{{.Spec.Ref}}</a></td><td class="mono"><span class="si-cell">{{specIcon .Spec}}<a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a></span></td><td>{{.Spec.Title}}</td><td><span class="badge {{.Spec.Status}}">{{.Spec.Status}}</span>{{if .Blocked}} <span class="badge blocked">blocked</span>{{end}}</td><td><progress max="100" value="{{.Progress.Percent}}"></progress> <span class="muted">{{.Progress.Percent}}%</span></td></tr>
 {{end}}</table>
 {{else}}<p class="muted">No specs match.</p>{{end}}
-<p class="muted">{{if .Hidden}}{{.Hidden}} spec{{if ne .Hidden 1}}s{{end}} hidden by the status filter. {{end}}{{if .Default}}Default view: active and blocked specs.{{else}}<a href="/specs{{with .Label}}?label={{urlquery .}}{{end}}">Reset to default</a>{{end}}</p>
+<p class="muted">{{if .Hidden}}{{.Hidden}} spec{{if ne .Hidden 1}}s{{end}} hidden by the status filter. {{end}}{{if .Default}}Default view: active and blocked specs.{{else}}<a href="/specs?sort=id&amp;dir=desc{{with .Label}}&amp;label={{urlquery .}}{{end}}">Reset to default</a>{{end}}</p>
 </div>{{end}}

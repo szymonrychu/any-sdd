@@ -22,11 +22,14 @@ type fakeService struct {
 
 func (f *fakeService) ListSpecs(_ context.Context, _ sdd.Principal, flt sdd.SpecFilter) ([]sdd.Spec, error) {
 	f.filter = flt
-	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress,
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 9, 0, 0, 0, time.UTC) }
+	return []sdd.Spec{{ID: 1, Name: "alpha", Title: "Alpha <b>spec</b>", Status: sdd.SpecInProgress, CreatedAt: day(3), UpdatedAt: day(9),
 		Progress: &sdd.Progress{Done: 1, Total: 4, Percent: 25}},
-		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true},
-		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone},
-		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true}}, nil
+		{ID: 2, Name: "bravo", Title: "B", Status: sdd.SpecDraft, Blocked: true, CreatedAt: day(1), UpdatedAt: day(8)},
+		{ID: 3, Name: "charlie", Title: "C", Status: sdd.SpecDone, CreatedAt: day(4), UpdatedAt: day(7),
+			Progress: &sdd.Progress{Done: 2, Total: 2, Percent: 100}},
+		{ID: 4, Name: "delta", Title: "D", Status: sdd.SpecArchived, Blocked: true, CreatedAt: day(2), UpdatedAt: day(6),
+			Progress: &sdd.Progress{Done: 1, Total: 2, Percent: 50}}}, nil
 }
 
 func (f *fakeService) GetSpec(_ context.Context, _ sdd.Principal, name string) (sdd.SpecView, error) {
@@ -120,6 +123,35 @@ func TestSpecListStatusFilter(t *testing.T) {
 				t.Errorf("%q: body has %q", c.query, n)
 			}
 		}
+	}
+}
+
+func TestSpecListSortsAndShowsID(t *testing.T) {
+	base := start(t, &fakeService{}, local())
+	for _, c := range []struct {
+		query string
+		order []string
+	}{
+		{"", []string{"S-4", "S-3", "S-2", "S-1"}},
+		{"&sort=name&dir=asc", []string{"S-1", "S-2", "S-3", "S-4"}},
+		{"&sort=status&dir=asc", []string{"S-2", "S-1", "S-3", "S-4"}},
+		{"&sort=progress&dir=desc", []string{"S-3", "S-4", "S-1", "S-2"}},
+		{"&sort=created&dir=asc", []string{"S-2", "S-4", "S-1", "S-3"}},
+	} {
+		_, body := get(t, base+"/specs?filtered=1"+c.query)
+		last := -1
+		for _, id := range c.order {
+			i := strings.Index(body, `>`+id+`</a></td>`)
+			if i <= last {
+				t.Fatalf("%q: %s out of order in\n%s", c.query, id, body)
+			}
+			last = i
+		}
+	}
+	_, body := get(t, base+"/specs?filtered=1")
+	wantAll(t, body, `<td class="mono"><a href="/specs/alpha">S-1</a></td>`)
+	if resp, _ := get(t, base+"/specs?sort=bogus"); resp.StatusCode != http.StatusBadRequest {
+		t.Errorf("sort=bogus = %d, want 400", resp.StatusCode)
 	}
 }
 

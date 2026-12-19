@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Spec list shows the spec ID first and sorts by ID, name, title, status, created, updated or progress.
+
 ## v0.9.0 - 2026-12-16
 
 The identity provider decides how long a web login lasts, and the CLI and stdio MCP refresh their token on every request.

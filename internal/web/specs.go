@@ -1,10 +1,12 @@
 package web
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -59,14 +61,82 @@ func matchStatus(sel map[string]bool, s sdd.Spec) bool {
 	return len(sel) == 0 || sel[string(s.Status)] || (sel[blockedStatus] && specBlocked(s))
 }
 
+var sortKeys = []string{"id", "name", "title", "status", "created", "updated", "progress"}
+
+// specSort reads the list order from the query: sort (default id) and dir
+// (default desc when sort is absent, else asc).
+func specSort(r *http.Request) (key string, desc bool, err error) {
+	q := r.URL.Query()
+	key, dir := q.Get("sort"), q.Get("dir")
+	if key == "" {
+		key = "id"
+		if dir == "" {
+			dir = "desc"
+		}
+	}
+	if dir == "" {
+		dir = "asc"
+	}
+	if !slices.Contains(sortKeys, key) || (dir != "asc" && dir != "desc") {
+		return "", false, badInput("unknown sort %q %q", key, dir)
+	}
+	return key, dir == "desc", nil
+}
+
+// sortSpecs orders specs by key; ties fall back to ID, and a spec without
+// progress sorts last in either direction.
+func sortSpecs(specs []sdd.Spec, key string, desc bool) {
+	cmpKey := func(a, b sdd.Spec) int {
+		switch key {
+		case "name":
+			return strings.Compare(a.Name, b.Name)
+		case "title":
+			return strings.Compare(a.Title, b.Title)
+		case "status":
+			return cmp.Compare(slices.Index(specStatuses, a.Status), slices.Index(specStatuses, b.Status))
+		case "created":
+			return a.CreatedAt.Compare(b.CreatedAt)
+		case "updated":
+			return a.UpdatedAt.Compare(b.UpdatedAt)
+		case "progress":
+			return cmp.Compare(a.Progress.Percent, b.Progress.Percent)
+		}
+		return cmp.Compare(a.ID, b.ID)
+	}
+	slices.SortStableFunc(specs, func(a, b sdd.Spec) int {
+		if key == "progress" && (a.Progress == nil || b.Progress == nil) {
+			switch {
+			case a.Progress == b.Progress:
+				return cmp.Compare(a.ID, b.ID)
+			case a.Progress == nil:
+				return 1
+			}
+			return -1
+		}
+		c := cmpKey(a, b)
+		if desc {
+			c = -c
+		}
+		if c == 0 {
+			c = cmp.Compare(a.ID, b.ID)
+		}
+		return c
+	})
+}
+
 func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	q := r.URL.Query()
 	sel, isDefault := specStatusFilter(q)
+	key, desc, err := specSort(r)
+	if err != nil {
+		return err
+	}
 	f := sdd.SpecFilter{Label: q.Get("label")}
 	specs, err := h.o.Service.ListSpecs(r.Context(), p, f)
 	if err != nil {
 		return err
 	}
+	sortSpecs(specs, key, desc)
 	type row struct {
 		Spec     sdd.Spec
 		Blocked  bool
@@ -95,6 +165,7 @@ func (h *handler) specList(p sdd.Principal, w http.ResponseWriter, r *http.Reque
 	h.render(w, r, http.StatusOK, name, map[string]any{
 		"Title": "Specs", "Subject": p.Subject, "Specs": rows, "Hidden": len(specs) - len(rows),
 		"StatusOpts": opts, "Default": isDefault, "Label": f.Label,
+		"SortKeys": sortKeys, "Sort": key, "Desc": desc,
 	})
 	return nil
 }
