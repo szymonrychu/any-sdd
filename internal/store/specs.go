@@ -15,8 +15,23 @@ func scanSpec(r scanner) (sdd.Spec, error) {
 	return s, err
 }
 
+// LockSpecRanks serializes rank changes of the tenant's specs until the
+// transaction ends: on Postgres a transaction advisory lock, since READ
+// COMMITTED would let concurrent moves shift from stale ranks and concurrent
+// creates both take max + 1; SQLite already has a single writer.
+func (tx *Tx) LockSpecRanks(ctx context.Context, t sdd.TenantID) error {
+	if !tx.pg {
+		return nil
+	}
+	_, err := tx.exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(?), hashtext('spec_rank'))`, t)
+	return err
+}
+
 // InsertSpec creates a draft spec at the bottom of the tenant's ranking; a name taken in the tenant is sdd.ErrExists.
 func (tx *Tx) InsertSpec(ctx context.Context, t sdd.TenantID, in sdd.SpecInput, by string) (sdd.Spec, error) {
+	if err := tx.LockSpecRanks(ctx, t); err != nil {
+		return sdd.Spec{}, err
+	}
 	s, err := scanSpec(tx.row(ctx, `INSERT INTO specs (tenant_id, name, title, labels, external_ref, created_by, priority)
 		VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(priority), 0) + 1 FROM specs WHERE tenant_id = ?)) RETURNING `+specCols,
 		t, in.Name, in.Title, strList{&in.Labels}, in.ExternalRef, by, t))

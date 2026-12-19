@@ -57,6 +57,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 	if postgres {
 		cases["ConcurrentDocInsertConflicts"] = concurrentDocInsertConflicts
 		cases["ConcurrentEdgeInsertsRefuseCycle"] = concurrentEdgeInsertsRefuseCycle
+		cases["ConcurrentSpecCreatesGetDistinctRanks"] = concurrentSpecCreatesGetDistinctRanks
 		cases["LockSpecSerializesCardWrites"] = lockSpecSerializesCardWrites
 	}
 	for name, fn := range cases {
@@ -438,4 +439,32 @@ func eventSeqIncreases(t *testing.T, s *store.Store) {
 	if seqs[0] <= 0 || seqs[1] <= seqs[0] || seqs[2] <= seqs[1] {
 		t.Fatalf("seqs %v not increasing", seqs)
 	}
+}
+
+func concurrentSpecCreatesGetDistinctRanks(t *testing.T, s *store.Store) {
+	const n = 8
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			write(t, s, func(tx *store.Tx) error {
+				_, err := tx.InsertSpec(t.Context(), tenantA, sdd.SpecInput{Name: fmt.Sprintf("s%d", i), Title: "T"}, "alice")
+				return err
+			})
+		}()
+	}
+	wg.Wait()
+	read(t, s, func(tx *store.Tx) error {
+		l, err := tx.ListSpecs(t.Context(), tenantA, sdd.SpecFilter{})
+		if err != nil {
+			return err
+		}
+		for i, sp := range l {
+			if sp.Priority != i+1 {
+				t.Errorf("spec %s has priority %d, want %d", sp.Name, sp.Priority, i+1)
+			}
+		}
+		return nil
+	})
 }

@@ -44,6 +44,9 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 // event; moving a spec relative to itself is sdd.ErrInvalid.
 func (e *Engine) MoveSpec(ctx context.Context, p sdd.Principal, ref, relativeTo string, before bool) (s sdd.Spec, err error) {
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
+		if err := tx.LockSpecRanks(ctx, p.TenantID); err != nil {
+			return err
+		}
 		if s, err = spec(ctx, tx, p.TenantID, ref); err != nil {
 			return err
 		}
