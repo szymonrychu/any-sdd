@@ -91,3 +91,13 @@ func TestMoveSpecRefusals(t *testing.T) {
 		t.Fatalf("refused moves changed the order to %s", got)
 	}
 }
+
+func TestStatusChangeKeepsSpecRank(t *testing.T) {
+	e := abc(t)
+	ctx := t.Context()
+	must(e.MoveSpec(ctx, writer, "c", "a", true))
+	must(e.UpdateSpec(ctx, writer, "c", status(sdd.SpecArchived)))
+	if got := specOrder(t, e); got != "c a b" {
+		t.Fatalf("order after status change = %s, want c a b", got)
+	}
+}

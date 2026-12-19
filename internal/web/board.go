@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"slices"
@@ -35,7 +36,7 @@ func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label strin
 	if err != nil {
 		return nil, err
 	}
-	sortSpecs(specs, "id", true)
+	slices.SortStableFunc(specs, func(a, b sdd.Spec) int { return cmp.Compare(a.Priority, b.Priority) })
 	cols := make([]boardColumn, len(specStatuses))
 	for i, st := range specStatuses {
 		cols[i].Status = st

@@ -18,6 +18,17 @@ type boardService struct {
 	specs     []sdd.Spec
 	patch     sdd.SpecPatch
 	updateErr error
+	moveErr   error
+	moved     []string
+}
+
+func (f *boardService) MoveSpec(_ context.Context, _ sdd.Principal, name, rel string, before bool) (sdd.Spec, error) {
+	pos := "after"
+	if before {
+		pos = "before"
+	}
+	f.moved = append(f.moved, name+" "+pos+" "+rel)
+	return sdd.Spec{Name: name}, f.moveErr
 }
 
 func (f *boardService) UpdateSpec(_ context.Context, _ sdd.Principal, name string, p sdd.SpecPatch) (sdd.Spec, error) {
@@ -113,4 +124,48 @@ func TestBoardMoveReturnsToBoard(t *testing.T) {
 		t.Errorf("refused move = %d, want 409", resp.StatusCode)
 	}
 	wantAll(t, body, `class="err"`, "2 tasks are still open", `id="col-draft"`)
+}
+
+func TestBoardLanesFollowPriorityAndCardsNameTheirSpec(t *testing.T) {
+	f := &boardService{specs: []sdd.Spec{
+		{ID: 1, Name: "low", Title: "T", Status: sdd.SpecDraft, Priority: 3},
+		{ID: 2, Name: "top", Title: "T", Status: sdd.SpecDraft, Priority: 1},
+		{ID: 3, Name: "mid", Title: "T", Status: sdd.SpecDraft, Priority: 2},
+		{ID: 4, Name: "moved", Title: "T", Status: sdd.SpecReview, Priority: 2},
+		{ID: 5, Name: "other", Title: "T", Status: sdd.SpecReview, Priority: 4},
+		{ID: 6, Name: "first", Title: "T", Status: sdd.SpecReview, Priority: 1},
+	}}
+	_, body := get(t, start(t, f, local())+"/")
+	last := -1
+	for _, n := range []string{"top", "mid", "low", "first", "moved", "other"} {
+		i := strings.Index(body, `data-spec="`+n+`"`)
+		if i < 0 || i < last {
+			t.Fatalf("card %s is missing or out of priority order (at %d after %d):\n%s", n, i, last, body)
+		}
+		last = i
+	}
+}
+
+func TestBoardMovePostsRelativeMove(t *testing.T) {
+	f := &boardService{}
+	base := start(t, f, local())
+	for _, pos := range []string{"before", "after"} {
+		resp, _ := post(t, base+"/specs/alpha/move", url.Values{"relative": {"beta"}, "position": {pos}, "back": {"/"}}, "tok")
+		if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/" {
+			t.Errorf("move %s = %d %q", pos, resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	if got := strings.Join(f.moved, ","); got != "alpha before beta,alpha after beta" {
+		t.Errorf("moves = %s", got)
+	}
+	resp, _ := post(t, base+"/specs/alpha/move", url.Values{"relative": {"beta"}, "position": {"sideways"}, "back": {"/"}}, "tok")
+	if resp.StatusCode != http.StatusBadRequest || len(f.moved) != 2 {
+		t.Errorf("bad position = %d with %d moves", resp.StatusCode, len(f.moved))
+	}
+	f.moveErr = fmt.Errorf("%w: needs the write role", sdd.ErrForbidden)
+	resp, body := post(t, base+"/specs/alpha/move", url.Values{"relative": {"beta"}, "position": {"before"}, "back": {"/"}}, "tok")
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("read-only move = %d, want 403", resp.StatusCode)
+	}
+	wantAll(t, body, `class="err"`, `id="col-draft"`)
 }
