@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.11.1 - 2026-12-19
+
+Archived specs and their tasks stay searchable in any-rag.
+
 ### Fixed
 
 - rag push: an archived spec is pushed like any other (its status is in the rendered documents) instead of having its documents removed, so archived specs and their tasks stay searchable.
