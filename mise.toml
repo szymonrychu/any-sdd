@@ -45,8 +45,11 @@ SERVER_BIN="$bin" node density.mjs
 """
 
 [tasks.lint]
-description = "Run golangci-lint"
-run = "golangci-lint run ./..."
+description = "Run golangci-lint and the design rules check of the web UI"
+run = """
+golangci-lint run ./...
+scripts/check-design.sh
+"""
 
 [tasks.fmt]
 description = "Format Go sources"
