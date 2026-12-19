@@ -45,6 +45,7 @@ type graphNode struct {
 	Label     string   `json:"label"`
 	Title     string   `json:"title"`
 	Status    string   `json:"status"`
+	Slot      string   `json:"slot"`
 	Class     string   `json:"class"` // the status; "blocked", "blocker" and "external" are added
 	Kind      string   `json:"kind,omitempty"`
 	Done      int      `json:"done"`
@@ -80,9 +81,6 @@ type graphOut struct {
 	Edges []graphEdge `json:"edges"`
 }
 
-// buildGraph is the JSON cytoscape draws: one node per graph node with its
-// status, rollup and open blockers, one edge per relation plus the derived
-// spec-to-task containment edges.
 func buildGraph(g sdd.Graph) graphOut {
 	status := map[sdd.Ref]string{}
 	parent := map[sdd.Ref]bool{}
@@ -104,6 +102,10 @@ func buildGraph(g sdd.Graph) graphOut {
 		}
 		for _, b := range blockedBy[n.Ref] {
 			gn.BlockedBy = append(gn.BlockedBy, b.String())
+		}
+		gn.Slot = n.Status
+		if n.Kind == sdd.KindBlocker {
+			gn.Slot = "blocker"
 		}
 		if n.Blocked {
 			gn.Class += " blocked"

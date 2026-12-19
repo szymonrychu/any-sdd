@@ -114,7 +114,6 @@ type Server struct {
 // Has reports whether the server runs role r.
 func (s Server) Has(r Role) bool { return slices.Contains(s.Roles, string(r)) }
 
-// Views configures the listener of the view-model endpoints.
 type Views struct {
 	Listen string `koanf:"listen" yaml:"listen"` // Listen address of the view-model endpoints (/views/...), served behind the same authentication as /api/v1 on a port of their own.
 }

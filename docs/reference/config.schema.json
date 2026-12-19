@@ -347,8 +347,7 @@
         }
       },
       "additionalProperties": false,
-      "type": "object",
-      "description": "Views configures the listener of the view-model endpoints."
+      "type": "object"
     }
   }
 }

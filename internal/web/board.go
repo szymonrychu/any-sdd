@@ -30,7 +30,6 @@ type boardColumn struct {
 	Specs  []boardCard    `json:"specs"`
 }
 
-// boardColumns lists every spec with label once, newest ID first, grouped by status.
 func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label string) ([]boardColumn, error) {
 	specs, err := h.o.Service.ListSpecs(ctx, p, sdd.SpecFilter{Label: label})
 	if err != nil {

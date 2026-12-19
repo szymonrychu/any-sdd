@@ -105,8 +105,8 @@ func TestSpecView(t *testing.T) {
 		View  struct{ Spec struct{ Name string } }
 		Graph struct {
 			Nodes []struct {
-				ID, Class string
-				BlockedBy []string `json:"blocked_by"`
+				ID, Class, Slot string
+				BlockedBy       []string `json:"blocked_by"`
 			}
 			Edges []struct {
 				ID, Label string
@@ -130,7 +130,7 @@ func TestSpecView(t *testing.T) {
 	if !slices.Equal(edges, wantEdges) {
 		t.Errorf("edges %+v, want %+v", edges, wantEdges)
 	}
-	if n := v.Graph.Nodes[2]; n.ID != "T-2" || n.Class != "todo blocked" || !slices.Equal(n.BlockedBy, []string{"S-9"}) {
+	if n := v.Graph.Nodes[2]; n.ID != "T-2" || n.Class != "todo blocked" || n.Slot != "todo" || !slices.Equal(n.BlockedBy, []string{"S-9"}) {
 		t.Errorf("dependent node %+v", n)
 	}
 	urls := []string{}

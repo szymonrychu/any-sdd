@@ -188,15 +188,14 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, status{"ready"})
 }
 
-// Listener is one more address Serve answers on with its own handler.
 type Listener struct {
 	Ln      net.Listener
 	Handler http.Handler
 }
 
-// Serve serves on ln, and on each extra listener with its handler, until ctx
-// is done, then fails readiness and shuts down gracefully: in-flight requests
-// get grace to finish. It returns nil after a clean shutdown.
+// Serve serves on ln until ctx is done, then fails readiness and shuts down
+// gracefully: in-flight requests get grace to finish. It returns nil after a
+// clean shutdown.
 func (s *Server) Serve(ctx context.Context, ln net.Listener, extra ...Listener) error {
 	all := append([]Listener{{Ln: ln, Handler: s.mux}}, extra...)
 	srvs := make([]*http.Server, len(all))

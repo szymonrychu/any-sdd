@@ -10,12 +10,8 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// Call runs one service call for the authenticated principal and returns its
-// result; a nil result answers 204.
 type Call func(p sdd.Principal, r *http.Request) (any, error)
 
-// JSON wraps c behind the server's authenticator and error writer, answering
-// its result as JSON with status code.
 func (s *Server) JSON(code int, c Call) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := s.o.Auth(r)
