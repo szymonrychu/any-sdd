@@ -23,9 +23,6 @@ type boardCard struct {
 	Actions  []action     `json:"actions"`
 	// Moves lists the statuses a card can be dropped on, space separated.
 	Moves string `json:"moves"`
-	// Prev and Next name the neighbours in the lane, for the move buttons.
-	Prev string `json:"-"`
-	Next string `json:"-"`
 }
 
 // boardColumn holds the specs of one status.
@@ -63,16 +60,6 @@ func (h *handler) boardColumns(ctx context.Context, p sdd.Principal, label strin
 			c.Progress = *s.Progress
 		}
 		cols[i].Specs = append(cols[i].Specs, c)
-	}
-	for _, col := range cols {
-		for i := range col.Specs {
-			if i > 0 {
-				col.Specs[i].Prev = col.Specs[i-1].Spec.Name
-			}
-			if i+1 < len(col.Specs) {
-				col.Specs[i].Next = col.Specs[i+1].Spec.Name
-			}
-		}
 	}
 	return cols, nil
 }

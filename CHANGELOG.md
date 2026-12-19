@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.19.0 - 2026-12-19
+
+### Changed
+
+- Board cards no longer show Up/Down buttons; reorder by dragging a card within its lane (or spec_move over MCP/API/CLI).
+
 ## v0.18.0 - 2026-12-19
 
 ### Changed
