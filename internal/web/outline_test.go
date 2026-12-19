@@ -73,7 +73,7 @@ func TestOutlinePublishPostsAndRedirects(t *testing.T) {
 			base := start(t, f, local())
 			tc.form.Set("csrf", "t")
 			resp := postDoc(t, base+"/specs/alpha/outline/"+tc.kind+"/publish", tc.form, "t")
-			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/"+tc.kind+"?version=4" {
+			if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/"+tc.kind+"/doc?version=4" {
 				t.Fatalf("status %d location %q", resp.StatusCode, resp.Header.Get("Location"))
 			}
 			if f.published != 1 || f.note != "n1" || f.key.Kind != sdd.DocKind(tc.kind) {

@@ -49,7 +49,7 @@ func (f *docService) ListDocs(context.Context, sdd.Principal, string, sdd.DocKin
 
 func (f *docService) PutDoc(_ context.Context, _ sdd.Principal, _ string, in sdd.DocInput) (sdd.Document, error) {
 	f.put, f.putCall = in, f.putCall+1
-	return sdd.Document{}, f.putErr
+	return sdd.Document{DocMeta: sdd.DocMeta{Version: 7}}, f.putErr
 }
 
 // postDoc sends a form with the CSRF cookie set to token (none when empty).
@@ -99,7 +99,7 @@ func TestImplPlanFormSplitsLines(t *testing.T) {
 		"csrf": {"tok"}, "goal": {"g"}, "architecture": {"a"}, "tech_stack": {"go"},
 		"constraints": {"one\r\n\r\n two \n"}, "review_focus": {"x\ny"}, "body": {"b"}, "note": {"n"},
 	}, "tok")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/impl_plan" {
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/impl_plan/doc?version=7" {
 		t.Fatalf("post = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	ip := f.put.ImplPlan
@@ -127,7 +127,10 @@ func TestPlanFormAndSaveRedirectToOutline(t *testing.T) {
 func TestResearchPostCarriesTopic(t *testing.T) {
 	f := &docService{}
 	base := start(t, f, local())
-	postDoc(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	resp := postDoc(t, base+"/specs/alpha/docs/research", url.Values{"csrf": {"t"}, "topic": {"caches"}, "body": {"b"}}, "t")
+	if resp.Header.Get("Location") != "/specs/alpha/outline/research/doc?version=7&topic=caches" {
+		t.Errorf("save redirect %q", resp.Header.Get("Location"))
+	}
 	if f.put.Topic != "caches" || f.put.ImplPlan != nil {
 		t.Errorf("put %+v", f.put)
 	}

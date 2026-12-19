@@ -19,8 +19,13 @@ func registerSpecs(page pageRegistrar) {
 
 func specURL(name string) string { return "/specs/" + url.PathEscape(name) }
 
-func docURL(spec string, kind sdd.DocKind, version int) string {
-	return specURL(spec) + "/docs/" + url.PathEscape(string(kind)) + "?version=" + strconv.Itoa(version)
+// docURL is the Document view of one published version of a tree.
+func docURL(spec string, m sdd.DocMeta) string {
+	u := specURL(spec) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc?version=" + strconv.Itoa(m.Version)
+	if m.Topic != "" {
+		u += "&topic=" + url.QueryEscape(m.Topic)
+	}
+	return u
 }
 
 var specStatuses = []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone, sdd.SpecArchived}

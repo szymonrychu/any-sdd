@@ -141,14 +141,14 @@ func (h *handler) docSave(p sdd.Principal, w http.ResponseWriter, r *http.Reques
 		}
 	}
 	spec := r.PathValue("spec")
-	if _, err := h.o.Service.PutDoc(r.Context(), p, spec, in); err != nil {
+	d, err := h.o.Service.PutDoc(r.Context(), p, spec, in)
+	if err != nil {
 		if errors.Is(err, sdd.ErrInvalid) {
-			d := sdd.Document{DocMeta: sdd.DocMeta{Topic: in.Topic}, Body: in.Body, ImplPlan: in.ImplPlan}
-			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, d, err.Error())
+			h.renderForm(w, r, http.StatusBadRequest, p, spec, kind, sdd.Document{DocMeta: sdd.DocMeta{Topic: in.Topic}, Body: in.Body, ImplPlan: in.ImplPlan}, err.Error())
 			return nil
 		}
 		return err
 	}
-	http.Redirect(w, r, specURL(spec)+"/docs/"+string(kind), http.StatusSeeOther)
+	http.Redirect(w, r, docURL(spec, sdd.DocMeta{Kind: kind, Topic: in.Topic, Version: d.Version}), http.StatusSeeOther)
 	return nil
 }

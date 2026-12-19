@@ -98,7 +98,7 @@ func TestOutlineDocumentViewShowsDecisions(t *testing.T) {
 func TestReviewPageListsOpenThenAnsweredAndKeepsApproval(t *testing.T) {
 	f := newDecisionService()
 	_, body := get(t, start(t, f, local())+"/specs/S-1/approvals")
-	wantAll(t, body, "1 open decision", `href="/specs/alpha/docs/plan?version=3"`, `action="/specs/alpha/decisions/1"`, "Decision 2", `name="verdict"`)
+	wantAll(t, body, "1 open decision", `href="/specs/alpha/outline/plan/doc?version=3"`, `action="/specs/alpha/decisions/1"`, "Decision 2", `name="verdict"`)
 	if i, j := strings.Index(body, "Decision 1"), strings.Index(body, "Decision 2"); i < 0 || j < 0 || i > j {
 		t.Errorf("open decision does not come before the answered one")
 	}
@@ -118,8 +118,8 @@ func TestSpecPageButtonCountsOpenDecisions(t *testing.T) {
 func TestAnsweringCallsDecideAndReturnsToThePage(t *testing.T) {
 	f := newDecisionService()
 	base := start(t, f, local())
-	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"1"}, "note": {"confirmed"}, "back": {"/specs/alpha/docs/plan?version=3"}}, "tok")
-	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/docs/plan?version=3#decision-1" {
+	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"1"}, "note": {"confirmed"}, "back": {"/specs/alpha/outline/plan/doc?version=3"}}, "tok")
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/specs/alpha/outline/plan/doc?version=3#decision-1" {
 		t.Errorf("answer = %d %q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	if len(f.decided) != 1 || f.decided[0] != "1|1|confirmed" {

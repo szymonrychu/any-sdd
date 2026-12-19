@@ -153,7 +153,7 @@ func (h *handler) outlinePublish(p sdd.Principal, w http.ResponseWriter, r *http
 	if err != nil {
 		return err
 	}
-	http.Redirect(w, r, specURL(spec)+"/docs/"+string(kind)+"?version="+strconv.Itoa(d.Version), http.StatusSeeOther)
+	http.Redirect(w, r, docURL(spec, sdd.DocMeta{Kind: kind, Topic: key.Topic, Version: d.Version}), http.StatusSeeOther)
 	return nil
 }
 

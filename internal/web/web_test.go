@@ -173,7 +173,7 @@ func TestSpecListRemembersSort(t *testing.T) {
 func TestSpecPageShowsDocsProgressBlockers(t *testing.T) {
 	base := start(t, &fakeService{}, local())
 	_, body := get(t, base+"/specs/alpha")
-	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/docs/plan?version=3"`, `href="/specs/alpha/edit"`, `href="/specs/alpha/approvals"`, "S-9", `<span class="badge approve">approve</span> by bob`, "core", `<li class="past">approved</li>`, `<li class="now" aria-current="step">in_progress</li>`, "todo: 3", "done: 1")
+	wantAll(t, body, `<progress max="100" value="25">`, "plan v3", `href="/specs/alpha/outline/plan/doc?version=3"`, `href="/specs/alpha/edit"`, `href="/specs/alpha/approvals"`, "S-9", `<span class="badge approve">approve</span> by bob`, "core", `<li class="past">approved</li>`, `<li class="now" aria-current="step">in_progress</li>`, "todo: 3", "done: 1")
 	if resp, _ := get(t, base+"/specs/nope"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown spec = %d, want 404", resp.StatusCode)
 	}
