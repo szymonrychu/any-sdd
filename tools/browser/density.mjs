@@ -1,0 +1,97 @@
+import { chromium } from "playwright-core";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const bin = process.env.SERVER_BIN;
+if (!bin) throw new Error("SERVER_BIN is not set");
+
+const freePort = () => new Promise((res, rej) => {
+  const s = net.createServer();
+  s.once("error", rej);
+  s.listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => res(port)); });
+});
+
+const dir = mkdtempSync(path.join(os.tmpdir(), "any-sdd-density-"));
+const cfg = path.join(dir, "config.yaml");
+writeFileSync(cfg, `data_dir: ${path.join(dir, "data")}\n`);
+const env = { ...process.env, ANY_SDD_CONFIG: cfg };
+const cli = (args, input) => execFileSync(bin, args, { env, input, stdio: ["pipe", "pipe", "inherit"] });
+
+const spec = "density-demo";
+cli(["spec", "create", spec, "--title", "Density demo with a title long enough to wrap on a phone screen"]);
+for (const title of ["First task of the demo", "Second task with a longer title that has to wrap", "Third task"]) {
+  cli(["task", "create", spec, "--title", title]);
+}
+const bodyFile = path.join(dir, "plan.md");
+writeFileSync(bodyFile, "# Plan\n\nIntro.\n\n## First card\n\nSome text of the first card.\n\n## Second card\n\nSome text of the second card.\n\n### Nested card\n\nNested text.\n");
+cli(["doc", "put", spec, "plan", "--file", bodyFile]);
+
+const port = await freePort();
+const base = `http://127.0.0.1:${port}`;
+const srv = spawn(bin, ["serve", "--listen", `127.0.0.1:${port}`], { env, stdio: ["ignore", "inherit", "inherit"] });
+const stop = () => { srv.kill(); rmSync(dir, { recursive: true, force: true }); };
+
+async function ready() {
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(base + "/readyz")).ok) return; } catch { /* not yet */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error("server not ready");
+}
+
+const pages = ["/", "/specs", "/tasks", "/history", `/specs/${spec}`, `/specs/${spec}/outline/plan`, `/specs/${spec}/outline/plan/doc`];
+const viewports = [[360, 800], [768, 1024], [1280, 800]];
+const maxRow = 72;
+const minInput = 16;
+
+const failures = [];
+let browser;
+try {
+  await ready();
+  browser = await chromium.launch();
+  for (const [width, height] of viewports) {
+    const ctx = await browser.newContext({ viewport: { width, height } });
+    for (const p of pages) {
+      const what = `${p} at ${width}`;
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await page.addInitScript(() => {
+        window.__v = [];
+        document.addEventListener("securitypolicyviolation", (e) => window.__v.push(e.violatedDirective + " " + e.blockedURI), true);
+      });
+      await page.goto(base + p, { waitUntil: "networkidle" });
+      const m = await page.evaluate((minInput) => {
+        const de = document.documentElement;
+        const tr = document.querySelector("tbody tr") || document.querySelector("tr");
+        const inputs = [...document.querySelectorAll("input:not([type=hidden],[type=checkbox],[type=radio],[type=submit],[type=button]), select")]
+          .filter((el) => el.offsetParent !== null)
+          .map((el) => parseFloat(getComputedStyle(el).fontSize));
+        return {
+          overflow: de.scrollWidth - de.clientWidth,
+          row: tr ? tr.getBoundingClientRect().height : 0,
+          smallest: inputs.length ? Math.min(...inputs) : minInput,
+          violations: window.__v,
+        };
+      }, minInput);
+      if (m.overflow > 0) failures.push(`${what}: horizontal overflow of ${m.overflow}px`);
+      if (m.row > maxRow) failures.push(`${what}: first row is ${m.row}px, over ${maxRow}px`);
+      if (width === 360 && m.smallest < minInput) failures.push(`${what}: input font size ${m.smallest}px, under ${minInput}px`);
+      if (m.violations.length) failures.push(`${what}: CSP violations ${JSON.stringify(m.violations)}`);
+      if (errors.length) failures.push(`${what}: console errors ${JSON.stringify(errors)}`);
+      await page.close();
+    }
+    await ctx.close();
+  }
+} finally {
+  if (browser) await browser.close();
+  stop();
+}
+
+for (const f of failures) console.log("FAIL | " + f);
+console.log(`${pages.length * viewports.length} page views, ${failures.length} failures`);
+process.exit(failures.length ? 1 : 0);
