@@ -162,8 +162,7 @@ func (p *Pusher) Push(ctx context.Context, principal sdd.Principal) (Report, err
 	return rep, err
 }
 
-// PushAll pushes every spec of the tenant, archived ones included (they are
-// removed), whatever the cursor says. The cursor moves to the last event seen
+// PushAll pushes every spec of the tenant, archived ones included, whatever the cursor says. The cursor moves to the last event seen
 // before the first spec was read, and only after every spec succeeded, so an
 // event arriving meanwhile is still pushed by the next pass.
 func (p *Pusher) PushAll(ctx context.Context, principal sdd.Principal) (Report, error) {
@@ -202,9 +201,6 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	v, err := p.Svc.GetSpec(ctx, pr, name)
 	if err != nil {
 		return 0, err
-	}
-	if v.Spec.Status == sdd.SpecArchived {
-		return 0, p.prune(ctx, pr.TenantID, name, nil)
 	}
 	var docs []sdd.Document
 	for _, m := range v.Docs {

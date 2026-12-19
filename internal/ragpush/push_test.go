@@ -149,13 +149,6 @@ func (f *fakeRAG) remove(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// seed adds a document the fake already holds.
-func (f *fakeRAG) seed(coll, path, spec string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.stored = append(f.stored, ragDoc{coll, path, spec})
-}
-
 func (f *fakeRAG) deletes() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -292,19 +285,13 @@ func TestPushSendsPathsHeadersAndMeta(t *testing.T) {
 	}
 }
 
-func TestArchivedSpecIsRemoved(t *testing.T) {
+func TestArchivedSpecIsPushed(t *testing.T) {
 	f := newFixture(t)
 	f.spec("alpha")
 	f.plan("alpha")
 	f.task("alpha", "first")
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
-	}
-	f.rag.seed("other", "specs/alpha/index.md", "alpha")
-	f.rag.seed("sdd", "notes/alpha.md", "alpha")
-	var paths []string
-	for p := range f.rag.uploads()[0].files {
-		paths = append(paths, "sdd/"+p)
 	}
 	archived := sdd.SpecArchived
 	if _, err := f.svc.UpdateSpec(t.Context(), f.p, "alpha", sdd.SpecPatch{Status: &archived}); err != nil {
@@ -313,11 +300,15 @@ func TestArchivedSpecIsRemoved(t *testing.T) {
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(f.rag.uploads()); n != 1 {
-		t.Errorf("%d uploads, want only the first", n)
+	ups := f.rag.uploads()
+	if len(ups) != 2 {
+		t.Fatalf("%d uploads, want the archived spec pushed again", len(ups))
 	}
-	if got, want := f.rag.deletes(), slices.Sorted(slices.Values(paths)); !slices.Equal(got, want) {
-		t.Errorf("deleted %v, want %v", got, want)
+	if idx := ups[1].files["specs/alpha/index.md"]; !strings.Contains(idx, "- Status: archived") {
+		t.Errorf("index lacks the archived status:\n%s", idx)
+	}
+	if got := f.rag.deletes(); len(got) != 0 {
+		t.Errorf("deleted %v, want nothing", got)
 	}
 }
 
@@ -334,7 +325,6 @@ func TestPushAllPushesSpecsWithoutPendingEvents(t *testing.T) {
 	if _, err := f.svc.UpdateSpec(t.Context(), f.p, "gone", sdd.SpecPatch{Status: &archived}); err != nil {
 		t.Fatal(err)
 	}
-	f.rag.seed("sdd", "specs/gone/index.md", "gone")
 	if _, err := f.pushOnce(); err != nil {
 		t.Fatal(err)
 	}
@@ -342,16 +332,15 @@ func TestPushAllPushesSpecsWithoutPendingEvents(t *testing.T) {
 	f.rag.mu.Lock()
 	f.rag.deleted = nil
 	f.rag.mu.Unlock()
-	f.rag.seed("sdd", "specs/gone/index.md", "gone")
 	rep, err := f.push.PushAll(t.Context(), f.p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(f.rag.uploads()) - before; got != 2 || rep.Specs != 3 {
-		t.Errorf("%d uploads and %d specs, want 2 uploads (alpha, beta) and 3 specs", got, rep.Specs)
+	if got := len(f.rag.uploads()) - before; got != 3 || rep.Specs != 3 {
+		t.Errorf("%d uploads and %d specs, want 3 uploads (alpha, beta, archived gone) and 3 specs", got, rep.Specs)
 	}
-	if got, want := f.rag.deletes(), []string{"sdd/specs/gone/index.md"}; !slices.Equal(got, want) {
-		t.Errorf("deleted %v, want %v", got, want)
+	if got := f.rag.deletes(); len(got) != 0 {
+		t.Errorf("deleted %v, want nothing", got)
 	}
 	if f.src.cursor != cursor || rep.Cursor != cursor {
 		t.Errorf("cursor %d (report %d), want %d", f.src.cursor, rep.Cursor, cursor)

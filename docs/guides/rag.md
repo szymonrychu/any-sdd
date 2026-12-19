@@ -30,7 +30,7 @@ A line `[[decision:<id>]]` in a document becomes the decision (question, options
 
 Every document carries the meta keys `sdd_spec`, `sdd_kind` (`index`, a document kind, `card`, `tasks` or `task`), `sdd_status`, `sdd_ref` (the spec reference, `S-<id>`) and `sdd_tenant`; card documents add `sdd_card` (the card id) and `sdd_version` (the latest published version of the kind, when there is one), task documents add `sdd_task` (`T-<n>`). Find documents by key with any-rag `find_by_meta`.
 
-Each pass removes what is stale: a document under `specs/<name>/` in the configured collection, tagged `sdd_spec=<name>`, that the spec no longer renders (a deleted card, a dropped task) is deleted from any-rag. An archived spec has every one of its documents removed; its content stays in any-sdd. Deleting needs the write rule on `specs/**` for the any-sdd principal in any-rag.
+Each pass removes what is stale: a document under `specs/<name>/` in the configured collection, tagged `sdd_spec=<name>`, that the spec no longer renders (a deleted card, a dropped task) is deleted from any-rag. An archived spec is pushed like any other, with its status shown, so it stays searchable. Deleting needs the write rule on `specs/**` for the any-sdd principal in any-rag.
 
 ## Pushing
 
@@ -38,7 +38,7 @@ Each pass removes what is stale: a document under `specs/<name>/` in the configu
 
 A pass reads the events after the stored cursor, 500 at a time in seq order, stopping at the first event younger than a 10 second settle window so a slow transaction cannot be skipped. It uploads every spec those events touched, then moves the cursor. A failure leaves the cursor, so the next pass redoes the page; unchanged content is a no-op in any-rag.
 
-`any-sdd rag push --all` uploads every spec of the tenant, archived ones included (their documents are removed), whatever the cursor says, then moves the cursor to the last event. Use it once after an upgrade that changes the layout: documents of the old layout are removed as stale.
+`any-sdd rag push --all` uploads every spec of the tenant, archived ones included, whatever the cursor says, then moves the cursor to the last event. Use it once after an upgrade that changes the layout: documents of the old layout are removed as stale.
 
 ```sh ci
 mkdir -p .any-sdd

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed
+
+- rag push: an archived spec is pushed like any other (its status is in the rendered documents) instead of having its documents removed, so archived specs and their tasks stay searchable.
+
 ## v0.11.0 - 2026-12-19
 
 Every card and every task is its own searchable any-rag document, and `rag push --all` pushes every spec.
