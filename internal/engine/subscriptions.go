@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/store"
@@ -94,4 +95,73 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 		return nil
 	})
 	return u, err
+}
+
+// DueSubscriptions returns tenant t's active subscriptions whose next attempt
+// has come. The subscription methods that follow are trusted worker APIs: no
+// principal or role check, never exposed through sdd.Service. Each is one
+// statement guarded by the state it read, so two workers during a rollout do
+// not deliver the same batch twice; on SQLite the guards always pass.
+func (e *Engine) DueSubscriptions(ctx context.Context, t sdd.TenantID) (out []sdd.Subscription, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		out, err = tx.DueSubscriptions(ctx, t, e.now().UnixMilli())
+		return err
+	})
+	return out, err
+}
+
+// PendingSpecEvents returns at most limit events of the spec after seq, in
+// seq order and settled, with the spec's current status.
+func (e *Engine) PendingSpecEvents(ctx context.Context, t sdd.TenantID, specName string, after int64, limit int) (out []sdd.Event, status sdd.SpecStatus, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		status = s.Status
+		out, err = tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, After: after, Limit: limit})
+		return err
+	})
+	return e.settled(out), status, err
+}
+
+// AdvanceCursor moves a subscription's cursor from old to to.
+func (e *Engine) AdvanceCursor(ctx context.Context, t sdd.TenantID, id, old, to int64) (ok bool, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error { ok, err = tx.AdvanceCursor(ctx, t, id, old, to); return err })
+	return ok, err
+}
+
+// StartBatch records the events after old up to to as the batch being delivered.
+func (e *Engine) StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (ok bool, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error { ok, err = tx.StartBatch(ctx, t, id, old, to); return err })
+	return ok, err
+}
+
+// FinishBatch completes the batch ending at to. The session read before the
+// call is replaced by newSession, or cleared when the delivery spawned a new
+// session, unless a later subscribe changed it.
+func (e *Engine) FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (ok bool, err error) {
+	if spawned {
+		newSession = ""
+	}
+	err = e.st.Tx(ctx, func(tx *store.Tx) error {
+		ok, err = tx.FinishBatch(ctx, t, id, to, readSession, newSession)
+		return err
+	})
+	return ok, err
+}
+
+// BackOff records a failed delivery attempt and delays the next one until until.
+func (e *Engine) BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.BackOff(ctx, t, id, msg, until.UnixMilli()) })
+}
+
+// FailSubscription stops a subscription for good with msg; subscribe resets it.
+func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.FailSubscription(ctx, t, id, msg) })
+}
+
+// StopSubscription ends a subscription without a caller, as archiving a spec does.
+func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
 }

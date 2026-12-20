@@ -58,7 +58,11 @@ func createTask(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, 
 	if err != nil {
 		return t, false, err
 	}
-	if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskCreated, nil); err != nil {
+	var detail map[string]string
+	if t.Kind == sdd.KindBlocker {
+		detail = map[string]string{"kind": string(sdd.KindBlocker)}
+	}
+	if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskCreated, detail); err != nil {
 		return t, false, err
 	}
 	if in.Status != "" && in.Status != sdd.TaskTodo {

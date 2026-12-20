@@ -27,8 +27,7 @@ func SetNow(e *Engine, now func() time.Time) { e.now = now }
 // MarkFailed puts subscription id of tenant a into the failed state with msg.
 func MarkFailed(t testing.TB, e *Engine, id int64, msg string) {
 	t.Helper()
-	err := e.st.Tx(t.Context(), func(tx *store.Tx) error { return tx.FailSubscription(t.Context(), "a", id, msg) })
-	if err != nil {
+	if err := e.FailSubscription(t.Context(), "a", id, msg); err != nil {
 		t.Fatal(err)
 	}
 }

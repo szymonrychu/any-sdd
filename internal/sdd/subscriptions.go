@@ -31,6 +31,7 @@ type Subscription struct {
 	Cursor          int64      `json:"cursor"`
 	PendingFrom     int64      `json:"pending_from,omitempty"`
 	PendingTo       int64      `json:"pending_to,omitempty"`
+	Attempts        int        `json:"attempts,omitempty"`
 	LastDeliveredAt *time.Time `json:"last_delivered_at,omitempty"`
 	LastError       string     `json:"last_error,omitempty"`
 	CreatedBy       string     `json:"created_by"`
