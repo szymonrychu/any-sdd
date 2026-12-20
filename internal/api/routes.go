@@ -334,6 +334,24 @@ func (s *Server) routes() {
 		v, err := svc.ListDecisions(r.Context(), p, f)
 		return nonNil(v), err
 	})
+	h("POST /api/v1/subscriptions", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		var in sdd.SubscribeInput
+		if err := decode(r, &in); err != nil {
+			return nil, err
+		}
+		return svc.Subscribe(r.Context(), p, in)
+	})
+	h("GET /api/v1/subscriptions", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		v, err := svc.ListSubscriptions(r.Context(), p, r.URL.Query().Get("spec"))
+		return nonNil(v), err
+	})
+	h("POST /api/v1/subscriptions/{id}/end", 200, func(p sdd.Principal, r *http.Request) (any, error) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			return nil, badRequest{"subscription id must be a number"}
+		}
+		return svc.EndSubscription(r.Context(), p, id)
+	})
 	h("GET /api/v1/history", 200, func(p sdd.Principal, r *http.Request) (any, error) {
 		f := sdd.HistoryFilter{Spec: r.URL.Query().Get("spec")}
 		after, err1 := intParam(r, "after")

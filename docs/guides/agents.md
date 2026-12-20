@@ -1,6 +1,6 @@
 # Agents
 
-An agent reaches any-sdd as an MCP server, either as a child process (stdio) or over HTTP, and can sit next to any-rag in the same client config. The 24 tools and the any-sdd skill are described in the [MCP quickstart](../quickstart/mcp-stdio.md).
+An agent reaches any-sdd as an MCP server, either as a child process (stdio) or over HTTP, and can sit next to any-rag in the same client config. The 36 tools and the any-sdd skill are described in the [MCP quickstart](../quickstart/mcp-stdio.md).
 
 ## stdio
 

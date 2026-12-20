@@ -13,8 +13,9 @@ type Comment struct {
 }
 
 // Decision is a question with options on a spec or one of its tasks.
-// Recommended and Chosen index Options; -1 means none (Chosen -1 is open).
-// ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
+// Recommended and Chosen index Options; -1 means none. A decision is open
+// while no option is chosen and no own Answer is given. InfoRequest is the
+// owner's open request for more information. ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
 // a question without an answer.
 type Decision struct {
 	ID          int64      `json:"id"`
@@ -24,6 +25,8 @@ type Decision struct {
 	Options     []string   `json:"options"`
 	Recommended int        `json:"recommended"`
 	Chosen      int        `json:"chosen"`
+	Answer      string     `json:"answer,omitempty"`
+	InfoRequest string     `json:"info_request,omitempty"`
 	Note        string     `json:"note,omitempty"`
 	ReplacedBy  int64      `json:"replaced_by,omitempty"`
 	Withdrawn   bool       `json:"withdrawn,omitempty"`
@@ -33,9 +36,9 @@ type Decision struct {
 	CreatedAt   time.Time  `json:"created_at"`
 }
 
-// Open reports whether the question waits for an answer: no option is chosen
-// and it is neither replaced nor withdrawn.
-func (d Decision) Open() bool { return d.Chosen < 0 && d.ReplacedBy == 0 && !d.Withdrawn }
+// Open reports whether the question waits for an answer: no option is chosen,
+// no own answer is given and it is neither replaced nor withdrawn.
+func (d Decision) Open() bool { return d.Chosen < 0 && d.Answer == "" && !d.Retired() }
 
 // Retired reports whether the question was replaced or withdrawn.
 func (d Decision) Retired() bool { return d.ReplacedBy != 0 || d.Withdrawn }
@@ -56,10 +59,13 @@ type DecisionInput struct {
 }
 
 // DecideInput is one action on a decision: choose an option (Chosen), mark it
-// replaced by another decision of the spec (ReplacedBy) or withdraw it. Exactly
-// one of the three is set. Note, when not empty, replaces the stored note.
+// replaced by another decision of the spec (ReplacedBy), withdraw it, give an
+// own Answer, or Ask for more information. Exactly one of the five is set.
+// Note, when not empty, replaces the stored note.
 type DecideInput struct {
 	Chosen     *int   `json:"chosen,omitempty"`
+	Answer     string `json:"answer,omitempty"`
+	Ask        string `json:"ask,omitempty"`
 	Note       string `json:"note,omitempty"`
 	ReplacedBy int64  `json:"replaced_by,omitempty"`
 	Withdraw   bool   `json:"withdraw,omitempty"`
@@ -83,10 +89,22 @@ func (in DecideInput) Validate() error {
 	if in.Withdraw {
 		n++
 	}
-	if n != 1 {
-		return invalid("give exactly one of chosen, replaced_by and withdraw")
+	if in.Answer != "" {
+		n++
+		if err := runesBetween("answer", in.Answer, 1, 2000); err != nil {
+			return err
+		}
 	}
-	return runesBetween("note", in.Note, 0, 2000)
+	if in.Ask != "" {
+		n++
+		if err := runesBetween("ask", in.Ask, 1, 2000); err != nil {
+			return err
+		}
+	}
+	if n != 1 {
+		return invalid("give exactly one of chosen, replaced_by, withdraw, answer and ask")
+	}
+	return runesBetween("note", in.Note, 0, 8000)
 }
 
 // DecisionFilter narrows ListDecisions; Open nil means any.
@@ -117,7 +135,7 @@ func (in DecisionInput) Validate() error {
 	if in.Card < 0 || in.Replaces < 0 {
 		return invalid("card and replaces must not be negative")
 	}
-	return runesBetween("note", in.Note, 0, 2000)
+	return runesBetween("note", in.Note, 0, 8000)
 }
 
 // validChoice allows -1 (none) or an index into n options.

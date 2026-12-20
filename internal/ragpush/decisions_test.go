@@ -104,3 +104,21 @@ func TestAnsweringADecisionPushesItsNewText(t *testing.T) {
 		t.Errorf("%s after the answer = %q", cardDoc, got)
 	}
 }
+
+func TestRenderShowsTheOwnAnswer(t *testing.T) {
+	at := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	spec := sdd.Spec{ID: 3, Name: "delta", Title: "Delta", Status: sdd.SpecDraft}
+	decisions := []sdd.Decision{{ID: 1, Spec: "delta", Question: "Which?", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1,
+		Answer: "something else", DecidedBy: "owner", DecidedAt: &at}}
+	docs := []sdd.Document{{DocMeta: sdd.DocMeta{Spec: "delta", Kind: sdd.DocPlan, Version: 1}, Body: "[[decision:1]]\n"}}
+	v := sdd.SpecView{Spec: spec, Docs: []sdd.DocMeta{docs[0].DocMeta}}
+	var all strings.Builder
+	for _, f := range ragpush.Render(ragpush.Input{View: v, Docs: docs, Graph: sdd.Graph{Spec: "delta"}, Decisions: decisions}) {
+		all.WriteString(f.Body)
+	}
+	for _, want := range []string{"Own answer: something else", "Answer: something else."} {
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("render lacks %q:\n%s", want, all.String())
+		}
+	}
+}

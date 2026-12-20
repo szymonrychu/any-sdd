@@ -14,6 +14,23 @@ imagePullSecrets: []
 
 replicaCount: 1
 
+# A ServiceAccount for the pod; needed by notify.token. With create false, name
+# picks an existing one.
+serviceAccount:
+  create: false
+  name: ""
+
+# Waking subscribed agents through the any-agents deliver listener (set
+# config.notify.url and add the worker role to config.server.roles): with
+# token.enabled the pod mounts a projected token of its ServiceAccount with
+# this audience, which any-agents checks with a TokenReview, and the chart sets
+# notify.token_file to it.
+notify:
+  token:
+    enabled: false
+    audience: any-agents-deliver
+    expirationSeconds: 3600
+
 # The service refuses a non-loopback listen address without OIDC unless it
 # runs with --insecure. Secure by default: set config.auth.oidc.issuer, or set
 # this true only for a private trial (the chart refuses it with an ingress).

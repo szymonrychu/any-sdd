@@ -1,0 +1,172 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+	"github.com/szymonrychu/any-sdd/internal/store"
+)
+
+// subscriber resolves who a Subscribe call is for and checks the caller may
+// do it: an agent session subscribes itself and needs the write role; anyone
+// else names the agent and needs the approve role.
+func (e *Engine) subscriber(p sdd.Principal, in sdd.SubscribeInput) (agent, session string, err error) {
+	if p.Agent != "" {
+		if in.Agent != "" && in.Agent != p.Agent {
+			return "", "", fmt.Errorf("%w: %s may subscribe only itself", sdd.ErrForbidden, p.Agent)
+		}
+		return p.Agent, p.Session, e.allow(p, sdd.RoleWrite)
+	}
+	if in.Agent == "" {
+		return "", "", fmt.Errorf("%w: agent is required", sdd.ErrInvalid)
+	}
+	return in.Agent, "", e.allow(p, sdd.RoleApprove)
+}
+
+func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session string, level int) (sdd.Subscription, error) {
+	cursor, err := tx.SpecLastSeq(ctx, p.TenantID, s.ID)
+	if err != nil {
+		return sdd.Subscription{}, err
+	}
+	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, level, cursor, p.Subject)
+}
+
+// Subscribe creates or reuses the subscription of an agent on a spec; it
+// starts after the spec's last event, and subscribing again changes the level.
+func (e *Engine) Subscribe(ctx context.Context, p sdd.Principal, in sdd.SubscribeInput) (u sdd.Subscription, err error) {
+	if err = in.Validate(); err != nil {
+		return u, err
+	}
+	agent, session, err := e.subscriber(p, in)
+	if err != nil {
+		return u, err
+	}
+	err = e.st.Tx(ctx, func(tx *store.Tx) error {
+		s, err := spec(ctx, tx, p.TenantID, in.Spec)
+		if err != nil {
+			return err
+		}
+		if err := writable(s); err != nil {
+			return err
+		}
+		u, err = upsertSubscription(ctx, tx, p, s, agent, session, in.WakeLevel())
+		return err
+	})
+	return u, err
+}
+
+// ListSubscriptions returns the subscriptions of a spec (name or S-<id>), or of
+// the whole tenant when spec is empty, oldest first.
+func (e *Engine) ListSubscriptions(ctx context.Context, p sdd.Principal, ref string) (out []sdd.Subscription, err error) {
+	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
+		var id sdd.SpecID
+		if ref != "" {
+			s, err := spec(ctx, tx, p.TenantID, ref)
+			if err != nil {
+				return err
+			}
+			id = s.ID
+		}
+		out, err = tx.ListSubscriptions(ctx, p.TenantID, id)
+		return err
+	})
+	return out, err
+}
+
+// EndSubscription ends a subscription: its own agent may, and so may an approver.
+func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64) (u sdd.Subscription, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error {
+		if u, err = tx.GetSubscription(ctx, p.TenantID, id); err != nil {
+			return err
+		}
+		switch {
+		case p.Agent == "":
+			if err := e.allow(p, sdd.RoleApprove); err != nil {
+				return err
+			}
+		case p.Agent != u.Agent:
+			return fmt.Errorf("%w: %s may end only its own subscription", sdd.ErrForbidden, p.Agent)
+		default:
+			if err := e.allow(p, sdd.RoleWrite); err != nil {
+				return err
+			}
+		}
+		if err = tx.EndSubscription(ctx, p.TenantID, id); err != nil {
+			return err
+		}
+		u.State = sdd.SubEnded
+		return nil
+	})
+	return u, err
+}
+
+// DueSubscriptions returns tenant t's active subscriptions whose next attempt
+// has come. The subscription methods that follow are trusted worker APIs: no
+// principal or role check, never exposed through sdd.Service. Each is one
+// statement guarded by the state it read, so two workers during a rollout do
+// not deliver the same batch twice; on SQLite the guards always pass.
+func (e *Engine) DueSubscriptions(ctx context.Context, t sdd.TenantID) (out []sdd.Subscription, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		out, err = tx.DueSubscriptions(ctx, t, e.now().UnixMilli())
+		return err
+	})
+	return out, err
+}
+
+// PendingSpecEvents returns at most limit events of the spec after seq, in
+// seq order and settled, with the spec's current status.
+func (e *Engine) PendingSpecEvents(ctx context.Context, t sdd.TenantID, specName string, after int64, limit int) (out []sdd.Event, status sdd.SpecStatus, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		status = s.Status
+		out, err = tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, After: after, Limit: limit})
+		return err
+	})
+	return e.settled(out), status, err
+}
+
+// AdvanceCursor moves a subscription's cursor from old to to.
+func (e *Engine) AdvanceCursor(ctx context.Context, t sdd.TenantID, id, old, to int64) (ok bool, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error { ok, err = tx.AdvanceCursor(ctx, t, id, old, to); return err })
+	return ok, err
+}
+
+// StartBatch records the events after old up to to as the batch being delivered.
+func (e *Engine) StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (ok bool, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error { ok, err = tx.StartBatch(ctx, t, id, old, to); return err })
+	return ok, err
+}
+
+// FinishBatch completes the batch ending at to. The session read before the
+// call is replaced by newSession, or cleared when the delivery spawned a new
+// session, unless a later subscribe changed it.
+func (e *Engine) FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (ok bool, err error) {
+	if spawned {
+		newSession = ""
+	}
+	err = e.st.Tx(ctx, func(tx *store.Tx) error {
+		ok, err = tx.FinishBatch(ctx, t, id, to, readSession, newSession)
+		return err
+	})
+	return ok, err
+}
+
+// BackOff records a failed delivery attempt and delays the next one until until.
+func (e *Engine) BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.BackOff(ctx, t, id, msg, until.UnixMilli()) })
+}
+
+// FailSubscription stops a subscription for good with msg; subscribe resets it.
+func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.FailSubscription(ctx, t, id, msg) })
+}
+
+// StopSubscription ends a subscription without a caller, as archiving a spec does.
+func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
+}

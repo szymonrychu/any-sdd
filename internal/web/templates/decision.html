@@ -3,14 +3,24 @@
 <input type="hidden" name="csrf" value="{{.Root.CSRF}}">
 <input type="hidden" name="back" value="{{.Root.Back}}">
 {{range $d.Choices}}<p><label><input type="radio" name="chosen" value="{{.Index}}" required{{if .Chosen}} checked{{end}}> {{.Text}}{{if .Recommended}} <em>(recommended)</em>{{end}}</label></p>
-{{end}}<p><label>Note <input type="text" name="note" value="{{$d.Note}}" maxlength="2000"></label> <button type="submit">{{if $d.Open}}Answer{{else}}Change answer{{end}}</button></p>
-</form>{{end}}
+{{end}}<p><label><input type="radio" name="chosen" value="other" required{{if $d.Answer}} checked{{end}}> Other</label> <input type="text" name="answer" value="{{$d.Answer}}" maxlength="2000" aria-label="Own answer"></p>
+<p><label>Note<br><textarea name="note" class="note" maxlength="8000">{{$d.Note}}</textarea></label></p>
+<p><button type="submit">{{if $d.Open}}Answer{{else}}Change answer{{end}}</button></p>
+</form>{{if $d.Open}}
+<form method="post" action="{{specURL $d.Spec}}/decisions/{{$d.ID}}" class="askform">
+<input type="hidden" name="csrf" value="{{.Root.CSRF}}">
+<input type="hidden" name="back" value="{{.Root.Back}}">
+<details><summary>Ask for more info</summary>
+<p><textarea name="ask" class="note" maxlength="2000" required aria-label="What do you need to know?"></textarea></p>
+<p><button type="submit">Ask for more info</button></p></details>
+</form>{{end}}{{end}}
 {{define "decision"}}{{$d := .Link}}<section class="panel decision" id="decision-{{$d.ID}}">
 <p><b>Decision {{$d.ID}}</b> <span class="badge {{if $d.Withdrawn}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
 <p>{{$d.Question}}</p>
 {{if $d.Withdrawn}}<p class="muted">This question was withdrawn.</p>
-{{else if $d.Open}}{{template "decisionform" ctx .Root $d}}
+{{else if $d.Open}}{{with $d.InfoRequest}}<p><span class="badge review">More info asked</span> <span class="pre">{{.}}</span></p>
+{{end}}{{template "decisionform" ctx .Root $d}}
 {{else}}<p>Answer: <b>{{$d.ChosenText}}</b>{{range $d.Choices}}{{if and .Chosen .Recommended}} <em>(recommended)</em>{{end}}{{end}}
-<span class="muted">by {{$d.DecidedBy}}{{with $d.DecidedAt}} on {{.Format "2006-01-02"}}{{end}}</span>{{with $d.Note}}<br>Note: {{.}}{{end}}</p>
+<span class="muted">by {{$d.DecidedBy}}{{with $d.DecidedAt}} on {{.Format "2006-01-02"}}{{end}}</span>{{with $d.Note}}<br>Note: <span class="pre">{{.}}</span>{{end}}</p>
 <details><summary>Change answer</summary>{{template "decisionform" ctx .Root $d}}</details>
 {{end}}</section>{{end}}

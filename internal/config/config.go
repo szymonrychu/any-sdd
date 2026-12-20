@@ -23,6 +23,7 @@ type Config struct {
 	UI       UI       `koanf:"ui" yaml:"ui"`             // Web UI.
 	Views    Views    `koanf:"views" yaml:"views"`       // View-model listener.
 	RAG      RAG      `koanf:"rag" yaml:"rag"`           // any-rag push target.
+	Notify   Notify   `koanf:"notify" yaml:"notify"`     // Wake target of spec subscriptions.
 }
 
 // ErrInvalid marks an error caused by invalid configuration; the CLI maps it to
@@ -45,6 +46,8 @@ type Log struct {
 type Auth struct {
 	OIDC   OIDC   `koanf:"oidc" yaml:"oidc"`     // OIDC identity provider.
 	Claims Claims `koanf:"claims" yaml:"claims"` // Claim mapping.
+
+	AgentClients map[string]string `koanf:"agent_clients" yaml:"agent_clients"` // Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may.
 }
 
 // OIDC identifies the identity provider.
@@ -144,6 +147,13 @@ type RAG struct {
 	Interval     time.Duration `koanf:"interval" yaml:"interval"`           // Pause between worker pushes, at least 1s.
 }
 
+// Notify configures waking agents about the specs they subscribed to.
+type Notify struct {
+	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set.
+	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
+	Interval  time.Duration `koanf:"interval" yaml:"interval"`     // Pause between dispatcher passes, at least 1s.
+}
+
 // Default returns the configuration used when nothing else is set.
 func Default() Config {
 	return Config{
@@ -157,6 +167,7 @@ func Default() Config {
 		Views:    Views{Listen: "127.0.0.1:8081"},
 		UI:       UI{SessionKey: varOpen + envSessionKey + "}"},
 		RAG:      RAG{Collection: "sdd", Interval: 30 * time.Second},
+		Notify:   Notify{Interval: 30 * time.Second},
 	}
 }
 

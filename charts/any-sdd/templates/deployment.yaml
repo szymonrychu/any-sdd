@@ -24,9 +24,9 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       enableServiceLinks: false
-      {{- if $feed }}
+      {{- with include "any-sdd.serviceAccountName" . }}
+      serviceAccountName: {{ . }}
       automountServiceAccountToken: false
-      serviceAccountName: {{ include "any-sdd.fullname" . }}
       {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -93,6 +93,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if .Values.notify.token.enabled }}
+            - name: notify-token
+              mountPath: /var/run/secrets/any-agents-deliver
+              readOnly: true
+            {{- end }}
             {{- if $feed }}
             - name: any-agents-projects
               mountPath: /var/run/secrets/any-agents-projects
@@ -108,6 +113,15 @@ spec:
             name: {{ include "any-sdd.fullname" . }}
         - name: tmp
           emptyDir: {}
+        {{- if .Values.notify.token.enabled }}
+        - name: notify-token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.notify.token.audience }}
+                  expirationSeconds: {{ .Values.notify.token.expirationSeconds }}
+                  path: token
+        {{- end }}
         {{- if $feed }}
         - name: any-agents-projects
           projected:

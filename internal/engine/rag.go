@@ -40,13 +40,18 @@ func (e *Engine) PendingEvents(ctx context.Context, t sdd.TenantID, after int64,
 		out, err = tx.Events(ctx, t, store.EventQuery{After: after, Limit: limit})
 		return err
 	})
+	return e.settled(out), err
+}
+
+// settled keeps the events before the first one inside the settle window.
+func (e *Engine) settled(events []sdd.Event) []sdd.Event {
 	cutoff := e.now().Add(-settleWindow)
-	for i, ev := range out {
+	for i, ev := range events {
 		if !ev.At.Before(cutoff) {
-			return out[:i], err
+			return events[:i]
 		}
 	}
-	return out, err
+	return events
 }
 
 // RAGComments returns the comments on the spec and its tasks in one read,

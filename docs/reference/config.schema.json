@@ -47,6 +47,13 @@
         "claims": {
           "$ref": "#/$defs/Claims",
           "description": "Claim mapping."
+        },
+        "agent_clients": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may."
         }
       },
       "additionalProperties": false,
@@ -124,6 +131,10 @@
         "rag": {
           "$ref": "#/$defs/RAG",
           "description": "any-rag push target."
+        },
+        "notify": {
+          "$ref": "#/$defs/Notify",
+          "description": "Wake target of spec subscriptions."
         }
       },
       "additionalProperties": false,
@@ -170,6 +181,33 @@
       "additionalProperties": false,
       "type": "object",
       "description": "Log configures the stderr logger."
+    },
+    "Notify": {
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set."
+        },
+        "token_file": {
+          "type": "string",
+          "description": "File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local)."
+        },
+        "interval": {
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "description": "Pause between dispatcher passes, at least 1s."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "description": "Notify configures waking agents about the specs they subscribed to."
     },
     "OIDC": {
       "properties": {

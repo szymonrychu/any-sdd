@@ -508,3 +508,23 @@ func TestTaskLabelsUpdate(t *testing.T) {
 	_, err := e.UpdateTask(t.Context(), writer, task.ID, sdd.TaskPatch{Labels: &bad})
 	wantErr(t, err, sdd.ErrInvalid)
 }
+
+func TestStartingATaskSubscribesTheCallingSession(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	task := newTask(t, e, "s", "a", 0)
+	other := newTask(t, e, "s", "b", 0)
+	p := agentOf("kagent/x", "s1")
+	must(e.UpdateTask(ctx, p, task.ID, taskStatus(sdd.TaskInProgress)))
+	subs := must(e.ListSubscriptions(ctx, writer, "s"))
+	if len(subs) != 1 || subs[0].Agent != "kagent/x" || subs[0].Session != "s1" || subs[0].Level != sdd.LevelWork || subs[0].State != sdd.SubActive {
+		t.Fatalf("subscriptions = %+v", subs)
+	}
+	must(e.Subscribe(ctx, p, sdd.SubscribeInput{Spec: "s", Level: sdd.LevelDelivery}))
+	p.Session = "s2"
+	must(e.UpdateTask(ctx, p, other.ID, taskStatus(sdd.TaskInProgress)))
+	subs = must(e.ListSubscriptions(ctx, writer, "s"))
+	if len(subs) != 1 || subs[0].Session != "s2" || subs[0].Level != sdd.LevelDelivery {
+		t.Fatalf("subscriptions = %+v", subs)
+	}
+}

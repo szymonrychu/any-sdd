@@ -5,6 +5,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -152,6 +153,16 @@ func event(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, kind 
 
 // record appends an event on entity in spec id with p as the actor.
 func record(ctx context.Context, tx *store.Tx, p sdd.Principal, id sdd.SpecID, entity sdd.Ref, kind sdd.EventKind, detail map[string]string) error {
+	if p.Agent != "" {
+		detail = maps.Clone(detail)
+		if detail == nil {
+			detail = map[string]string{}
+		}
+		detail["agent"] = p.Agent
+		if p.Session != "" {
+			detail["session"] = p.Session
+		}
+	}
 	_, err := tx.AppendEvent(ctx, p.TenantID, id, sdd.Event{Entity: entity, Kind: kind, Actor: p.Subject, Detail: detail})
 	return err
 }

@@ -130,3 +130,31 @@ func TestValidateServe(t *testing.T) {
 		t.Errorf("session key and client id are ui-only: %v", err)
 	}
 }
+
+func TestAWorkerNeedsRagOrNotify(t *testing.T) {
+	c := config.Default()
+	c.Server.Roles = []string{"api", "worker"}
+	if err := c.ValidateServe(); err == nil || !strings.Contains(err.Error(), "notify.url") {
+		t.Fatalf("a worker with neither target: %v", err)
+	}
+	c.Notify.URL = "https://agents.example.com"
+	if err := c.ValidateServe(); err != nil {
+		t.Fatalf("a worker with only notify.url is valid: %v", err)
+	}
+}
+
+func TestNotifyTokenOverHTTPNeedsAnInClusterHost(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"http://any-agents-server.any-agents.svc.cluster.local:8087": true,
+		"http://any-agents-server.any-agents.svc:8087":               true,
+		"http://127.0.0.1:8087":                                      true,
+		"http://agents.example.com:8087":                             false,
+	} {
+		c := config.Default()
+		c.Database.URL = "file:/tmp/x.db"
+		c.Notify.URL, c.Notify.TokenFile = url, "/tok"
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%s: err = %v, want ok=%v", url, err, ok)
+		}
+	}
+}
