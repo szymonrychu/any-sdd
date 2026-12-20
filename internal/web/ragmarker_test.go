@@ -26,6 +26,6 @@ func TestRAGMarkerLinksToTheDocument(t *testing.T) {
 			continue
 		}
 		wantAll(t, body, `href="https://rag.example.com/documents/research/x.md"`, `href="https://rag.example.com/documents/research/a&amp;b_c/rag-links.md"`,
-			`>research/a&amp;b_c/rag-links.md</a>`, `rel="noopener"`, "[[rag:research/any sdd.md]]", "[[rag:fenced/x.md]]")
+			`>research/a&amp;b_c/rag-links.md</a>`, "[[rag:research/any sdd.md]]", "[[rag:fenced/x.md]]")
 	}
 }

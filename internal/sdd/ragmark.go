@@ -25,7 +25,7 @@ func (r RAGRef) URL(base string) string {
 
 func parseRAGRef(s string) (RAGRef, bool) {
 	c, p, ok := strings.Cut(s, "/")
-	if !ok || c == "" || p == "" {
+	if !ok || c == "" || c == "." || c == ".." || p == "" {
 		return RAGRef{}, false
 	}
 	for _, seg := range strings.Split(p, "/") {
@@ -46,14 +46,35 @@ func ReplaceRAG(body string, f func(RAGRef) string) string {
 		if fenceLine(&fence, line) || !strings.Contains(line, "[[rag:") {
 			continue
 		}
-		lines[i] = ragMarker.ReplaceAllStringFunc(line, func(m string) string {
-			if ref, ok := parseRAGRef(ragMarker.FindStringSubmatch(m)[1]); ok {
-				return f(ref)
-			}
-			return m
+		lines[i] = replaceOutsideCode(line, func(seg string) string {
+			return ragMarker.ReplaceAllStringFunc(seg, func(m string) string {
+				if ref, ok := parseRAGRef(ragMarker.FindStringSubmatch(m)[1]); ok {
+					return f(ref)
+				}
+				return m
+			})
 		})
 	}
 	return strings.Join(lines, "\n")
+}
+
+// replaceOutsideCode applies f to the parts of line outside inline code spans.
+func replaceOutsideCode(line string, f func(string) string) string {
+	var b strings.Builder
+	for {
+		i := strings.IndexByte(line, '`')
+		if i < 0 {
+			break
+		}
+		n := len(line[i:]) - len(strings.TrimLeft(line[i:], "`"))
+		end := strings.Index(line[i+n:], line[i:i+n])
+		if end < 0 {
+			break
+		}
+		b.WriteString(f(line[:i]) + line[i:i+n+end+n])
+		line = line[i+n+end+n:]
+	}
+	return b.String() + f(line)
 }
 
 // RAGRefs lists the documents the markers of body name, in order, once each.
