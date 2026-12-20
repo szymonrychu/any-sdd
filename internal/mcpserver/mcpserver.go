@@ -214,7 +214,9 @@ type (
 	}
 	decideIn struct {
 		Decision   int64  `json:"decision" jsonschema:"decision id"`
-		Chosen     *int   `json:"chosen,omitempty" jsonschema:"index of the chosen option; give exactly one of chosen, replaced_by and withdraw"`
+		Chosen     *int   `json:"chosen,omitempty" jsonschema:"index of the chosen option; give exactly one of chosen, answer, ask, replaced_by and withdraw"`
+		Answer     string `json:"answer,omitempty" jsonschema:"an own answer when no option fits (1 to 2000 runes); the decision is then answered and no option is chosen"`
+		Ask        string `json:"ask,omitempty" jsonschema:"a request for more information (1 to 2000 runes); the decision stays open and shows it as info_request"`
 		Note       string `json:"note,omitempty" jsonschema:"replaces the stored note when not empty"`
 		ReplacedBy int64  `json:"replaced_by,omitempty" jsonschema:"id of a newer decision of the same spec that replaces this one; it then no longer counts as open"`
 		Withdraw   bool   `json:"withdraw,omitempty" jsonschema:"retire this decision without an answer"`
@@ -485,8 +487,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.AddDecision(ctx, p, in.Target, di)
 	})
-	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. Update the plan if the choice differs from what it assumed. Record the user's answer; on a spec you own, choose yourself within the agreed scope and say why in note."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
-		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw})
+	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), give an own answer with answer, ask for more information with ask (the decision stays open; only an open decision takes one), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. An agent answers an info_request by calling decision_add with replaces set to the asked decision, carrying the details. Update the plan if the choice differs from what it assumed. Record the user's answer; on a spec you own, choose yourself within the agreed scope and say why in note."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
+		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Answer: in.Answer, Ask: in.Ask, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw})
 	})
 	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
 		v, err := svc.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: in.Spec, Open: in.Open})

@@ -70,6 +70,9 @@ func decisionBlock(d sdd.Decision, replaces []int64) string {
 		}
 		b.WriteString("\n")
 	}
+	if d.Answer != "" {
+		fmt.Fprintf(&b, "\nOwn answer: %s\n", d.Answer)
+	}
 	if d.DecidedAt != nil {
 		fmt.Fprintf(&b, "\nAnswered by %s on %s.\n", d.DecidedBy, d.DecidedAt.UTC().Format("2006-01-02"))
 	}
@@ -95,6 +98,8 @@ func renderDecisionIndex(ds []sdd.Decision) string {
 		fmt.Fprintf(&b, ": %s", d.Question)
 		if d.Chosen >= 0 {
 			fmt.Fprintf(&b, " Answer: %s.", d.Options[d.Chosen])
+		} else if d.Answer != "" {
+			fmt.Fprintf(&b, " Answer: %s.", d.Answer)
 		}
 		b.WriteString("\n")
 	}

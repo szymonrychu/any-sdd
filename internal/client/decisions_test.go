@@ -78,3 +78,36 @@ func TestDecideAndReplacesSendOnlySetFields(t *testing.T) {
 		t.Errorf("replaces not sent: %v %s", err, body)
 	}
 }
+
+func TestDecideSendsOnlyTheGivenAction(t *testing.T) {
+	var body string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":4,"chosen":-1,"answer":"neither","info_request":"why?"}`))
+	}))
+	t.Cleanup(ts.Close)
+	c, err := client.New(ts.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	one := 1
+	if _, err := c.Decide(ctx, sdd.Principal{}, 4, sdd.DecideInput{Chosen: &one}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(body, "answer") || strings.Contains(body, "ask") {
+		t.Errorf("choose body = %s", body)
+	}
+	d, err := c.Decide(ctx, sdd.Principal{}, 4, sdd.DecideInput{Answer: "neither", Note: "details"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.TrimSpace(body) != `{"answer":"neither","note":"details"}` || d.Answer != "neither" || d.InfoRequest != "why?" {
+		t.Errorf("body = %s, decision = %+v", body, d)
+	}
+	if _, err := c.Decide(ctx, sdd.Principal{}, 4, sdd.DecideInput{Ask: "why?"}); err != nil || strings.TrimSpace(body) != `{"ask":"why?"}` {
+		t.Errorf("ask body = %s, err %v", body, err)
+	}
+}
