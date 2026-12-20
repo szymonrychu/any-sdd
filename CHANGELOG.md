@@ -4,6 +4,7 @@
 
 ### Added
 
+- Chart: `serviceAccount.create` and `serviceAccount.name`, and `notify.token.enabled` and `notify.token.audience` (default `any-agents-deliver`), which mount a projected ServiceAccount token and set `notify.token_file` to it.
 - The worker role runs a notify dispatcher when `notify.url` is set: it sends each subscription's new spec events to the any-agents deliver listener (`POST <notify.url>/wake`, bearer token from `notify.token_file`, one batch per call with an idempotency key), retrying with backoff from 30 s to 15 min. A worker needs `rag.url` or `notify.url`.
 - Spec subscriptions: `subscribe(spec, agent?, level?)`, `unsubscribe(spec, agent?)` and `subscription_list(spec?)` (and `/api/v1/subscriptions`) register an agent to be woken about a spec at one of three levels (1 watch, 2 work, 3 delivery). A session that moves a task to in_progress is subscribed at level 2 automatically.
 - A token client listed in `auth.agent_clients` acts for a kagent agent: it must send `X-Any-Sdd-Agent` and may send `X-Any-Sdd-Session`, and the events it causes record `agent` and `session` in their detail. The headers of any other token are ignored.
