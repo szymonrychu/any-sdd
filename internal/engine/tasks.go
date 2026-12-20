@@ -227,6 +227,17 @@ func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 	if err := record(ctx, tx, p, s.ID, t.Ref(), sdd.EvTaskStatus, map[string]string{"from": string(t.Status), "to": string(to)}); err != nil {
 		return err
 	}
+	if to == sdd.TaskInProgress && p.Agent != "" {
+		level := sdd.LevelWork
+		if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, p.Agent); err == nil {
+			level = u.Level
+		} else if !errors.Is(err, sdd.ErrNotFound) {
+			return err
+		}
+		if _, err := upsertSubscription(ctx, tx, p, s, p.Agent, p.Session, level); err != nil {
+			return err
+		}
+	}
 	if to != sdd.TaskInProgress || s.Status != sdd.SpecApproved {
 		return nil
 	}
