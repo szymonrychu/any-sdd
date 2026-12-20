@@ -30,6 +30,8 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 
 A line `[[decision:<id>]]` in a published document or in the document view of a card tree shows as the decision block: the question, its options with the recommended one marked, and the current answer with who gave it and when (a form to answer while open, "Change answer" once answered). The stored text keeps the line. With `server.public_url` set and the `ui` role on, the MCP instructions name the review address, so agents can hand the owner the link.
 
+A marker `[[rag:<collection>/<path>]]` in such a body shows as a link to that document on `rag.url` (as text when it is empty).
+
 Status buttons (spec page and `/edit`) offer only the allowed transitions, and review to approved only happens through approvals, which the spec page also offers as Approve and Reject buttons. Approval needs the approvers group; agents in it can approve over MCP on the user's go-ahead (in the conversation or a standing instruction) or when they own its work.
 
 ```sh ci
