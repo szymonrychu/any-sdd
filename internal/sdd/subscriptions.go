@@ -1,0 +1,68 @@
+package sdd
+
+import "time"
+
+// Wake levels of a subscription: 1 any event about the spec, 2 actionable work
+// (the default), 3 the move to done.
+const (
+	LevelWatch    = 1
+	LevelWork     = 2
+	LevelDelivery = 3
+)
+
+// SubState is the state of a subscription.
+type SubState string
+
+// Subscription states.
+const (
+	SubActive SubState = "active"
+	SubEnded  SubState = "ended"
+	SubFailed SubState = "failed"
+)
+
+// Subscription asks any-sdd to wake an agent about a spec.
+type Subscription struct {
+	ID              int64      `json:"id"`
+	Spec            string     `json:"spec"`
+	Agent           string     `json:"agent"`
+	Session         string     `json:"session,omitempty"`
+	Level           int        `json:"level"`
+	State           SubState   `json:"state"`
+	Cursor          int64      `json:"cursor"`
+	PendingFrom     int64      `json:"pending_from,omitempty"`
+	PendingTo       int64      `json:"pending_to,omitempty"`
+	LastDeliveredAt *time.Time `json:"last_delivered_at,omitempty"`
+	LastError       string     `json:"last_error,omitempty"`
+	CreatedBy       string     `json:"created_by"`
+	CreatedAt       time.Time  `json:"created_at"`
+}
+
+// SubscribeInput names the spec, the agent (empty for the calling agent) and
+// the wake level (0 for the default, LevelWork).
+type SubscribeInput struct {
+	Spec  string `json:"spec"`
+	Agent string `json:"agent,omitempty"`
+	Level int    `json:"level,omitempty"`
+}
+
+// Validate checks the agent name and the level.
+func (in SubscribeInput) Validate() error {
+	if in.Spec == "" {
+		return invalid("spec is required")
+	}
+	if in.Agent != "" && !ValidAgent(in.Agent) {
+		return invalid("agent must be <namespace>/<name>")
+	}
+	if in.Level < 0 || in.Level > LevelDelivery {
+		return invalid("level must be 1, 2 or 3")
+	}
+	return nil
+}
+
+// WakeLevel is the level, LevelWork when unset.
+func (in SubscribeInput) WakeLevel() int {
+	if in.Level == 0 {
+		return LevelWork
+	}
+	return in.Level
+}
