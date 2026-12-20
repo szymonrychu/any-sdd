@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Agents may approve specs, answer decisions and move spec statuses on the user's go-ahead or as owner of the spec's work (an agent that started one of its tasks). The `approve`, `spec_update` and `decision_decide` tool descriptions and the any-sdd skill claim flow say so; a block is recorded as a blocker task or an open decision and reported to the user.
+
 ## v0.22.0 - 2026-12-20
 
 ### Changed
