@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -138,7 +140,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			start(func(c context.Context) error { return p.Run(c, principals, cfg.RAG.Interval) })
 		}
 		if cfg.Notify.URL != "" {
-			n := &notify.Notifier{Src: e, Tenants: e.Tenants, URL: cfg.Notify.URL, TokenFile: cfg.Notify.TokenFile, Log: log}
+			n := &notify.Notifier{Src: e, HTTP: &http.Client{Timeout: 30 * time.Second}, Tenants: e.Tenants, URL: cfg.Notify.URL, TokenFile: cfg.Notify.TokenFile, Log: log}
 			start(func(c context.Context) error { return n.Run(c, cfg.Notify.Interval) })
 		}
 		defer func() {
