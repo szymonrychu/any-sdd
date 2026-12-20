@@ -1,4 +1,5 @@
 {{- include "any-sdd.validate" . -}}
+{{- $feed := dig "tenancy" "feed" "url" "" .Values.config -}}
 {{- $image := printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -97,6 +98,11 @@ spec:
               mountPath: /var/run/secrets/any-agents-deliver
               readOnly: true
             {{- end }}
+            {{- if $feed }}
+            - name: any-agents-projects
+              mountPath: /var/run/secrets/any-agents-projects
+              readOnly: true
+            {{- end }}
             {{- if include "any-sdd.usesSqlite" . }}
             - name: data
               mountPath: /data
@@ -114,6 +120,15 @@ spec:
               - serviceAccountToken:
                   audience: {{ .Values.notify.token.audience }}
                   expirationSeconds: {{ .Values.notify.token.expirationSeconds }}
+                  path: token
+        {{- end }}
+        {{- if $feed }}
+        - name: any-agents-projects
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.feed.audience | quote }}
+                  expirationSeconds: {{ .Values.feed.expirationSeconds }}
                   path: token
         {{- end }}
         {{- if include "any-sdd.usesSqlite" . }}

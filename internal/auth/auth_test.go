@@ -330,3 +330,23 @@ func TestJWKSRefetchFloor(t *testing.T) {
 		})
 	}
 }
+
+func TestFeedTenantsAreSelectableUntilDropped(t *testing.T) {
+	iss := authtest.New(t)
+	v := newVerifier(t, iss, config.Claims{Groups: "groups"}, config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{
+		{Name: "acme", Groups: []string{"acme-users"}},
+	}}, same)
+	hdr := "Bearer " + iss.Token(t, map[string]any{"groups": []any{"feed-users"}})
+	if _, err := authenticate(v, hdr, "proj"); !errors.Is(err, sdd.ErrForbidden) {
+		t.Fatalf("before feed: err = %v, want ErrForbidden", err)
+	}
+	v.SetFeed([]config.TenantConfig{{Name: "proj", Groups: []string{"feed-users"}}})
+	p, err := authenticate(v, hdr, "proj")
+	if err != nil || p.TenantID != "proj" {
+		t.Fatalf("with feed: %+v, %v", p, err)
+	}
+	v.SetFeed(nil)
+	if _, err := authenticate(v, hdr, "proj"); !errors.Is(err, sdd.ErrForbidden) {
+		t.Fatalf("after drop: err = %v, want ErrForbidden", err)
+	}
+}

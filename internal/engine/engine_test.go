@@ -308,6 +308,19 @@ func TestTenantsAreIsolated(t *testing.T) {
 	}
 }
 
+func TestTenantsFollowTheFeedSwap(t *testing.T) {
+	e, _ := newEngine(t)
+	e.SetFeed([]config.TenantConfig{{Name: "proj", Groups: []string{"g"}}})
+	got := e.Tenants()
+	if len(got) != 1 || got[0] != "proj" {
+		t.Fatalf("Tenants = %v", got)
+	}
+	e.SetFeed(nil)
+	if got := e.Tenants(); len(got) != 1 || got[0] != "default" {
+		t.Fatalf("Tenants after drop = %v", got)
+	}
+}
+
 func TestEventsCarryTheCallersAgentAndSession(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()

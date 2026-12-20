@@ -100,6 +100,7 @@ func (c Config) Validate() error {
 		}
 		t.Access.validate(&p, path+".access")
 	}
+	c.validateFeed(&p)
 	c.Access.validate(&p, "access")
 	if c.Remote.URL != "" && !httpURL(c.Remote.URL) {
 		p.add("remote.url: must be an http or https URL")
@@ -145,6 +146,39 @@ func (c Config) Validate() error {
 		p.add("notify.interval: must be at least 1s")
 	}
 	return p.err()
+}
+
+func (c Config) validateFeed(p *problems) {
+	f := c.Tenancy.Feed
+	if f.URL == "" {
+		return
+	}
+	if !httpURL(f.URL) {
+		p.add("tenancy.feed.url: must be an http or https URL")
+	}
+	if len(c.Tenancy.Tenants) == 0 {
+		p.add("tenancy.tenants: declare at least one tenant when tenancy.feed.url is set")
+	}
+	for i, r := range f.Reserved {
+		if err := CheckTenant(r); err != nil {
+			p.add("tenancy.feed.reserved[%d]: %v", i, err)
+		}
+	}
+	if f.TokenFile == "" {
+		p.add("tenancy.feed.token_file: required with tenancy.feed.url")
+	}
+	if len(f.Groups) == 0 {
+		p.add("tenancy.feed.groups: at least one group required with tenancy.feed.url")
+	}
+	if slices.Contains(f.Groups, wildcardGroup) {
+		p.add("tenancy.feed.groups: group %q is reserved for local.principal.groups", wildcardGroup)
+	}
+	if f.Every < time.Second {
+		p.add("tenancy.feed.every: must be at least 1s")
+	}
+	if f.Stale < f.Every {
+		p.add("tenancy.feed.stale: must be at least tenancy.feed.every")
+	}
 }
 
 func (a Access) validate(p *problems, path string) {

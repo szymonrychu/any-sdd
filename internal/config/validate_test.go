@@ -35,6 +35,13 @@ func TestValidateRejects(t *testing.T) {
 		{"client secret over cleartext rag url", "rag: {url: 'http://rag.example.com', client_secret: s, client_id: c, token_url: 'https://idp.example.com/token'}", "rag.client_secret"},
 		{"empty collection", "rag: {collection: ''}", "rag.collection"},
 		{"short interval", "rag: {interval: 500ms}", "rag.interval"},
+		{"feed without groups", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t}}", "tenancy.feed.groups"},
+		{"feed wildcard group", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: ['*']}}", "tenancy.feed.groups"},
+		{"feed without token file", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', groups: [g]}}", "tenancy.feed.token_file"},
+		{"feed bad url", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'feed', token_file: /t, groups: [g]}}", "tenancy.feed.url"},
+		{"feed stale under every", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: [g], every: 1m, stale: 10s}}", "tenancy.feed.stale"},
+		{"feed without declared tenants", "tenancy: {feed: {url: 'http://feed', token_file: /t, groups: [g]}}", "tenancy.tenants"},
+		{"feed bad reserved id", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: [g], reserved: ['Bad Id']}}", "tenancy.feed.reserved"},
 		{"bad log level", "log: {level: loud}", "log.level"},
 	}
 	for _, tt := range tests {

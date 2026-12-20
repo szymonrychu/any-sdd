@@ -370,9 +370,9 @@ func (p *Pusher) request(ctx context.Context, t sdd.TenantID, method, u string, 
 	return io.ReadAll(resp.Body)
 }
 
-// Run pushes for every principal, then again after every, until ctx ends. A
+// Run pushes for every principal principals returns, then again after every, until ctx ends. A
 // failed pass is logged and retried at the next tick.
-func (p *Pusher) Run(ctx context.Context, principals []sdd.Principal, every time.Duration) error {
+func (p *Pusher) Run(ctx context.Context, principals func() []sdd.Principal, every time.Duration) error {
 	log := p.Log
 	if log == nil {
 		log = slog.Default()
@@ -380,7 +380,7 @@ func (p *Pusher) Run(ctx context.Context, principals []sdd.Principal, every time
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
-		for _, pr := range principals {
+		for _, pr := range principals() {
 			if rep, err := p.Push(ctx, pr); err != nil && ctx.Err() == nil {
 				log.Warn("rag push failed", "tenant", pr.TenantID, "err", err)
 			} else if rep.Files > 0 {
