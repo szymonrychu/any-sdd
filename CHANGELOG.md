@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.20.0 - 2026-12-20
+
 ### Added
 
 - The spec tasks map has a Fullscreen toggle (Escape leaves it) that fills the window with the toolbar, legend and info panel.
