@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v0.21.0 - 2026-12-20
+
+### Added
+
+- Board cards can be dragged on touch screens: a long press lifts a card, dropping it on another lane changes its status, dropping it within its lane changes its rank, and the board scrolls at its edges during a drag.
+
 ## v0.20.0 - 2026-12-20
 
 ### Added
