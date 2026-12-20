@@ -140,7 +140,7 @@ type RAG struct {
 // Notify configures waking agents about the specs they subscribed to.
 type Notify struct {
 	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set.
-	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback.
+	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
 	Interval  time.Duration `koanf:"interval" yaml:"interval"`     // Pause between dispatcher passes, at least 1s.
 }
 

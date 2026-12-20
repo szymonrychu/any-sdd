@@ -46,5 +46,5 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `rag.collection` | `ANY_SDD_RAG__COLLECTION` | string | `sdd` | any-rag collection the rendered documents are uploaded to. |
 | `rag.interval` | `ANY_SDD_RAG__INTERVAL` | duration | `30s` | Pause between worker pushes, at least 1s. |
 | `notify.url` | `ANY_SDD_NOTIFY__URL` | string |  | Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set. |
-| `notify.token_file` | `ANY_SDD_NOTIFY__TOKEN_FILE` | string |  | File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback. |
+| `notify.token_file` | `ANY_SDD_NOTIFY__TOKEN_FILE` | string |  | File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local). |
 | `notify.interval` | `ANY_SDD_NOTIFY__INTERVAL` | duration | `30s` | Pause between dispatcher passes, at least 1s. |

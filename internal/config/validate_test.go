@@ -135,3 +135,18 @@ func TestAWorkerNeedsRagOrNotify(t *testing.T) {
 		t.Fatalf("a worker with only notify.url is valid: %v", err)
 	}
 }
+
+func TestNotifyTokenOverHTTPNeedsAnInClusterHost(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"http://any-agents-server.any-agents.svc.cluster.local:8087": true,
+		"http://any-agents-server.any-agents.svc:8087":               true,
+		"http://127.0.0.1:8087":                                      true,
+		"http://agents.example.com:8087":                             false,
+	} {
+		c := config.Default()
+		c.Notify.URL, c.Notify.TokenFile = url, "/tok"
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("%s: err = %v, want ok=%v", url, err, ok)
+		}
+	}
+}

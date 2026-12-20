@@ -190,7 +190,7 @@
         },
         "token_file": {
           "type": "string",
-          "description": "File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback."
+          "description": "File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local)."
         },
         "interval": {
           "oneOf": [

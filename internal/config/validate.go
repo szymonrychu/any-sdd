@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -137,7 +138,7 @@ func (c Config) Validate() error {
 	}
 	if c.Notify.URL != "" && !httpURL(c.Notify.URL) {
 		p.add("notify.url: must be an http or https URL")
-	} else if u, err := url.Parse(c.Notify.URL); c.Notify.TokenFile != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) {
+	} else if u, err := url.Parse(c.Notify.URL); c.Notify.TokenFile != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) && !inCluster(u.Hostname()) {
 		p.add("notify.token_file: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
 	if c.Notify.Interval < time.Second {
@@ -161,6 +162,11 @@ func (c Config) validateRoles(p *problems) {
 	for i, r := range c.Server.Roles {
 		p.oneOf(fmt.Sprintf("server.roles[%d]", i), r, roles...)
 	}
+}
+
+// inCluster reports whether host is a Kubernetes service name (.svc or .svc.cluster.local).
+func inCluster(host string) bool {
+	return strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".svc.cluster.local")
 }
 
 // Loopback reports whether host is localhost or a loopback IP.
