@@ -122,8 +122,10 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 }
 
 // Decide chooses an option of an existing decision (choosing again changes
-// it), marks it replaced by a newer decision of its spec, or withdraws it. A
-// replaced or withdrawn decision accepts no further action (sdd.ErrConflict).
+// it), records an own answer, marks it replaced by a newer decision of its
+// spec, or withdraws it. Ask stores a request for more information and only an
+// open decision takes one. A replaced or withdrawn decision accepts no further
+// action (sdd.ErrConflict).
 func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.DecideInput) (d sdd.Decision, err error) {
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
 		if err := in.Validate(); err != nil {
@@ -160,6 +162,19 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 			if err := tx.SetDecision(ctx, p.TenantID, id, *in.Chosen, in.Note, p.Subject); err != nil {
+				return err
+			}
+		case in.Answer != "":
+			op = "answered"
+			if err := tx.SetDecisionAnswer(ctx, p.TenantID, id, in.Answer, in.Note, p.Subject); err != nil {
+				return err
+			}
+		case in.Ask != "":
+			if !d.Open() {
+				return fmt.Errorf("%w: decision %d is already answered", sdd.ErrConflict, id)
+			}
+			op = "info_requested"
+			if err := tx.SetInfoRequest(ctx, p.TenantID, id, in.Ask); err != nil {
 				return err
 			}
 		case in.ReplacedBy != 0:
@@ -223,6 +238,11 @@ func decisionDetail(d sdd.Decision, op string) map[string]string {
 	m := map[string]string{"decision": strconv.FormatInt(d.ID, 10), "op": op}
 	if d.Chosen >= 0 {
 		m["chosen"] = d.Options[d.Chosen]
+	} else if d.Answer != "" {
+		m["chosen"] = d.Answer
+	}
+	if d.InfoRequest != "" {
+		m["request"] = d.InfoRequest
 	}
 	if d.ReplacedBy != 0 {
 		m["replaced_by"] = strconv.FormatInt(d.ReplacedBy, 10)

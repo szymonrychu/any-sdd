@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"database/sql"
 	"strconv"
 	"strings"
 	"testing"
@@ -275,4 +276,74 @@ func TestDecisionCardClosesAnOpenCodeFenceBeforeTheMarker(t *testing.T) {
 			}
 		})
 	}
+}
+
+func decisionOps(t *testing.T, path string) []string {
+	t.Helper()
+	db := must(sql.Open("sqlite", "file:"+path+"?mode=ro"))
+	defer func() { _ = db.Close() }()
+	rows := must(db.QueryContext(t.Context(), `SELECT detail FROM events WHERE kind = 'decision' ORDER BY seq`))
+	defer func() { _ = rows.Close() }()
+	var out []string
+	for rows.Next() {
+		var s string
+		must(s, rows.Scan(&s))
+		out = append(out, s)
+	}
+	return out
+}
+
+func TestAnswerAndChoiceReplaceEachOther(t *testing.T) {
+	e, path := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "t", 0)
+	d := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "Which?", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1}))
+	zero := 0
+	must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Chosen: &zero}))
+	got := must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Answer: "neither", Note: strings.Repeat("n", 8000)}))
+	if got.Chosen != -1 || got.Answer != "neither" || got.Open() || len([]rune(got.Note)) != 8000 {
+		t.Errorf("answered = %+v", got)
+	}
+	got = must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Chosen: &zero}))
+	if got.Chosen != 0 || got.Answer != "" || got.Open() {
+		t.Errorf("chosen after answer = %+v", got)
+	}
+	must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Answer: "neither"}))
+	ops := decisionOps(t, path)
+	if len(ops) != 5 || !strings.Contains(ops[2], `"op":"answered"`) || !strings.Contains(ops[2], `"chosen":"neither"`) || !strings.Contains(ops[3], `"op":"decided"`) {
+		t.Errorf("events = %q", ops)
+	}
+	_, err := e.Decide(ctx, writer, d.ID, sdd.DecideInput{Answer: "x", Note: strings.Repeat("n", 8001)})
+	wantErr(t, err, sdd.ErrInvalid)
+}
+
+func TestAskKeepsTheDecisionOpenUntilAnswered(t *testing.T) {
+	e, path := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "t", 0)
+	d := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "Which?", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1}))
+	got := must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Ask: "what does a cost?"}))
+	if !got.Open() || got.InfoRequest != "what does a cost?" {
+		t.Errorf("asked = %+v", got)
+	}
+	if ops := decisionOps(t, path); len(ops) != 2 || !strings.Contains(ops[1], `"op":"info_requested"`) || !strings.Contains(ops[1], `"request":"what does a cost?"`) {
+		t.Errorf("events = %q", ops)
+	}
+	got = must(e.Decide(ctx, writer, d.ID, sdd.DecideInput{Answer: "own"}))
+	if got.InfoRequest != "" || got.Open() {
+		t.Errorf("answered = %+v", got)
+	}
+	_, err := e.Decide(ctx, writer, d.ID, sdd.DecideInput{Ask: "again?"})
+	wantErr(t, err, sdd.ErrConflict)
+
+	zero := 0
+	chosen := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "Q?", Options: []string{"a", "b"}, Recommended: 0, Chosen: 0}))
+	_, err = e.Decide(ctx, writer, chosen.ID, sdd.DecideInput{Ask: "why?"})
+	wantErr(t, err, sdd.ErrConflict)
+	must(e.Decide(ctx, writer, chosen.ID, sdd.DecideInput{Chosen: &zero}))
+
+	gone := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "Q2?", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1}))
+	must(e.Decide(ctx, writer, gone.ID, sdd.DecideInput{Withdraw: true}))
+	_, err = e.Decide(ctx, writer, gone.ID, sdd.DecideInput{Ask: "why?"})
+	wantErr(t, err, sdd.ErrConflict)
 }
