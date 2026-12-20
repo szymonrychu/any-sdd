@@ -19,6 +19,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/ragpush"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/skills"
+	"github.com/szymonrychu/any-sdd/internal/tenancyfeed"
 	"github.com/szymonrychu/any-sdd/internal/web"
 )
 
@@ -84,6 +85,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		return err
 	}
 	defer func() { err = errors.Join(err, e.Close()) }()
+	swaps := []func([]config.TenantConfig){e.SetFeed}
 	o := api.Options{Log: log, Ready: e.Ping, Auth: api.Local(e.LocalPrincipal())}
 	var login *web.OIDC
 	if iss := cfg.Auth.OIDC.Issuer; iss != "" {
@@ -92,6 +94,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			return err
 		}
 		o.Auth, o.Tenants = v.Authenticate, v.ListTenants
+		swaps = append(swaps, v.SetFeed)
 		o.Resource = api.NewProtectedResource(cfg.Server.PublicURL, iss)
 		if cfg.Server.Has(config.RoleUI) {
 			login, err = web.NewOIDC(ctx, web.OIDCConfig{
@@ -103,6 +106,26 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 				return err
 			}
 		}
+	}
+	if fc := cfg.Tenancy.Feed; fc.URL != "" && tenant == "" {
+		declared := make([]string, 0, len(cfg.Tenancy.Tenants)+1)
+		declared = append(declared, cfg.Tenancy.DefaultTenant)
+		for _, t := range cfg.Tenancy.Tenants {
+			declared = append(declared, t.Name)
+		}
+		fol := tenancyfeed.New(tenancyfeed.Options{
+			URL: fc.URL, TokenFile: fc.TokenFile, Every: fc.Every, Stale: fc.Stale, Groups: fc.Groups,
+			Reserved: fc.Reserved, Declared: declared, Log: log,
+			Apply: func(t []config.TenantConfig) {
+				for _, swap := range swaps {
+					swap(t)
+				}
+			},
+		})
+		fctx, stopFeed := context.WithCancel(ctx)
+		feedDone := make(chan struct{})
+		go func() { fol.Run(fctx); close(feedDone) }()
+		defer func() { stopFeed(); <-feedDone }()
 	}
 	if cfg.Server.Has(config.RoleAPI) {
 		o.Service = e
@@ -122,9 +145,12 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 	if cfg.Server.Has(config.RoleWorker) {
 		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
 			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL}
-		var principals []sdd.Principal
-		for _, t := range e.Tenants() {
-			principals = append(principals, sdd.Principal{Subject: "any-sdd-worker", TenantID: t, AllGroups: true})
+		principals := func() []sdd.Principal {
+			var out []sdd.Principal
+			for _, t := range e.Tenants() {
+				out = append(out, sdd.Principal{Subject: "any-sdd-worker", TenantID: t, AllGroups: true})
+			}
+			return out
 		}
 		wctx, stopWorker := context.WithCancel(ctx)
 		done := make(chan error, 1)

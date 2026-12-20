@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
@@ -58,6 +59,7 @@ type Verifier struct {
 	audience string
 	claims   config.Claims
 	tenancy  config.Tenancy
+	feed     atomic.Pointer[[]config.TenantConfig]
 	resolve  func(sdd.Principal) sdd.Principal
 	now      func() time.Time
 }
@@ -128,15 +130,16 @@ func (v *Verifier) ListTenants(r *http.Request) ([]string, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
+	ten := v.live()
 	granted := []string{}
-	if len(v.tenancy.Tenants) == 0 && p.TenantID != "" {
+	if len(ten.Tenants) == 0 && p.TenantID != "" {
 		granted = append(granted, string(p.TenantID))
 	}
 	for _, t := range v.Tenants(p.Groups) {
 		granted = append(granted, string(t))
 	}
-	if slices.Contains(granted, v.tenancy.DefaultTenant) {
-		return granted, v.tenancy.DefaultTenant, nil
+	if slices.Contains(granted, ten.DefaultTenant) {
+		return granted, ten.DefaultTenant, nil
 	}
 	return granted, "", nil
 }
@@ -188,18 +191,30 @@ func (v *Verifier) Identify(r *http.Request) (sdd.Principal, error) {
 // them it is left empty and Select sets it per request.
 func (v *Verifier) MapClaims(claims map[string]any, subject string) sdd.Principal {
 	p := sdd.Principal{Subject: subject, Groups: v.groups(claims)}
-	if len(v.tenancy.Tenants) == 0 {
-		p.TenantID = sdd.TenantID(v.tenancy.DefaultTenant)
+	if ten := v.live(); len(ten.Tenants) == 0 {
+		p.TenantID = sdd.TenantID(ten.DefaultTenant)
 	}
 	// AllGroups stays false: only the local loader grants the wildcard.
 	return p
+}
+
+// SetFeed replaces the tenants that follow the projects feed; they are read
+// after the declared ones by every later call.
+func (v *Verifier) SetFeed(tenants []config.TenantConfig) { v.feed.Store(&tenants) }
+
+func (v *Verifier) live() config.Tenancy {
+	t := v.tenancy
+	if f := v.feed.Load(); f != nil {
+		t.Tenants = append(slices.Clone(t.Tenants), *f...)
+	}
+	return t
 }
 
 // Tenants lists, in config order, the tenants of tenancy.tenants that groups
 // (mapped, as in a principal) grant; nil without tenancy.tenants.
 func (v *Verifier) Tenants(groups []string) []sdd.TenantID {
 	var out []sdd.TenantID
-	for _, t := range v.tenancy.Tenants {
+	for _, t := range v.live().Tenants {
 		if slices.ContainsFunc(t.Groups, func(g string) bool { return slices.Contains(groups, g) }) {
 			out = append(out, sdd.TenantID(t.Name))
 		}
@@ -214,7 +229,8 @@ func (v *Verifier) Tenants(groups []string) []sdd.TenantID {
 // selection that is not granted is sdd.ErrForbidden. Without tenancy.tenants
 // p is returned as is and selected ignored.
 func (v *Verifier) Select(p sdd.Principal, selected string) (sdd.Principal, error) {
-	if len(v.tenancy.Tenants) == 0 {
+	ten := v.live()
+	if len(ten.Tenants) == 0 {
 		if p.TenantID == "" {
 			return sdd.Principal{}, fmt.Errorf("%w: no tenant", sdd.ErrForbidden)
 		}
@@ -230,8 +246,8 @@ func (v *Verifier) Select(p sdd.Principal, selected string) (sdd.Principal, erro
 		p.TenantID = granted[0]
 	case len(granted) == 0:
 		return sdd.Principal{}, fmt.Errorf("%w: no tenant granted", sdd.ErrForbidden)
-	case slices.Contains(granted, sdd.TenantID(v.tenancy.DefaultTenant)):
-		p.TenantID = sdd.TenantID(v.tenancy.DefaultTenant)
+	case slices.Contains(granted, sdd.TenantID(ten.DefaultTenant)):
+		p.TenantID = sdd.TenantID(ten.DefaultTenant)
 	default:
 		return sdd.Principal{}, fmt.Errorf("%w: several tenants granted, select one with %s", sdd.ErrForbidden, sdd.TenantHeader)
 	}

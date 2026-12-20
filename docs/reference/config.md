@@ -24,6 +24,12 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `tenancy.tenants[].access.writers` | YAML only | list of string |  | Groups allowed to create and change specs, documents and tasks. |
 | `tenancy.tenants[].access.approvers` | YAML only | list of string |  | Groups allowed to approve or reject a spec in review. |
 | `tenancy.tenants[].access.admins` | YAML only | list of string |  | Groups with every role. |
+| `tenancy.feed.url` | `ANY_SDD_TENANCY__FEED__URL` | string |  | Base URL of the projects feed; the service calls GET <url>/projects. Empty turns the feed off. |
+| `tenancy.feed.token_file` | `ANY_SDD_TENANCY__FEED__TOKEN_FILE` | string |  | File with the projected service account token sent as the bearer token; read on every poll. |
+| `tenancy.feed.every` | `ANY_SDD_TENANCY__FEED__EVERY` | duration | `30s` | Pause between polls, at least 1s. |
+| `tenancy.feed.stale` | `ANY_SDD_TENANCY__FEED__STALE` | duration | `5m0s` | After this long without a successful poll the feed tenants are dropped; declared tenants stay. At least every. |
+| `tenancy.feed.groups` | `ANY_SDD_TENANCY__FEED__GROUPS` | list of string |  | Token groups admitted to every feed tenant; at least one, never *. |
+| `tenancy.feed.reserved` | `ANY_SDD_TENANCY__FEED__RESERVED` | list of string |  | Tenant ids the feed may never add. |
 | `access.readers` | `ANY_SDD_ACCESS__READERS` | list of string |  | Groups allowed to read specs, documents and tasks. |
 | `access.writers` | `ANY_SDD_ACCESS__WRITERS` | list of string |  | Groups allowed to create and change specs, documents and tasks. |
 | `access.approvers` | `ANY_SDD_ACCESS__APPROVERS` | list of string |  | Groups allowed to approve or reject a spec in review. |

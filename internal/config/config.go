@@ -65,6 +65,17 @@ type Claims struct {
 type Tenancy struct {
 	DefaultTenant string         `koanf:"default_tenant" yaml:"default_tenant"` // Tenant used when no tenants are declared.
 	Tenants       []TenantConfig `koanf:"tenants" yaml:"tenants"`               // Tenants declared in config, merged by name across layers; a caller selects one of those its groups admit; enabled: false removes one.
+	Feed          TenancyFeed    `koanf:"feed" yaml:"feed"`                     // Projects feed that adds tenants at run time.
+}
+
+// TenancyFeed follows the any-agents projects feed: every project id it lists becomes a tenant. Off when url is empty.
+type TenancyFeed struct {
+	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the projects feed; the service calls GET <url>/projects. Empty turns the feed off.
+	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File with the projected service account token sent as the bearer token; read on every poll.
+	Every     time.Duration `koanf:"every" yaml:"every"`           // Pause between polls, at least 1s.
+	Stale     time.Duration `koanf:"stale" yaml:"stale"`           // After this long without a successful poll the feed tenants are dropped; declared tenants stay. At least every.
+	Groups    []string      `koanf:"groups" yaml:"groups"`         // Token groups admitted to every feed tenant; at least one, never *.
+	Reserved  []string      `koanf:"reserved" yaml:"reserved"`     // Tenant ids the feed may never add.
 }
 
 // TenantConfig declares one tenant and the groups admitted to it.
@@ -141,7 +152,7 @@ func Default() Config {
 		Database: Database{Driver: "sqlite"},
 		Log:      Log{Level: "info", Format: "text"},
 		Auth:     Auth{Claims: Claims{Groups: "groups"}},
-		Tenancy:  Tenancy{DefaultTenant: "default"},
+		Tenancy:  Tenancy{DefaultTenant: "default", Feed: TenancyFeed{Every: 30 * time.Second, Stale: 5 * time.Minute}},
 		Local:    Local{Principal: Principal{Subject: "local", Groups: []string{"*"}}},
 		Server:   Server{Listen: "127.0.0.1:8080", Roles: []string{string(RoleAPI), string(RoleMCP), string(RoleUI)}},
 		Views:    Views{Listen: "127.0.0.1:8081"},

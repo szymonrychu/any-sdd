@@ -94,6 +94,7 @@ func (c Config) Validate() error {
 		}
 		t.Access.validate(&p, path+".access")
 	}
+	c.Tenancy.Feed.validate(&p)
 	c.Access.validate(&p, "access")
 	if c.Remote.URL != "" && !httpURL(c.Remote.URL) {
 		p.add("remote.url: must be an http or https URL")
@@ -131,6 +132,30 @@ func (c Config) Validate() error {
 		p.add("rag.interval: must be at least 1s")
 	}
 	return p.err()
+}
+
+func (f TenancyFeed) validate(p *problems) {
+	if f.URL == "" {
+		return
+	}
+	if !httpURL(f.URL) {
+		p.add("tenancy.feed.url: must be an http or https URL")
+	}
+	if f.TokenFile == "" {
+		p.add("tenancy.feed.token_file: required with tenancy.feed.url")
+	}
+	if len(f.Groups) == 0 {
+		p.add("tenancy.feed.groups: at least one group required with tenancy.feed.url")
+	}
+	if slices.Contains(f.Groups, wildcardGroup) {
+		p.add("tenancy.feed.groups: group %q is reserved for local.principal.groups", wildcardGroup)
+	}
+	if f.Every < time.Second {
+		p.add("tenancy.feed.every: must be at least 1s")
+	}
+	if f.Stale < f.Every {
+		p.add("tenancy.feed.stale: must be at least tenancy.feed.every")
+	}
 }
 
 func (a Access) validate(p *problems, path string) {

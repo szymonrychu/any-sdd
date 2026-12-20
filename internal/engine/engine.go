@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/config"
@@ -20,6 +21,7 @@ type Engine struct {
 	st     *store.Store
 	tenant sdd.TenantID // the local tenant, "" when opened for every tenant
 	now    func() time.Time
+	feed   atomic.Pointer[[]config.TenantConfig]
 }
 
 var _ sdd.Service = (*Engine)(nil)
@@ -63,14 +65,25 @@ func (e *Engine) Resolve(p sdd.Principal) sdd.Principal {
 	return p
 }
 
-// Tenants lists the tenants served: the local one, else the declared ones,
-// else the default tenant.
+// SetFeed replaces the tenants that follow the projects feed.
+func (e *Engine) SetFeed(tenants []config.TenantConfig) { e.feed.Store(&tenants) }
+
+func (e *Engine) tenantConfigs() []config.TenantConfig {
+	out := e.cfg.Tenancy.Tenants
+	if f := e.feed.Load(); f != nil {
+		out = append(slices.Clone(out), *f...)
+	}
+	return out
+}
+
+// Tenants lists the tenants served: the local one, else the declared ones and
+// the feed's, else the default tenant.
 func (e *Engine) Tenants() []sdd.TenantID {
 	if e.tenant != "" {
 		return []sdd.TenantID{e.tenant}
 	}
 	var out []sdd.TenantID
-	for _, tc := range e.cfg.Tenancy.Tenants {
+	for _, tc := range e.tenantConfigs() {
 		out = append(out, sdd.TenantID(tc.Name))
 	}
 	if out == nil {
@@ -82,7 +95,7 @@ func (e *Engine) Tenants() []sdd.TenantID {
 // access is the tenant's own access block when non-empty, else the top-level one.
 func (e *Engine) access(t sdd.TenantID) sdd.Access {
 	a := e.cfg.Access
-	for _, tc := range e.cfg.Tenancy.Tenants {
+	for _, tc := range e.tenantConfigs() {
 		if sdd.TenantID(tc.Name) == t && !tc.Access.IsZero() {
 			a = tc.Access
 		}
