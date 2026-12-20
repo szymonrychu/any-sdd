@@ -32,10 +32,10 @@ type docCard struct {
 }
 
 // flattenCards lists the tree depth first with the heading level of each card.
-func flattenCards(tree []sdd.OutlineNode, byID map[int64]sdd.Decision) []docCard {
+func flattenCards(tree []sdd.OutlineNode, env bodyEnv) []docCard {
 	var out []docCard
 	sdd.WalkCards(tree, func(level int, n sdd.OutlineNode) {
-		out = append(out, docCard{ID: n.ID, Level: level, Title: n.Title, Parts: bodyParts(n.Body, byID)})
+		out = append(out, docCard{ID: n.ID, Level: level, Title: n.Title, Parts: bodyParts(n.Body, env)})
 	})
 	return out
 }
@@ -95,6 +95,7 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return err
 	}
+	env := bodyEnv{byID, h.o.RAGURL}
 	data := map[string]any{
 		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
 		"TopicQuery": url.QueryEscape(key.Topic), "Versions": vp.Metas, "Version": vp.N,
@@ -102,7 +103,7 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	}
 	ip := sdd.ImplPlan{}
 	if vp.N > 0 {
-		data["Parts"] = bodyParts(vp.Doc.Body, byID)
+		data["Parts"] = bodyParts(vp.Doc.Body, env)
 		if vp.Doc.ImplPlan != nil {
 			ip = *vp.Doc.ImplPlan
 		}
@@ -122,7 +123,7 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 				ip = *d.ImplPlan
 			}
 		}
-		data["Cards"] = flattenCards(tree, byID)
+		data["Cards"] = flattenCards(tree, env)
 		data["Plan"], data["Constraints"], data["ReviewFocus"] = ip, strings.Join(ip.Constraints, "\n"), strings.Join(ip.ReviewFocus, "\n")
 	}
 	h.render(w, r, http.StatusOK, "outlinedoc.html", data)
@@ -174,10 +175,10 @@ type outCard struct {
 // versionCards turns a parsed published version into the rows the tree
 // template draws: no IDs, no state, nothing to edit. It returns the rows and
 // the depth of the deepest card.
-func versionCards(n sdd.CardNode, byID map[int64]sdd.Decision) (cards []outCard, depth int) {
-	c := outCard{Card: sdd.Card{Title: n.Title}, Parts: bodyParts(n.Body, byID)}
+func versionCards(n sdd.CardNode, env bodyEnv) (cards []outCard, depth int) {
+	c := outCard{Card: sdd.Card{Title: n.Title}, Parts: bodyParts(n.Body, env)}
 	for _, k := range n.Children {
-		kids, d := versionCards(k, byID)
+		kids, d := versionCards(k, env)
 		c.Kids = append(c.Kids, kids...)
 		depth = max(depth, d)
 	}
@@ -239,7 +240,7 @@ func intParam(r *http.Request, name string) int {
 
 // buildTree marks every card relative to the active one and returns the
 // tree, the active card and the depth of the deepest card (1 for a lone root).
-func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int, byID map[int64]sdd.Decision) (tree []outCard, act *outCard, depth int) {
+func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int, env bodyEnv) (tree []outCard, act *outCard, depth int) {
 	parent := map[int]int{}
 	sdd.WalkCards(roots, func(_ int, n sdd.OutlineNode) {
 		for _, c := range n.Children {
@@ -267,7 +268,7 @@ func buildTree(roots []sdd.OutlineNode, key sdd.CardKey, active, zoom int, byID 
 		out := make([]outCard, len(ns))
 		last := -1
 		for i, n := range ns {
-			c := outCard{Card: n.Card, Dim: dim || (d == 2 && branch != 0 && n.ID != branch), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID), Parts: bodyParts(n.Body, byID)}
+			c := outCard{Card: n.Card, Dim: dim || (d == 2 && branch != 0 && n.ID != branch), Href: outlineQuery(key, n.ID, zoom), Zoom: outlineQuery(key, n.ID, n.ID), Parts: bodyParts(n.Body, env)}
 			switch {
 			case n.ID == active:
 				c.State = "active"
@@ -338,6 +339,7 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if err != nil {
 		return err
 	}
+	env := bodyEnv{byID, h.o.RAGURL}
 	base := specURL(spec) + "/outline/" + string(key.Kind)
 	data := map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
@@ -348,7 +350,7 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 		if err != nil {
 			return err
 		}
-		cards, depth := versionCards(root, byID)
+		cards, depth := versionCards(root, env)
 		vq := versionQuery(key.Topic, vp.N)
 		data["ReadOnly"], data["Tree"], data["Cols"] = true, cards, min(depth, 8)
 		data["Query"], data["DocHref"] = vq, base+"/doc"+vq
@@ -370,7 +372,7 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if findCard(roots, active) == nil && len(roots) > 0 {
 		active = roots[0].ID
 	}
-	cards, act, depth := buildTree(roots, key, active, zoom, byID)
+	cards, act, depth := buildTree(roots, key, active, zoom, env)
 	data["Tree"], data["Active"], data["Empty"], data["Zoom"] = cards, act, len(tree) == 0, zoom
 	data["IsRoot"] = len(tree) > 0 && active == tree[0].ID
 	// An empty tree offers to import its latest published document.

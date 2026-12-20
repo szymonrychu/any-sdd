@@ -4,6 +4,7 @@ import (
 	"html/template"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -56,19 +57,40 @@ type bodyPart struct {
 	Decision *decisionView
 }
 
-// bodyParts renders body, replacing each marker of a decision in byID with its
-// block. A marker of any other decision stays as the text it is.
-func bodyParts(body string, byID map[int64]sdd.Decision) []bodyPart {
+// bodyEnv is what resolves the markers of a body: the decisions of the spec and
+// the any-rag URL ("" shows a rag marker as text).
+type bodyEnv struct {
+	decisions map[int64]sdd.Decision
+	ragURL    string
+}
+
+// ragMarkdown turns each rag marker of text into a link to its document; with
+// no URL the markers stay as text.
+func (e bodyEnv) ragMarkdown(text string) string {
+	if e.ragURL == "" {
+		return text
+	}
+	return sdd.ReplaceRAG(text, func(r sdd.RAGRef) string {
+		return "[" + markdownEscaper.Replace(r.String()) + "](" + r.URL(e.ragURL) + ")"
+	})
+}
+
+var markdownEscaper = strings.NewReplacer(`\`, `\\`, "`", "\\`", "*", `\*`, "_", `\_`, "[", `\[`, "<", `\<`, "&", `\&`, "~", `\~`)
+
+// bodyParts renders body, replacing each marker of a decision in env with its
+// block and each rag marker with a link. A marker of any other decision stays
+// as the text it is.
+func bodyParts(body string, env bodyEnv) []bodyPart {
 	var out []bodyPart
 	text := ""
 	flush := func() {
 		if text != "" {
-			out = append(out, bodyPart{HTML: renderMarkdown(text)})
+			out = append(out, bodyPart{HTML: renderMarkdown(env.ragMarkdown(text))})
 			text = ""
 		}
 	}
 	for _, part := range sdd.SplitDecisions(body) {
-		d, replaces, ok := sdd.ResolveDecision(byID, part.Decision)
+		d, replaces, ok := sdd.ResolveDecision(env.decisions, part.Decision)
 		switch {
 		case part.Decision == 0:
 			text += part.Text

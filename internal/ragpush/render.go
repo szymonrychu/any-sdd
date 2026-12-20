@@ -18,6 +18,10 @@ type File struct {
 	Path string
 	Body string
 	Meta map[string]string
+	// Linked marks a document whose rag markers are kept as derived_from
+	// links; Refs are the documents its markers name.
+	Linked bool
+	Refs   []sdd.RAGRef
 }
 
 // docFile maps a document kind to its file name under specs/<name>/.
@@ -37,6 +41,7 @@ type Input struct {
 	Decisions []sdd.Decision
 	Comments  []sdd.Comment
 	Links     Links
+	RAGURL    string // any-rag base URL for rag markers; empty writes <collection>/<path>
 }
 
 // Links builds UI links: Base is the public URL of the any-sdd UI (empty for
@@ -100,6 +105,10 @@ func Render(in Input) []File {
 		}
 		out = append(out, File{Path: "specs/" + name + "/" + base + ".md", Body: body, Meta: meta})
 	}
+	linked := func(raw string) {
+		f := &out[len(out)-1]
+		f.Linked, f.Refs = true, sdd.RAGRefs(raw)
+	}
 	add("index", "index", renderIndex(in))
 	docs := map[sdd.CardKey]*sdd.Document{}
 	var keys []sdd.CardKey
@@ -119,6 +128,7 @@ func Render(in Input) []File {
 		if len(tree) == 0 {
 			if latest != nil {
 				add(string(k.Kind), base, renderDoc(in, *latest, byID))
+				linked(latest.Body)
 			}
 			continue
 		}
@@ -132,6 +142,7 @@ func Render(in Input) []File {
 					extra = append(extra, "sdd_version", strconv.Itoa(latest.Version))
 				}
 				add("card", base+"/card-"+strconv.Itoa(n.ID), renderCard(in, k, latest, p, byID), extra...)
+				linked(n.Body)
 				walk(n.Children, p)
 			}
 		}
@@ -243,7 +254,7 @@ func renderDoc(in Input, d sdd.Document, byID map[int64]sdd.Decision) string {
 	kindTitle(&b, k, in.View.Spec)
 	idLines(&b, in, k, &d, 0, "")
 	implPlanSections(&b, &d)
-	b.WriteString(resolveMarkers(d.Body, byID))
+	b.WriteString(resolveMarkers(d.Body, byID, in.RAGURL))
 	return b.String()
 }
 
@@ -278,7 +289,7 @@ func renderCard(in Input, k sdd.CardKey, latest *sdd.Document, path []sdd.Card, 
 		fmt.Fprintf(&b, "%s %s (card %d)\n\n", strings.Repeat("#", min(i+2, 6)), a.Title, a.ID)
 	}
 	idLines(&b, in, k, latest, c.ID, in.Links.card(s, k, c.ID))
-	b.WriteString(resolveMarkers(c.Body, byID))
+	b.WriteString(resolveMarkers(c.Body, byID, in.RAGURL))
 	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
