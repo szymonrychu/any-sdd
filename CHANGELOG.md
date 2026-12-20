@@ -15,6 +15,12 @@
 
 - The decision note is a multi-line field that grows with its content, with an Expand editor, and may hold 8000 runes (was 2000).
 
+## v0.24.0 - 2026-12-20
+
+### Added
+
+- Specs link any-rag documents with `[[rag:<collection>/<path>]]` in a card or document body (outside fenced code), for example `[[rag:research/any-sdd/rag-links.md]]`. Like the decision marker it is stored as text and resolved when a page or an any-rag file is produced: pages show a link to `<rag.url>/documents/<collection>/<path>` (plain text when `rag.url` is empty), and pushed files carry the link as Markdown plus a `derived_from` any-rag link to each marked document, kept in sync through the links API (a removed marker drops its link; a missing or forbidden target is logged and skipped). The MCP instructions and the skill mention the marker.
+
 ## v0.23.0 - 2026-12-20
 
 ### Changed

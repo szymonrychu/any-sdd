@@ -49,7 +49,10 @@ type Options struct {
 	// OIDC, when set, is browser login (oidc.go): the session cookie
 	// authenticates a page (a bearer header still goes to Auth).
 	OIDC *OIDC
-	Log  *slog.Logger
+	// RAGURL is the any-rag base URL that rag markers link to; empty shows
+	// them as text.
+	RAGURL string
+	Log    *slog.Logger
 }
 
 type handler struct {

@@ -48,6 +48,7 @@ type fakeRAG struct {
 	tried     int    // requests that reached the handler
 	stored    []ragDoc
 	deleted   []string // collection/path of each DELETE, as received (escaped)
+	links     []string // "from>to" of each derived_from link, as any-rag holds them
 }
 
 // ragDoc is a document the fake holds: uploaded ones and seeded foreign ones.
@@ -72,6 +73,12 @@ func newFakeRAG(t *testing.T) *fakeRAG {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/meta/meta/sdd_spec/"):
 			f.listMeta(w, r)
+			return
+		case r.URL.Path == "/api/v1/links":
+			f.linkAPI(w, r)
+			return
+		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/links/"):
+			f.listLinks(w, r)
 			return
 		case r.Method == http.MethodDelete:
 			f.remove(w, r)
@@ -147,6 +154,52 @@ func (f *fakeRAG) remove(w http.ResponseWriter, r *http.Request) {
 	rest, _ := url.PathUnescape(esc)
 	f.stored = slices.DeleteFunc(f.stored, func(d ragDoc) bool { return d.collection+"/"+d.path == rest })
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeRAG) has(ref string) bool {
+	return slices.ContainsFunc(f.stored, func(d ragDoc) bool { return d.collection+"/"+d.path == ref })
+}
+
+// linkAPI is POST and DELETE /api/v1/links; a link to a document the fake does
+// not hold is a 404.
+func (f *fakeRAG) linkAPI(w http.ResponseWriter, r *http.Request) {
+	var l struct {
+		From, To struct{ Collection, Path string }
+	}
+	if r.Method == http.MethodPost {
+		_ = json.NewDecoder(r.Body).Decode(&l)
+		from, to := l.From.Collection+"/"+l.From.Path, l.To.Collection+"/"+l.To.Path
+		if !f.has(to) {
+			http.Error(w, "not found", http.StatusNotFound)
+			return
+		}
+		f.links = append(f.links, from+">"+to)
+	} else {
+		q := r.URL.Query()
+		f.links = slices.DeleteFunc(f.links, func(x string) bool { return x == q.Get("from")+">"+q.Get("to") })
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (f *fakeRAG) listLinks(w http.ResponseWriter, r *http.Request) {
+	rest, _ := url.PathUnescape(strings.TrimPrefix(r.URL.EscapedPath(), "/api/v1/collections/"))
+	c, path, _ := strings.Cut(rest, "/links/")
+	type ref struct{ Collection, Path string }
+	cut := func(s string) ref { a, b, _ := strings.Cut(s, "/"); return ref{a, b} }
+	out := []map[string]any{}
+	for _, l := range f.links {
+		from, to, _ := strings.Cut(l, ">")
+		if from == c+"/"+path {
+			out = append(out, map[string]any{"from": cut(from), "to": cut(to), "relation": "derived_from"})
+		}
+	}
+	_ = json.NewEncoder(w).Encode(out)
+}
+
+func (f *fakeRAG) linkSet() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Sorted(slices.Values(f.links))
 }
 
 // seed adds a document the fake already holds.

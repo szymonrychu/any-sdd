@@ -151,7 +151,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}()
 	}
 	if cfg.Server.Has(config.RoleUI) {
-		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, OIDC: login, Log: log})
+		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, OIDC: login, RAGURL: cfg.RAG.URL, Log: log})
 	}
 	ln, err := net.Listen("tcp", cfg.Server.Listen)
 	if err != nil {

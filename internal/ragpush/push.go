@@ -233,10 +233,11 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 		return 0, err
 	}
 	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions, Comments: comments,
-		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}})
+		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}, RAGURL: p.URL})
 	if err := p.upload(ctx, pr.TenantID, files); err != nil {
 		return 0, err
 	}
+	p.syncLinks(ctx, pr.TenantID, files)
 	keep := make([]string, len(files))
 	for i, f := range files {
 		keep[i] = f.Path
@@ -264,16 +265,24 @@ func (p *Pusher) prune(ctx context.Context, t sdd.TenantID, name string, keep []
 		cursor, more = page.NextCursor, page.NextCursor != ""
 	}
 	for _, doc := range stale {
-		segs := strings.Split(doc, "/")
-		for i, s := range segs {
-			segs[i] = url.PathEscape(s)
-		}
-		u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection) + "/documents/" + strings.Join(segs, "/")
+		u := p.collectionURL() + "/documents/" + escapePath(doc)
 		if _, err := p.request(ctx, t, http.MethodDelete, u, nil, "", "delete", http.StatusNotFound); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func escapePath(p string) string {
+	segs := strings.Split(p, "/")
+	for i, s := range segs {
+		segs[i] = url.PathEscape(s)
+	}
+	return strings.Join(segs, "/")
+}
+
+func (p *Pusher) collectionURL() string {
+	return strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection)
 }
 
 type metaPage struct {
@@ -320,8 +329,7 @@ func (p *Pusher) upload(ctx context.Context, t sdd.TenantID, files []File) error
 	if err := mw.Close(); err != nil {
 		return err
 	}
-	u := strings.TrimRight(p.URL, "/") + "/api/v1/collections/" + url.PathEscape(p.Collection) + "/documents"
-	_, err := p.request(ctx, t, http.MethodPost, u, &buf, mw.FormDataContentType(), "upload", 0)
+	_, err := p.request(ctx, t, http.MethodPost, p.collectionURL()+"/documents", &buf, mw.FormDataContentType(), "upload", 0)
 	return err
 }
 
