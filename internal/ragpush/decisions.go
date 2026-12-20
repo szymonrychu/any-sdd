@@ -9,9 +9,11 @@ import (
 )
 
 // resolveMarkers replaces each decision marker line of body with the rendered
-// decision. A marker of a decision that is not in byID stays as text.
-func resolveMarkers(body string, byID map[int64]sdd.Decision) string {
-	if len(byID) == 0 {
+// decision and each rag marker with a markdown link to the document (the text
+// <collection>/<path> when ragURL is empty). A marker of a decision that is not
+// in byID stays as text.
+func resolveMarkers(body string, byID map[int64]sdd.Decision, ragURL string) string {
+	if len(byID) == 0 && !strings.Contains(body, "[[rag:") {
 		return body
 	}
 	var b strings.Builder
@@ -19,7 +21,12 @@ func resolveMarkers(body string, byID map[int64]sdd.Decision) string {
 		d, replaces, ok := sdd.ResolveDecision(byID, part.Decision)
 		switch {
 		case part.Decision == 0:
-			b.WriteString(part.Text)
+			b.WriteString(sdd.ReplaceRAG(part.Text, func(r sdd.RAGRef) string {
+				if ragURL == "" {
+					return r.String()
+				}
+				return "[" + r.String() + "](" + r.URL(ragURL) + ")"
+			}))
 		case ok:
 			b.WriteString(decisionBlock(d, replaces))
 		default:
