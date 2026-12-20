@@ -144,6 +144,7 @@ func TestNotifyTokenOverHTTPNeedsAnInClusterHost(t *testing.T) {
 		"http://agents.example.com:8087":                             false,
 	} {
 		c := config.Default()
+		c.Database.URL = "file:/tmp/x.db"
 		c.Notify.URL, c.Notify.TokenFile = url, "/tok"
 		if err := c.Validate(); (err == nil) != ok {
 			t.Errorf("%s: err = %v, want ok=%v", url, err, ok)
