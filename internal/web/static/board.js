@@ -85,16 +85,49 @@
 
   var HOLD_MS = 300;
   var SLOP = 10;
+  var EDGE = 40;
+  var MAX_STEP = 14;
   var touch = null;
   var lastPointer = "";
 
   function touchEnd() {
     if (!touch) { return; }
     clearTimeout(touch.timer);
-    if (touch.ghost) { touch.ghost.remove(); }
+    cancelAnimationFrame(touch.raf);
+    if (touch.ghost) {
+      touch.ghost.remove();
+      document.addEventListener("click", swallow, true);
+      setTimeout(function () { document.removeEventListener("click", swallow, true); }, 400);
+    }
     touch = null;
     dragged = null;
     clearDrops();
+  }
+
+  function swallow(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    document.removeEventListener("click", swallow, true);
+  }
+
+  function scrollStep() {
+    var b = board.getBoundingClientRect();
+    var left = touch.x - b.left;
+    var right = b.right - touch.x;
+    if (left < EDGE) { return -MAX_STEP * Math.min(1, (EDGE - left) / EDGE); }
+    if (right < EDGE) { return MAX_STEP * Math.min(1, (EDGE - right) / EDGE); }
+    return 0;
+  }
+
+  function autoScroll() {
+    if (!touch || !touch.ghost) { return; }
+    var step = scrollStep();
+    if (step) {
+      board.scrollLeft += step;
+      var at = touchPoint({ clientX: touch.x, clientY: touch.y });
+      preview(at.col, at.target, touch.y);
+    }
+    touch.raf = requestAnimationFrame(autoScroll);
   }
 
   function touchPoint(e) {
@@ -117,13 +150,14 @@
     if (navigator.vibrate) { navigator.vibrate(15); }
     var at = touchPoint({ clientX: touch.x, clientY: touch.y });
     preview(at.col, at.target, touch.y);
+    touch.raf = requestAnimationFrame(autoScroll);
   }
 
   board.addEventListener("pointerdown", function (e) {
     lastPointer = e.pointerType;
     if (e.pointerType !== "touch" || touch) { return; }
     var card = e.target.closest && e.target.closest(".bcard");
-    if (!card || e.target.closest("a, button, input, select, textarea")) { return; }
+    if (!card || e.target.closest("button, input, select, textarea")) { return; }
     touch = { id: e.pointerId, card: card, x: e.clientX, y: e.clientY, ghost: null };
     touch.timer = setTimeout(touchStart, HOLD_MS);
   });
@@ -134,7 +168,8 @@
       if (Math.abs(e.clientX - touch.x) + Math.abs(e.clientY - touch.y) > SLOP) { touchEnd(); }
       return;
     }
-    e.preventDefault();
+    touch.x = e.clientX;
+    touch.y = e.clientY;
     var at = touchPoint(e);
     preview(at.col, at.target, e.clientY);
   });
