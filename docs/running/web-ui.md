@@ -30,7 +30,7 @@ The `ui` role (on by default: `server.roles` is `api,mcp,ui`) serves a server-re
 
 A line `[[decision:<id>]]` in a published document or in the document view of a card tree shows as the decision block: the question, its options with the recommended one marked, and the current answer with who gave it and when (a form to answer while open, "Change answer" once answered). The stored text keeps the line. With `server.public_url` set and the `ui` role on, the MCP instructions name the review address, so agents can hand the owner the link.
 
-Status buttons (spec page and `/edit`) offer only the allowed transitions, and review to approved only happens through approvals, which the spec page also offers as Approve and Reject buttons. Approval needs the approvers group; agents in it can approve over MCP when the user has approved the spec or they own its work.
+Status buttons (spec page and `/edit`) offer only the allowed transitions, and review to approved only happens through approvals, which the spec page also offers as Approve and Reject buttons. Approval needs the approvers group; agents in it can approve over MCP on the user's go-ahead (in the conversation or a standing instruction) or when they own its work.
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/web-ui.db"
