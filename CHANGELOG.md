@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.26.0 - 2026-12-20
+
+### Added
+
+- Tenancy follows the any-agents projects feed: console projects become live tenants without a restart; declared tenants and reserved names are validated. Chart: projected feed token and service account.
+
 ## v0.25.0 - 2026-12-20
 
 ### Added
