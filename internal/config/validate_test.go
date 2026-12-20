@@ -123,3 +123,15 @@ func TestValidateServe(t *testing.T) {
 		t.Errorf("session key and client id are ui-only: %v", err)
 	}
 }
+
+func TestAWorkerNeedsRagOrNotify(t *testing.T) {
+	c := config.Default()
+	c.Server.Roles = []string{"api", "worker"}
+	if err := c.ValidateServe(); err == nil || !strings.Contains(err.Error(), "notify.url") {
+		t.Fatalf("a worker with neither target: %v", err)
+	}
+	c.Notify.URL = "https://agents.example.com"
+	if err := c.ValidateServe(); err != nil {
+		t.Fatalf("a worker with only notify.url is valid: %v", err)
+	}
+}

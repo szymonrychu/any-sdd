@@ -6,13 +6,13 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-const subscriptionSelect = `SELECT u.id, s.name, u.agent, u.session, u.level, u.state, u.cursor, u.pending_from, u.pending_to,
+const subscriptionSelect = `SELECT u.id, u.spec_id, s.name, u.agent, u.session, u.level, u.state, u.cursor, u.pending_from, u.pending_to,
 	u.attempts, u.last_delivered_at, u.last_error, u.created_by, u.created_at
 	FROM subscriptions u JOIN specs s ON s.tenant_id = u.tenant_id AND s.id = u.spec_id WHERE u.tenant_id = ?`
 
 func scanSubscription(r scanner) (sdd.Subscription, error) {
 	var u sdd.Subscription
-	err := r.Scan(&u.ID, &u.Spec, &u.Agent, &u.Session, &u.Level, &u.State, &u.Cursor, &u.PendingFrom, &u.PendingTo,
+	err := r.Scan(&u.ID, &u.SpecID, &u.Spec, &u.Agent, &u.Session, &u.Level, &u.State, &u.Cursor, &u.PendingFrom, &u.PendingTo,
 		&u.Attempts, nullTS{&u.LastDeliveredAt}, &u.LastError, &u.CreatedBy, ts{&u.CreatedAt})
 	return u, err
 }

@@ -23,6 +23,7 @@ const (
 // Subscription asks any-sdd to wake an agent about a spec.
 type Subscription struct {
 	ID              int64      `json:"id"`
+	SpecID          SpecID     `json:"spec_id"`
 	Spec            string     `json:"spec"`
 	Agent           string     `json:"agent"`
 	Session         string     `json:"session,omitempty"`
