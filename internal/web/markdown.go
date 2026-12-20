@@ -7,8 +7,10 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 	"github.com/yuin/goldmark/util"
 )
 
@@ -28,8 +30,21 @@ var md = goldmark.New(
 		extension.Linkify,
 		extension.TaskList,
 	),
+	goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(noopenerTransformer{}, 999))),
 	goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(autoLinkRenderer{}, 999))),
 )
+
+// noopenerTransformer marks every explicit link [text](url) rel="noopener".
+type noopenerTransformer struct{}
+
+func (noopenerTransformer) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if _, ok := n.(*ast.Link); ok && entering {
+			n.SetAttributeString("rel", []byte("noopener"))
+		}
+		return ast.WalkContinue, nil
+	})
+}
 
 // autoLinkRenderer replaces goldmark's autolink rendering (priority 1000) and
 // writes an empty href for a dangerous URL.
