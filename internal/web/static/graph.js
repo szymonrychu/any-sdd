@@ -7,6 +7,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
 
+  var gwrap = $("gwrap");
   var copy = $("gcopy");
   if (copy) {
     copy.addEventListener("click", function () {
@@ -156,7 +157,7 @@
     var bb = vis.boundingBox(), m = 20, leg = 30, W = box.clientWidth;
     var z = Math.max(0.4, Math.min(1, (W - 2 * m) / bb.w));
     var maxH = Math.max(320, Math.round(window.innerHeight * 0.75));
-    box.style.height = Math.max(180, Math.min(maxH, Math.ceil(bb.h * z + 2 * m + leg))) + "px";
+    box.style.height = gwrap.classList.contains("is-full") ? "" : Math.max(180, Math.min(maxH, Math.ceil(bb.h * z + 2 * m + leg))) + "px";
     cy.resize();
     var H = box.clientHeight - leg;
     z = Math.max(0.4, Math.min(z, (H - 2 * m) / bb.h, 1));
@@ -291,6 +292,16 @@
         });
       });
       $("gfit").addEventListener("click", function () { place(cy); });
+      var full = $("gfull");
+      function setFull(on) {
+        gwrap.classList.toggle("is-full", on);
+        full.setAttribute("aria-pressed", on ? "true" : "false");
+        place(cy);
+      }
+      full.addEventListener("click", function () { setFull(!gwrap.classList.contains("is-full")); });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && gwrap.classList.contains("is-full")) setFull(false);
+      });
       hideDone.addEventListener("change", function () {
         cy.nodes().forEach(function (n) {
           var s = n.data("status");
