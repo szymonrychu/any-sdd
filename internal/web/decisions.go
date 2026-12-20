@@ -23,24 +23,26 @@ type optionView struct {
 
 // decisionView is a decision as a page shows it.
 type decisionView struct {
-	ID         int64
-	Spec       string
-	Task       *sdd.Ref
-	Question   string
-	Choices    []optionView
-	Open       bool
-	Withdrawn  bool
-	ReplacedBy int64
-	Replaces   []int64
-	ChosenText string
-	Note       string
-	DecidedBy  string
-	DecidedAt  *time.Time
+	ID          int64
+	Spec        string
+	Task        *sdd.Ref
+	Question    string
+	Choices     []optionView
+	Open        bool
+	Withdrawn   bool
+	ReplacedBy  int64
+	Replaces    []int64
+	ChosenText  string
+	Answer      string
+	InfoRequest string
+	Note        string
+	DecidedBy   string
+	DecidedAt   *time.Time
 }
 
 func newDecisionView(d sdd.Decision) *decisionView {
 	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
-		Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
+		Answer: d.Answer, InfoRequest: d.InfoRequest, ChosenText: d.Answer, Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
 	for i, o := range d.Options {
 		v.Choices = append(v.Choices, optionView{Index: i, Text: o, Recommended: i == d.Recommended, Chosen: i == d.Chosen})
 		if i == d.Chosen {
@@ -98,8 +100,9 @@ func (h *handler) decisionsByID(r *http.Request, p sdd.Principal, spec string) (
 	return m, nil
 }
 
-// decisionAnswer records the chosen option of one decision of the spec in the
-// path and returns to the page the form was on.
+// decisionAnswer records the chosen option, an own answer or a request for
+// more information on one decision of the spec in the path and returns to the
+// page the form was on.
 func (h *handler) decisionAnswer(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
@@ -116,11 +119,21 @@ func (h *handler) decisionAnswer(p sdd.Principal, w http.ResponseWriter, r *http
 	if _, ok := byID[id]; !ok {
 		return sdd.NotFound("decision %d in spec %s", id, v.Spec.Name)
 	}
-	chosen, err := strconv.Atoi(r.PostFormValue("chosen"))
-	if err != nil {
-		return badInput("choose one of the options")
+	in := sdd.DecideInput{Note: r.PostFormValue("note")}
+	switch choice := r.PostFormValue("chosen"); {
+	case r.PostFormValue("ask") != "":
+		in.Ask = r.PostFormValue("ask")
+		in.Note = ""
+	case choice == "other" || (choice == "" && r.PostFormValue("answer") != ""):
+		in.Answer = r.PostFormValue("answer")
+	default:
+		chosen, err := strconv.Atoi(choice)
+		if err != nil {
+			return badInput("choose one of the options")
+		}
+		in.Chosen = &chosen
 	}
-	if _, err := h.o.Service.Decide(r.Context(), p, id, sdd.DecideInput{Chosen: &chosen, Note: r.PostFormValue("note")}); err != nil {
+	if _, err := h.o.Service.Decide(r.Context(), p, id, in); err != nil {
 		return err
 	}
 	http.Redirect(w, r, back(r, specURL(v.Spec.Name)+"/approvals")+"#decision-"+strconv.FormatInt(id, 10), http.StatusSeeOther)

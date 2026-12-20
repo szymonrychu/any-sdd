@@ -1006,6 +1006,11 @@ details.mermaid-src button { margin: var(--app-space-2) 0; }
 
 .decision { margin: var(--app-space-4) 0; }
 .decision details { margin-top: var(--app-space-2); }
+.pre { white-space: pre-wrap; }
+textarea.note { field-sizing: content; min-height: 3.5rem; max-height: 20rem; width: 100%; box-sizing: border-box; }
+.note-dialog { width: min(48rem, 92vw); background: var(--surface); color: var(--ink); border: 1px solid var(--line-2); border-radius: var(--r-lg); }
+.note-dialog textarea { height: 50vh; max-height: none; }
+.note-expand { margin-top: var(--app-space-1); }
 
 /* board */
 main:has(> .board) { display: flex; flex-direction: column; }

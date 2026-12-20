@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A decision can be answered with an own answer when no option fits, with the details in the note, and the owner can ask for more information: the decision stays open and shows a "More info asked" badge. `decision_decide`, the API and the web form take `answer` and `ask`; `decision_list` returns `answer` and `info_request`. Agents answer an info request by replacing the decision.
+
+### Changed
+
+- The decision note is a multi-line field that grows with its content, with an Expand editor, and may hold 8000 runes (was 2000).
+
 ## v0.23.0 - 2026-12-20
 
 ### Changed
