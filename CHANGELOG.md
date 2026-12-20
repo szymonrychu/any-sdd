@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- A caller granted several tenants and sending no tenant header now lands in `tenancy.default_tenant` when it is one of them, instead of being refused.
+
 ## v0.21.0 - 2026-12-20
 
 ### Added

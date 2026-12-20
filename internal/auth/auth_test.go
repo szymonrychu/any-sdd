@@ -124,6 +124,10 @@ func TestTenantSelection(t *testing.T) {
 		{Name: "beta", Groups: []string{"beta-users"}},
 	}}, same)
 	single := newVerifier(t, iss, claims, config.Tenancy{DefaultTenant: "default"}, same)
+	withDefault := newVerifier(t, iss, claims, config.Tenancy{DefaultTenant: "default", Tenants: []config.TenantConfig{
+		{Name: "default", Groups: []string{"default-users"}},
+		{Name: "p1", Groups: []string{"p1-users"}},
+	}}, same)
 	for _, tc := range []struct {
 		name    string
 		v       *auth.Verifier
@@ -135,6 +139,8 @@ func TestTenantSelection(t *testing.T) {
 		{name: "one grant", v: multi, groups: []any{"idp-acme"}, tenant: "acme", granted: []sdd.TenantID{"acme"}},
 		{name: "several with header", v: multi, groups: []any{"acme-admins", "beta-users"}, header: "beta", tenant: "beta", granted: []sdd.TenantID{"acme", "beta"}},
 		{name: "several without header", v: multi, groups: []any{"acme-admins", "beta-users"}, granted: []sdd.TenantID{"acme", "beta"}},
+		{name: "default and another without header", v: withDefault, groups: []any{"default-users", "p1-users"}, tenant: "default", granted: []sdd.TenantID{"default", "p1"}},
+		{name: "default and another with header", v: withDefault, groups: []any{"default-users", "p1-users"}, header: "p1", tenant: "p1", granted: []sdd.TenantID{"default", "p1"}},
 		{name: "header not granted", v: multi, groups: []any{"acme-users"}, header: "beta", granted: []sdd.TenantID{"acme"}},
 		{name: "no grant", v: multi, groups: []any{"others"}},
 		{name: "no tenants config", v: single, groups: []any{"beta-users"}, header: "beta", tenant: "default"},
