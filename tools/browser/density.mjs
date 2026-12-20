@@ -103,6 +103,25 @@ try {
     }
     await ctx.close();
   }
+  const fctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const fp = await fctx.newPage();
+  await fp.goto(base + `/specs/${spec}/graph`, { waitUntil: "networkidle" });
+  await fp.waitForSelector("#graph canvas");
+  const gsize = () => fp.evaluate(() => {
+    const r = document.getElementById("graph").getBoundingClientRect();
+    return { w: r.width, h: r.height, vw: window.innerWidth, vh: window.innerHeight };
+  });
+  const toggle = fp.getByRole("button", { name: "Fullscreen" });
+  await toggle.click();
+  const on = await gsize();
+  if ((await toggle.getAttribute("aria-pressed")) !== "true") failures.push("graph fullscreen: aria-pressed is not true after the click");
+  if (!(await fp.locator("#gwrap.is-full").count())) failures.push("graph fullscreen: #gwrap lacks is-full");
+  if (on.w !== on.vw || on.h < on.vh * 0.7) failures.push(`graph fullscreen: #graph is ${on.w}x${on.h} in a ${on.vw}x${on.vh} viewport`);
+  await fp.keyboard.press("Escape");
+  const off = await gsize();
+  if ((await toggle.getAttribute("aria-pressed")) !== "false") failures.push("graph fullscreen: aria-pressed is not false after Escape");
+  if (off.h >= off.vh) failures.push(`graph fullscreen: #graph is ${off.h}px after leaving, want under ${off.vh}px`);
+  await fctx.close();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   await page.goto(base + "/?theme=epaper", { waitUntil: "networkidle" });

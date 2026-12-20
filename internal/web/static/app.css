@@ -976,6 +976,10 @@ main > form > p > label:has(.ce-title) { flex: 1 1 100%; }
 .seg button { min-height: 0; padding: 2px var(--app-space-4); border: 0; border-radius: var(--md-sys-shape-corner-extra-small); background: transparent; color: var(--muted); }
 .seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: var(--md-sys-elevation-level1); }
 .gstage { position: relative; }
+.gwrap.is-full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; box-sizing: border-box; padding: var(--app-safe-top) var(--app-safe-right) var(--app-safe-bottom) var(--app-safe-left); background: var(--surface); }
+.gwrap.is-full .gstage { flex: 1; min-height: 0; display: flex; }
+.gwrap.is-full .gbar { margin: 0; padding: var(--app-space-2) var(--app-space-3); }
+.gwrap.is-full #graph { flex: 1; height: auto; border: 0; border-radius: 0; }
 .glegend { position: absolute; left: var(--app-space-3); bottom: var(--app-space-3); display: flex; flex-wrap: wrap; gap: 2px var(--app-space-3); max-width: calc(100% - var(--app-space-5)); margin: 0; padding: var(--app-space-1) var(--app-space-3); list-style: none; font-size: var(--md-sys-typescale-label-small-font-size); color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); opacity: 0.95; }
 .glegend li { display: inline-flex; align-items: center; gap: var(--app-space-1); }
 .glegend .sw { width: 0.625rem; height: 0.625rem; border-radius: 3px; border: 1.5px solid var(--muted); background: var(--sunk); }
