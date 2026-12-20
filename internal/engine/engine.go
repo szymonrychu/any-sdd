@@ -65,7 +65,6 @@ func (e *Engine) Resolve(p sdd.Principal) sdd.Principal {
 	return p
 }
 
-// SetFeed replaces the tenants that follow the projects feed.
 func (e *Engine) SetFeed(tenants []config.TenantConfig) { e.feed.Store(&tenants) }
 
 func (e *Engine) tenantConfigs() []config.TenantConfig {

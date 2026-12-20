@@ -94,7 +94,7 @@ func (c Config) Validate() error {
 		}
 		t.Access.validate(&p, path+".access")
 	}
-	c.Tenancy.Feed.validate(&p)
+	c.validateFeed(&p)
 	c.Access.validate(&p, "access")
 	if c.Remote.URL != "" && !httpURL(c.Remote.URL) {
 		p.add("remote.url: must be an http or https URL")
@@ -134,12 +134,21 @@ func (c Config) Validate() error {
 	return p.err()
 }
 
-func (f TenancyFeed) validate(p *problems) {
+func (c Config) validateFeed(p *problems) {
+	f := c.Tenancy.Feed
 	if f.URL == "" {
 		return
 	}
 	if !httpURL(f.URL) {
 		p.add("tenancy.feed.url: must be an http or https URL")
+	}
+	if len(c.Tenancy.Tenants) == 0 {
+		p.add("tenancy.tenants: declare at least one tenant when tenancy.feed.url is set")
+	}
+	for i, r := range f.Reserved {
+		if err := CheckTenant(r); err != nil {
+			p.add("tenancy.feed.reserved[%d]: %v", i, err)
+		}
 	}
 	if f.TokenFile == "" {
 		p.add("tenancy.feed.token_file: required with tenancy.feed.url")

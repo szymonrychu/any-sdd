@@ -198,8 +198,6 @@ func (v *Verifier) MapClaims(claims map[string]any, subject string) sdd.Principa
 	return p
 }
 
-// SetFeed replaces the tenants that follow the projects feed; they are read
-// after the declared ones by every later call.
 func (v *Verifier) SetFeed(tenants []config.TenantConfig) { v.feed.Store(&tenants) }
 
 func (v *Verifier) live() config.Tenancy {

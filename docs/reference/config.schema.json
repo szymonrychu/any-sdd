@@ -314,7 +314,7 @@
       "properties": {
         "url": {
           "type": "string",
-          "description": "Base URL of the projects feed; the service calls GET \u003curl\u003e/projects. Empty turns the feed off."
+          "description": "Full URL of the projects feed (GET, ending in /projects). Empty turns the feed off."
         },
         "token_file": {
           "type": "string",
@@ -360,8 +360,7 @@
         }
       },
       "additionalProperties": false,
-      "type": "object",
-      "description": "TenancyFeed follows the any-agents projects feed: every project id it lists becomes a tenant."
+      "type": "object"
     },
     "TenantConfig": {
       "properties": {

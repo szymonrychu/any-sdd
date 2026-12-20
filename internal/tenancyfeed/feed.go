@@ -3,6 +3,7 @@ package tenancyfeed
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -68,7 +69,7 @@ func (f *Follower) Run(ctx context.Context) {
 func (f *Follower) Poll(ctx context.Context) error {
 	ids, err := f.fetch(ctx)
 	if err != nil {
-		if f.o.Now().Sub(f.lastOK) >= f.o.Stale {
+		if f.o.Now().Sub(f.lastOK) > f.o.Stale {
 			f.o.Apply(nil)
 		}
 		return err
@@ -90,7 +91,7 @@ func (f *Follower) fetch(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read token: %w", err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(f.o.URL, "/")+"/projects", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, f.o.URL, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -108,6 +109,9 @@ func (f *Follower) fetch(ctx context.Context) ([]string, error) {
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&feed); err != nil {
 		return nil, fmt.Errorf("decode feed: %w", err)
+	}
+	if feed.Projects == nil {
+		return nil, errors.New("feed has no projects key")
 	}
 	return slices.Sorted(maps.Keys(feed.Projects)), nil
 }

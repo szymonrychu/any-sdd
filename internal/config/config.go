@@ -68,9 +68,8 @@ type Tenancy struct {
 	Feed          TenancyFeed    `koanf:"feed" yaml:"feed"`                     // Projects feed that adds tenants at run time.
 }
 
-// TenancyFeed follows the any-agents projects feed: every project id it lists becomes a tenant. Off when url is empty.
 type TenancyFeed struct {
-	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the projects feed; the service calls GET <url>/projects. Empty turns the feed off.
+	URL       string        `koanf:"url" yaml:"url"`               // Full URL of the projects feed (GET, ending in /projects). Empty turns the feed off.
 	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File with the projected service account token sent as the bearer token; read on every poll.
 	Every     time.Duration `koanf:"every" yaml:"every"`           // Pause between polls, at least 1s.
 	Stale     time.Duration `koanf:"stale" yaml:"stale"`           // After this long without a successful poll the feed tenants are dropped; declared tenants stay. At least every.

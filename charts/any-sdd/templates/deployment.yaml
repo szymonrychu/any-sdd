@@ -94,8 +94,8 @@ spec:
             - name: tmp
               mountPath: /tmp
             {{- if $feed }}
-            - name: projects-feed
-              mountPath: /var/run/secrets/projects-feed
+            - name: any-agents-projects
+              mountPath: /var/run/secrets/any-agents-projects
               readOnly: true
             {{- end }}
             {{- if include "any-sdd.usesSqlite" . }}
@@ -109,7 +109,7 @@ spec:
         - name: tmp
           emptyDir: {}
         {{- if $feed }}
-        - name: projects-feed
+        - name: any-agents-projects
           projected:
             sources:
               - serviceAccountToken:

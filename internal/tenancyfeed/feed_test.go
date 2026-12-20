@@ -43,6 +43,7 @@ func (f *fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 type harness struct {
 	f     *fake
 	fol   *tenancyfeed.Follower
+	tok   string
 	now   time.Time
 	names func() []string
 }
@@ -56,7 +57,7 @@ func newHarness(t *testing.T, declared, reserved []string) *harness {
 	if err := os.WriteFile(tok, []byte("tok-1\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{f: f, now: time.Unix(1000, 0)}
+	h := &harness{f: f, tok: tok, now: time.Unix(1000, 0)}
 	var mu sync.Mutex
 	var got []config.TenantConfig
 	h.names = func() []string {
@@ -69,7 +70,7 @@ func newHarness(t *testing.T, declared, reserved []string) *harness {
 		return out
 	}
 	h.fol = tenancyfeed.New(tenancyfeed.Options{
-		URL: srv.URL, TokenFile: tok, Every: time.Second, Stale: 5 * time.Minute,
+		URL: srv.URL + "/projects", TokenFile: tok, Every: time.Second, Stale: 5 * time.Minute,
 		Groups: []string{"sdd-users"}, Reserved: reserved, Declared: declared,
 		Now: func() time.Time { return h.now },
 		Apply: func(c []config.TenantConfig) {
@@ -125,12 +126,12 @@ func TestFailedPollKeepsTenantsUntilStale(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	h.f.set(200, body)
 	_ = h.fol.Poll(context.Background())
-	for _, status := range []int{503, 200} {
-		body := ""
-		if status == 200 {
-			body = "not json"
-		}
-		h.f.set(status, body)
+	for _, c := range []struct {
+		status int
+		body   string
+	}{{503, ""}, {200, "not json"}, {200, `{"global":{}}`}} {
+		status := c.status
+		h.f.set(status, c.body)
 		h.now = h.now.Add(time.Minute)
 		if err := h.fol.Poll(context.Background()); err == nil {
 			t.Fatalf("status %d: poll succeeded", status)
@@ -152,9 +153,19 @@ func TestUnreadableTokenFailsClosed(t *testing.T) {
 	h := newHarness(t, nil, nil)
 	h.f.set(200, body)
 	_ = h.fol.Poll(context.Background())
-	h.now = h.now.Add(time.Hour)
-	f := tenancyfeed.New(tenancyfeed.Options{URL: "http://127.0.0.1:1", TokenFile: filepath.Join(t.TempDir(), "missing"), Every: time.Second, Stale: time.Minute, Now: func() time.Time { return h.now }, Apply: func([]config.TenantConfig) {}})
-	if err := f.Poll(context.Background()); err == nil {
+	if err := os.Remove(h.tok); err != nil {
+		t.Fatal(err)
+	}
+	h.now = h.now.Add(time.Minute)
+	if err := h.fol.Poll(context.Background()); err == nil {
 		t.Fatal("poll without a token succeeded")
+	}
+	if got := h.names(); len(got) != 2 {
+		t.Fatalf("tenants dropped early: %v", got)
+	}
+	h.now = h.now.Add(5 * time.Minute)
+	_ = h.fol.Poll(context.Background())
+	if got := h.names(); len(got) != 0 {
+		t.Fatalf("feed tenants kept past stale: %v", got)
 	}
 }

@@ -28,8 +28,8 @@ config:
     roles: [api, mcp]
 
 # The projects feed token: with config.tenancy.feed.url set, a projected service
-# account token of this audience is mounted at /var/run/secrets/projects-feed/token
-# (set config.tenancy.feed.token_file to that path).
+# account token of this audience is mounted at /var/run/secrets/any-agents-projects/token,
+# and the chart sets config.tenancy.feed.token_file to that path.
 feed:
   audience: any-agents-projects
   expirationSeconds: 3600
