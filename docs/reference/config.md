@@ -17,6 +17,7 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `auth.claims.groups` | `ANY_SDD_AUTH__CLAIMS__GROUPS` | string | `groups` | Token claim that carries the group names: a top-level claim name, else a dotted path such as realm_access.roles. |
 | `auth.claims.groups_prefix` | `ANY_SDD_AUTH__CLAIMS__GROUPS_PREFIX` | string |  | Prefix stripped from group names that carry it, before groups_map applies. |
 | `auth.claims.groups_map.<name>` | `ANY_SDD_AUTH__CLAIMS__GROUPS_MAP__<NAME>` | string |  | Renames token groups to the group names used in access blocks; a target may not be empty or "*". |
+| `auth.agent_clients.<name>` | `ANY_SDD_AUTH__AGENT_CLIENTS__<NAME>` | string |  | Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may. |
 | `tenancy.default_tenant` | `ANY_SDD_TENANCY__DEFAULT_TENANT` | string | `default` | Tenant used when no tenants are declared. |
 | `tenancy.tenants[].name` | YAML only | string |  | Tenant id: lowercase letters, digits, - and _, at most 64 characters; unique. |
 | `tenancy.tenants[].groups` | YAML only | list of string |  | Token groups admitted to the tenant; at least one, never *. |
@@ -44,3 +45,6 @@ Load order: defaults, merged YAML layers, ENV, flags. ENV names are `ANY_SDD_` p
 | `rag.client_secret` | `ANY_SDD_RAG__CLIENT_SECRET` | string |  | OAuth client secret; normally set through ANY_SDD_RAG__CLIENT_SECRET. Exclusive with token; refused with an http rag.url or token_url other than loopback. |
 | `rag.collection` | `ANY_SDD_RAG__COLLECTION` | string | `sdd` | any-rag collection the rendered documents are uploaded to. |
 | `rag.interval` | `ANY_SDD_RAG__INTERVAL` | duration | `30s` | Pause between worker pushes, at least 1s. |
+| `notify.url` | `ANY_SDD_NOTIFY__URL` | string |  | Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set. |
+| `notify.token_file` | `ANY_SDD_NOTIFY__TOKEN_FILE` | string |  | File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local). |
+| `notify.interval` | `ANY_SDD_NOTIFY__INTERVAL` | duration | `30s` | Pause between dispatcher passes, at least 1s. |

@@ -1,0 +1,222 @@
+// Package notify delivers subscription wakes to any-agents: for each active
+// subscription it reads the spec's new events, decides whether they wake the
+// agent and sends one escaped message per batch.
+package notify
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+const (
+	batchLimit = 200
+	minBackoff = 30 * time.Second
+	maxBackoff = 15 * time.Minute
+)
+
+// Source is the trusted subscription feed; *engine.Engine implements it.
+type Source interface {
+	DueSubscriptions(ctx context.Context, t sdd.TenantID) ([]sdd.Subscription, error)
+	PendingSpecEvents(ctx context.Context, t sdd.TenantID, spec string, after int64, limit int) ([]sdd.Event, sdd.SpecStatus, error)
+	AdvanceCursor(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
+	StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
+	FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (bool, error)
+	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
+	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
+	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
+}
+
+// Notifier sends the wakes of every tenant's subscriptions to the any-agents
+// deliver listener at URL, with the bearer token read from TokenFile per call.
+type Notifier struct {
+	Src       Source
+	Tenants   func() []sdd.TenantID
+	HTTP      *http.Client
+	URL       string
+	TokenFile string
+	Log       *slog.Logger
+	Now       func() time.Time
+}
+
+type wakeRequest struct {
+	Tenant         string `json:"tenant"`
+	Agent          string `json:"agent"`
+	Session        string `json:"session,omitempty"`
+	Group          string `json:"group"`
+	Text           string `json:"text"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type wakeResponse struct {
+	Disposition string `json:"disposition"`
+	SessionID   string `json:"session_id"`
+}
+
+func (n *Notifier) log() *slog.Logger {
+	if n.Log == nil {
+		return slog.Default()
+	}
+	return n.Log
+}
+
+func (n *Notifier) now() time.Time {
+	if n.Now == nil {
+		return time.Now()
+	}
+	return n.Now()
+}
+
+// Run passes over every tenant, then again every interval, until ctx ends.
+func (n *Notifier) Run(ctx context.Context, every time.Duration) error {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		for _, t := range n.Tenants() {
+			if err := n.Pass(ctx, t); err != nil && ctx.Err() == nil {
+				n.log().Warn("notify pass failed", "tenant", t, "err", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+	}
+}
+
+// Pass handles every due subscription of tenant t once. A failing one is
+// logged and the others go on.
+func (n *Notifier) Pass(ctx context.Context, t sdd.TenantID) error {
+	due, err := n.Src.DueSubscriptions(ctx, t)
+	if err != nil {
+		return err
+	}
+	for _, u := range due {
+		if err := n.handle(ctx, t, u); err != nil && ctx.Err() == nil {
+			n.log().Warn("subscription failed", "subscription", u.ID, "err", err)
+		}
+	}
+	return nil
+}
+
+func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscription) error {
+	if u.PendingFrom != 0 {
+		events, _, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.PendingFrom-1, batchLimit)
+		if err != nil {
+			return err
+		}
+		for len(events) > 0 && events[len(events)-1].Seq > u.PendingTo {
+			events = events[:len(events)-1]
+		}
+		return n.deliver(ctx, t, u, u.PendingFrom, u.PendingTo, matching(u.Level, u.Agent, events), archives(events))
+	}
+	events, status, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.Cursor, batchLimit)
+	if err != nil || len(events) == 0 {
+		return err
+	}
+	to := events[len(events)-1].Seq
+	archived := archives(events)
+	m, wake := wakes(u.Level, u.Agent, status, events)
+	if archived && u.Level != sdd.LevelWatch {
+		wake = false
+	}
+	if !wake {
+		if _, err := n.Src.AdvanceCursor(ctx, t, u.ID, u.Cursor, to); err != nil {
+			return err
+		}
+		return n.stopIf(ctx, t, u, archived)
+	}
+	started, err := n.Src.StartBatch(ctx, t, u.ID, u.Cursor, to)
+	if err != nil || !started {
+		return err
+	}
+	return n.deliver(ctx, t, u, u.Cursor+1, to, m, archived)
+}
+
+func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscription, archived bool) error {
+	if !archived {
+		return nil
+	}
+	return n.Src.StopSubscription(ctx, t, u.ID)
+}
+
+func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, archived bool) error {
+	req := wakeRequest{
+		Tenant: string(t), Agent: u.Agent, Session: u.Session,
+		Group:          fmt.Sprintf("sdd:%s/S-%d/%s", t, u.SpecID, u.Agent),
+		Text:           render(t, u, events),
+		IdempotencyKey: fmt.Sprintf("sdd:%s:%d:%d-%d", t, u.ID, from, to),
+	}
+	status, retryAfter, answer, err := n.post(ctx, req)
+	switch {
+	case err == nil && status/100 == 2:
+		_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, answer.SessionID, answer.Disposition == "spawned")
+		if err != nil {
+			return err
+		}
+		return n.stopIf(ctx, t, u, archived)
+	case err == nil && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity):
+		n.log().Warn("wake refused", "subscription", u.ID, "status", status)
+		return n.Src.FailSubscription(ctx, t, u.ID, fmt.Sprintf("any-agents answered %d", status))
+	}
+	msg := fmt.Sprintf("any-agents answered %d", status)
+	if err != nil {
+		msg = err.Error()
+	}
+	n.log().Warn("wake failed", "subscription", u.ID, "status", status, "err", err)
+	wait := min(minBackoff<<min(u.Attempts, 10), maxBackoff)
+	if retryAfter > 0 {
+		wait = min(retryAfter, maxBackoff)
+	}
+	return n.Src.BackOff(ctx, t, u.ID, msg, n.now().Add(wait))
+}
+
+func (n *Notifier) post(ctx context.Context, w wakeRequest) (status int, retryAfter time.Duration, out wakeResponse, err error) {
+	token, err := os.ReadFile(n.TokenFile)
+	if err != nil {
+		return 0, 0, out, fmt.Errorf("read token: %w", err)
+	}
+	body, err := json.Marshal(w)
+	if err != nil {
+		return 0, 0, out, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(n.URL, "/")+"/wake", bytes.NewReader(body))
+	if err != nil {
+		return 0, 0, out, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	client := n.HTTP
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, 0, out, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return resp.StatusCode, 0, out, err
+	}
+	if secs, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && secs > 0 {
+		retryAfter = time.Duration(secs) * time.Second
+	}
+	if resp.StatusCode/100 == 2 {
+		if err := json.Unmarshal(b, &out); err != nil {
+			return resp.StatusCode, 0, out, fmt.Errorf("any-agents answer: %w", err)
+		}
+	}
+	return resp.StatusCode, retryAfter, out, nil
+}

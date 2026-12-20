@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"testing"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -22,3 +23,11 @@ func SetStatusFrom(ctx context.Context, e *Engine, p sdd.Principal, t sdd.Task, 
 
 // SetNow replaces the engine clock used by the settle window.
 func SetNow(e *Engine, now func() time.Time) { e.now = now }
+
+// MarkFailed puts subscription id of tenant a into the failed state with msg.
+func MarkFailed(t testing.TB, e *Engine, id int64, msg string) {
+	t.Helper()
+	if err := e.FailSubscription(t.Context(), "a", id, msg); err != nil {
+		t.Fatal(err)
+	}
+}

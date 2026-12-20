@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -16,6 +18,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/engine"
 	"github.com/szymonrychu/any-sdd/internal/mcpserver"
+	"github.com/szymonrychu/any-sdd/internal/notify"
 	"github.com/szymonrychu/any-sdd/internal/ragpush"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 	"github.com/szymonrychu/any-sdd/internal/skills"
@@ -120,16 +123,32 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL)})
 	}
 	if cfg.Server.Has(config.RoleWorker) {
-		p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
-			URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL}
 		var principals []sdd.Principal
 		for _, t := range e.Tenants() {
 			principals = append(principals, sdd.Principal{Subject: "any-sdd-worker", TenantID: t, AllGroups: true})
 		}
 		wctx, stopWorker := context.WithCancel(ctx)
-		done := make(chan error, 1)
-		go func() { done <- p.Run(wctx, principals, cfg.RAG.Interval) }()
-		defer func() { stopWorker(); err = errors.Join(err, <-done) }()
+		var runs []chan error
+		start := func(run func(context.Context) error) {
+			done := make(chan error, 1)
+			runs = append(runs, done)
+			go func() { done <- run(wctx) }()
+		}
+		if cfg.RAG.URL != "" {
+			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
+				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL}
+			start(func(c context.Context) error { return p.Run(c, principals, cfg.RAG.Interval) })
+		}
+		if cfg.Notify.URL != "" {
+			n := &notify.Notifier{Src: e, HTTP: &http.Client{Timeout: 30 * time.Second}, Tenants: e.Tenants, URL: cfg.Notify.URL, TokenFile: cfg.Notify.TokenFile, Log: log}
+			start(func(c context.Context) error { return n.Run(c, cfg.Notify.Interval) })
+		}
+		defer func() {
+			stopWorker()
+			for _, done := range runs {
+				err = errors.Join(err, <-done)
+			}
+		}()
 	}
 	if cfg.Server.Has(config.RoleUI) {
 		o.UI = web.New(web.Options{Service: e, Auth: o.Auth, Resource: o.Resource, OIDC: login, RAGURL: cfg.RAG.URL, Log: log})

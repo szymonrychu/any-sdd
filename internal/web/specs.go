@@ -245,7 +245,11 @@ func (h *handler) specPageData(p sdd.Principal, r *http.Request) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"Title": d.View.Spec.Name, "Subject": p.Subject, "View": d.View, "Docs": d.Docs, "Steps": d.Steps, "Actions": d.Actions, "OpenDecisions": d.OpenDecisions}, nil
+	subs, err := h.o.Service.ListSubscriptions(r.Context(), p, d.View.Spec.Name)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"Title": d.View.Spec.Name, "Subject": p.Subject, "View": d.View, "Docs": d.Docs, "Steps": d.Steps, "Actions": d.Actions, "OpenDecisions": d.OpenDecisions, "Subscriptions": subs}, nil
 }
 
 // step is one status of the spec lifecycle stepper: Class is "past", "now" or empty.

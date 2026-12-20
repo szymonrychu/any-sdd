@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -73,6 +74,11 @@ func (c Config) Validate() error {
 			p.add("auth.claims.groups_map.%s: %q is not a group a token may grant (empty, or the wildcard reserved for local.principal.groups)", from, to)
 		}
 	}
+	for _, azp := range slices.Sorted(maps.Keys(c.Auth.AgentClients)) {
+		if azp == "" || c.Auth.AgentClients[azp] == "" {
+			p.add("auth.agent_clients.%s: the client and its display name may not be empty", azp)
+		}
+	}
 	if !tenantRe.MatchString(c.Tenancy.DefaultTenant) {
 		p.add("tenancy.default_tenant: %q must match %s", c.Tenancy.DefaultTenant, tenantRe)
 	}
@@ -130,6 +136,14 @@ func (c Config) Validate() error {
 	if c.RAG.Interval < time.Second {
 		p.add("rag.interval: must be at least 1s")
 	}
+	if c.Notify.URL != "" && !httpURL(c.Notify.URL) {
+		p.add("notify.url: must be an http or https URL")
+	} else if u, err := url.Parse(c.Notify.URL); c.Notify.TokenFile != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) && !inCluster(u.Hostname()) {
+		p.add("notify.token_file: refusing to send a token over cleartext http to %s, use https", u.Hostname())
+	}
+	if c.Notify.Interval < time.Second {
+		p.add("notify.interval: must be at least 1s")
+	}
 	return p.err()
 }
 
@@ -150,6 +164,11 @@ func (c Config) validateRoles(p *problems) {
 	}
 }
 
+// inCluster reports whether host is a Kubernetes service name (.svc or .svc.cluster.local).
+func inCluster(host string) bool {
+	return strings.HasSuffix(host, ".svc") || strings.HasSuffix(host, ".svc.cluster.local")
+}
+
 // Loopback reports whether host is localhost or a loopback IP.
 func Loopback(host string) bool {
 	if host == "localhost" {
@@ -160,7 +179,7 @@ func Loopback(host string) bool {
 }
 
 // ValidateServe checks what only a serving process needs, on top of Validate:
-// known roles, rag.url for the worker, and with an issuer the audience and the
+// known roles, rag.url or notify.url for the worker, and with an issuer the audience and the
 // public URL (it names the protected resource), plus for the ui role the client
 // id and a session key of at least 32 characters. Client commands never call it.
 func (c Config) ValidateServe() error {
@@ -169,8 +188,8 @@ func (c Config) ValidateServe() error {
 	if _, _, err := net.SplitHostPort(c.Views.Listen); err != nil {
 		p.add("views.listen: %q must be host:port", c.Views.Listen)
 	}
-	if c.Server.Has(RoleWorker) && c.RAG.URL == "" {
-		p.add("rag.url: required to serve when server.roles has worker")
+	if c.Server.Has(RoleWorker) && c.RAG.URL == "" && c.Notify.URL == "" {
+		p.add("rag.url: required to serve when server.roles has worker, unless notify.url is set")
 	}
 	if c.Auth.OIDC.Issuer != "" {
 		if c.Auth.OIDC.Audience == "" {

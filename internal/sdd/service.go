@@ -65,6 +65,14 @@ type Service interface {
 	Decide(ctx context.Context, p Principal, id int64, in DecideInput) (Decision, error)
 	// ListDecisions returns the decisions of a spec and its tasks, oldest first.
 	ListDecisions(ctx context.Context, p Principal, f DecisionFilter) ([]Decision, error)
+	// Subscribe creates or reuses the subscription of an agent on a spec and
+	// sets its wake level (see SubscribeInput).
+	Subscribe(ctx context.Context, p Principal, in SubscribeInput) (Subscription, error)
+	// ListSubscriptions returns the subscriptions of a spec, or of the whole
+	// tenant when spec is empty.
+	ListSubscriptions(ctx context.Context, p Principal, spec string) ([]Subscription, error)
+	// EndSubscription ends the subscription with id.
+	EndSubscription(ctx context.Context, p Principal, id int64) (Subscription, error)
 	// History returns events in ascending seq.
 	History(ctx context.Context, p Principal, f HistoryFilter) ([]Event, error)
 }

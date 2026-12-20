@@ -48,7 +48,7 @@ func (tx *Tx) SpecComments(ctx context.Context, t sdd.TenantID, spec sdd.SpecID)
 }
 
 const decisionSelect = `SELECT d.id, s.name, d.task_id, d.question, d.options, d.recommended, d.chosen, d.note,
-	d.replaced_by, d.withdrawn, d.decided_by, d.decided_at, d.created_by, d.created_at
+	d.answer, d.info_request, d.replaced_by, d.withdrawn, d.decided_by, d.decided_at, d.created_by, d.created_at
 	FROM decisions d JOIN specs s ON s.tenant_id = d.tenant_id AND s.id = d.spec_id WHERE d.tenant_id = ?`
 
 // nullTS scans a nullable timestamp into a nil or set pointer.
@@ -71,7 +71,7 @@ func scanDecision(r scanner) (sdd.Decision, error) {
 	var d sdd.Decision
 	var task, withdrawn int64
 	err := r.Scan(&d.ID, &d.Spec, &task, &d.Question, strList{&d.Options}, &d.Recommended, &d.Chosen, &d.Note,
-		&d.ReplacedBy, &withdrawn, &d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
+		&d.Answer, &d.InfoRequest, &d.ReplacedBy, &withdrawn, &d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
 	d.Task = taskRef(task)
 	d.Withdrawn = withdrawn != 0
 	return d, err
@@ -100,10 +100,30 @@ func (tx *Tx) GetDecision(ctx context.Context, t sdd.TenantID, id int64) (sdd.De
 	return d, notFound(err, sdd.NotFound("decision %d", id))
 }
 
-// SetDecision records chosen (and note) as decided by by now.
+// SetDecision records chosen (and note) as decided by by now, clearing any own
+// answer and info request.
 func (tx *Tx) SetDecision(ctx context.Context, t sdd.TenantID, id int64, chosen int, note, by string) error {
-	n, err := tx.exec(ctx, `UPDATE decisions SET chosen = ?, note = ?, decided_by = ?, decided_at = {now}
-		WHERE tenant_id = ? AND id = ?`, chosen, note, by, t, id)
+	return tx.setDecided(ctx, t, id, chosen, "", note, by)
+}
+
+// SetDecisionAnswer records an own answer (and note) as decided by by now,
+// leaving no option chosen and clearing any info request.
+func (tx *Tx) SetDecisionAnswer(ctx context.Context, t sdd.TenantID, id int64, answer, note, by string) error {
+	return tx.setDecided(ctx, t, id, -1, answer, note, by)
+}
+
+func (tx *Tx) setDecided(ctx context.Context, t sdd.TenantID, id int64, chosen int, answer, note, by string) error {
+	n, err := tx.exec(ctx, `UPDATE decisions SET chosen = ?, answer = ?, info_request = '', note = ?, decided_by = ?, decided_at = {now}
+		WHERE tenant_id = ? AND id = ?`, chosen, answer, note, by, t, id)
+	if err == nil && n == 0 {
+		return sdd.NotFound("decision %d", id)
+	}
+	return err
+}
+
+// SetInfoRequest stores the request for more information on decision id.
+func (tx *Tx) SetInfoRequest(ctx context.Context, t sdd.TenantID, id int64, request string) error {
+	n, err := tx.exec(ctx, `UPDATE decisions SET info_request = ? WHERE tenant_id = ? AND id = ?`, request, t, id)
 	if err == nil && n == 0 {
 		return sdd.NotFound("decision %d", id)
 	}

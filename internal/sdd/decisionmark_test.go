@@ -59,7 +59,7 @@ func TestDecideInputValidate(t *testing.T) {
 		{"replace and withdraw", sdd.DecideInput{ReplacedBy: 5, Withdraw: true}, false},
 		{"negative choice", sdd.DecideInput{Chosen: &neg}, false},
 		{"negative replacement", sdd.DecideInput{ReplacedBy: -3}, false},
-		{"long note", sdd.DecideInput{Chosen: &one, Note: string(make([]rune, 2001))}, false},
+		{"long note", sdd.DecideInput{Chosen: &one, Note: string(make([]rune, 8001))}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

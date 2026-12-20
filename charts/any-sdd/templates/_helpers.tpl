@@ -19,6 +19,14 @@ app.kubernetes.io/name: {{ .Chart.Name }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "any-sdd.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create -}}
+{{- default (include "any-sdd.fullname" .) .Values.serviceAccount.name -}}
+{{- else -}}
+{{- .Values.serviceAccount.name -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "any-sdd.usesSqlite" -}}
 {{- if eq .Values.database.driver "sqlite" }}true{{ end -}}
 {{- end -}}
@@ -29,6 +37,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 {{- if and .Values.ingress.enabled .Values.insecure (not (dig "auth" "oidc" "issuer" "" .Values.config)) -}}
 {{- fail "ingress.enabled with insecure: true and no config.auth.oidc.issuer would publish an unauthenticated service" -}}
+{{- end -}}
+{{- if and .Values.notify.token.enabled (not (include "any-sdd.serviceAccountName" .)) -}}
+{{- fail "notify.token.enabled needs serviceAccount.create or serviceAccount.name" -}}
 {{- end -}}
 {{- if and (eq .Values.database.driver "sqlite") (gt (int .Values.replicaCount) 1) -}}
 {{- fail "database.driver sqlite supports one replica; use postgres for replicaCount > 1" -}}
@@ -68,6 +79,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     secretKeyRef:
       name: {{ . }}
       key: {{ $.Values.secretEnv.ragClientSecret.key }}
+{{- end }}
+{{- if .Values.notify.token.enabled }}
+- name: ANY_SDD_NOTIFY__TOKEN_FILE
+  value: /var/run/secrets/any-agents-deliver/token
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

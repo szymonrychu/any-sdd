@@ -307,3 +307,26 @@ func TestTenantsAreIsolated(t *testing.T) {
 		t.Fatalf("tenant a lists %+v", ss)
 	}
 }
+
+func TestEventsCarryTheCallersAgentAndSession(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	agent := writer
+	agent.Agent, agent.Session = "kagent/x", "s1"
+	must(e.CreateSpec(ctx, agent, sdd.SpecInput{Name: "s", Title: "T"}))
+	events := must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "s"}))
+	if len(events) == 0 {
+		t.Fatal("no events")
+	}
+	for _, ev := range events {
+		if ev.Detail["agent"] != "kagent/x" || ev.Detail["session"] != "s1" {
+			t.Fatalf("detail = %v", ev.Detail)
+		}
+	}
+	must(e.CreateSpec(ctx, writer, sdd.SpecInput{Name: "p", Title: "T"}))
+	for _, ev := range must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "p"})) {
+		if _, ok := ev.Detail["agent"]; ok {
+			t.Fatalf("person event carries agent: %v", ev.Detail)
+		}
+	}
+}

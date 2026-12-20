@@ -89,12 +89,15 @@ var BackupTables = []BackupTable{
 	{Name: "comments", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
 		cols(Text, "body", "created_by"), cols(Time, "created_at"))},
 	{Name: "decisions", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
-		cols(Text, "question", "options"), cols(Int, "recommended", "chosen"), cols(Text, "note", "decided_by"), cols(Int, "replaced_by", "withdrawn"), cols(NullTime, "decided_at"),
+		cols(Text, "question", "options"), cols(Int, "recommended", "chosen"), cols(Text, "note", "answer", "info_request", "decided_by"), cols(Int, "replaced_by", "withdrawn"), cols(NullTime, "decided_at"),
 		cols(Text, "created_by"), cols(Time, "created_at"))},
 	{Name: "edges", OrderBy: "tenant_id, from_type, from_id, relation, to_type, to_id", Columns: join(cols(Text, "tenant_id", "from_type"),
 		cols(Int, "from_id"), cols(Text, "relation", "to_type"), cols(Int, "to_id"), cols(Text, "created_by"), cols(Time, "created_at"))},
 	{Name: "events", OrderBy: "seq", Identity: "seq", Columns: join(cols(Int, "seq"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "entity_type"), cols(Int, "entity_id"), cols(Text, "kind", "actor"), cols(Time, "at"), cols(Text, "detail"))},
+	{Name: "subscriptions", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
+		cols(Text, "agent", "session"), cols(Int, "level"), cols(Text, "state"), cols(Int, "cursor", "pending_from", "pending_to", "attempts", "next_attempt_at"),
+		cols(NullTime, "last_delivered_at"), cols(Text, "last_error", "created_by"), cols(Time, "created_at", "updated_at"))},
 	{Name: "rag_cursor", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Time, "updated_at"))},
 }
 

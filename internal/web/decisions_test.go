@@ -52,7 +52,14 @@ func (f *decisionService) ListDecisions(_ context.Context, _ sdd.Principal, fl s
 }
 
 func (f *decisionService) Decide(_ context.Context, _ sdd.Principal, id int64, in sdd.DecideInput) (sdd.Decision, error) {
-	f.decided = append(f.decided, strings.Join([]string{itoa(id), itoa(int64(*in.Chosen)), in.Note}, "|"))
+	action := "a:" + in.Answer
+	switch {
+	case in.Chosen != nil:
+		action = itoa(int64(*in.Chosen))
+	case in.Ask != "":
+		action = "k:" + in.Ask
+	}
+	f.decided = append(f.decided, strings.Join([]string{itoa(id), action, in.Note}, "|"))
 	return sdd.Decision{ID: id}, f.decideErr
 }
 
@@ -76,7 +83,7 @@ func TestPublishedDocShowsDecisionsAtTheirMarkers(t *testing.T) {
 	f := newDecisionService()
 	_, body := get(t, start(t, f, local())+"/specs/alpha/outline/plan/doc?version=2")
 	wantAll(t, body, "<strong>text</strong>", "Decision 1", "Which &lt;b&gt;image&lt;/b&gt;?", `name="chosen" value="0"`, `name="chosen" value="1"`,
-		`action="/specs/alpha/decisions/1"`, `value="context note"`, "recommended",
+		`action="/specs/alpha/decisions/1"`, `>context note</textarea>`, "recommended",
 		"Decision 2", "approvers", "kept &lt;i&gt;note&lt;/i&gt;", "owner", "2026-12-14", "Change answer", "[[decision:99]]")
 	if strings.Contains(body, "[[decision:1]]") || strings.Contains(body, "<b>image</b>") {
 		t.Errorf("marker left in or question not escaped:\n%s", body)
@@ -205,4 +212,32 @@ func TestReviewPageListsRetiredDecisionsApart(t *testing.T) {
 	if strings.Contains(body, `decisions/5"`) || strings.Contains(body, `decisions/6"`) {
 		t.Errorf("a retired decision has an answer form:\n%s", body)
 	}
+}
+
+func TestTheFormRecordsAnOwnAnswer(t *testing.T) {
+	f := newDecisionService()
+	base := start(t, f, local())
+	_, body := get(t, base+"/specs/S-1/approvals")
+	wantAll(t, body, `<textarea name="note" class="note" maxlength="8000">`, `name="chosen" value="other"`, `name="answer"`, `/static/note.js?v=`)
+	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"other"}, "answer": {"neither"}, "note": {"line one\nline two"}}, "tok")
+	if resp.StatusCode != http.StatusSeeOther || len(f.decided) != 1 || f.decided[0] != "1|a:neither|line one\nline two" {
+		t.Errorf("status %d, Decide calls %q", resp.StatusCode, f.decided)
+	}
+	f.decisions[0].Answer, f.decisions[0].Note = "neither", "line one\nline two"
+	_, body = get(t, base+"/specs/S-1/approvals")
+	wantAll(t, body, "Answer: <b>neither</b>", "line one\nline two")
+}
+
+func TestTheFormAsksForMoreInfo(t *testing.T) {
+	f := newDecisionService()
+	base := start(t, f, local())
+	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"ask": {"what does it cost?"}}, "tok")
+	if resp.StatusCode != http.StatusSeeOther || len(f.decided) != 1 || f.decided[0] != "1|k:what does it cost?|" {
+		t.Errorf("status %d, Decide calls %q", resp.StatusCode, f.decided)
+	}
+	_, body := get(t, base+"/specs/S-1/approvals")
+	wantAll(t, body, `name="ask"`, "Ask for more info")
+	f.decisions[0].InfoRequest = "what does it cost?"
+	_, body = get(t, base+"/specs/S-1/approvals")
+	wantAll(t, body, "More info asked", "what does it cost?")
 }

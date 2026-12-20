@@ -17,6 +17,26 @@
     },
     "global": {"type": "object"},
     "replicaCount": {"type": "integer", "minimum": 1},
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"create": {"type": "boolean"}, "name": {"type": "string"}}
+    },
+    "notify": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "audience": {"type": "string", "minLength": 1},
+            "expirationSeconds": {"type": "integer", "minimum": 600}
+          }
+        }
+      }
+    },
     "insecure": {"type": "boolean"},
     "config": {"type": "object"},
     "database": {

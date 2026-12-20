@@ -27,13 +27,16 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `POST /api/v1/specs/{spec}/outline/{kind}/import` | build the tree from `{topic,markdown,title,split_level,replace,from_document}` (markdown, or the latest version with `from_document`); 409 when the tree has cards and `replace` is false; returns the new cards | 201 |
 | `POST /api/v1/specs/{spec}/outline/{kind}/publish` | compile the tree to the next document version `{topic,impl_plan,note}`; returns the document | 201 |
 | `POST /api/v1/decisions` | add `{target,question,options,recommended,chosen,note,card,replaces}` to a spec or task (`recommended` and `chosen` default to -1, none); `card` is a card id of the same spec and appends the line `[[decision:<id>]]` to its body in the same write; `replaces` is an older decision of the same spec that is marked replaced by this one in the same write | 201 |
-| `POST /api/v1/decisions/{id}/decide` | exactly one of `chosen` (an option index, again to change it), `replaced_by` (a newer decision of the same spec) or `withdraw` (true), with an optional `note`; a replaced or withdrawn decision is a 409, and a call with none of the three is a 400 | 200 |
+| `POST /api/v1/decisions/{id}/decide` | exactly one of `chosen` (an option index, again to change it), `answer` (an own answer, 1 to 2000 runes, when no option fits; no option is then chosen), `ask` (a request for more information, 1 to 2000 runes; stored as `info_request`, the decision stays open, and an answer or choice clears it), `replaced_by` (a newer decision of the same spec) or `withdraw` (true), with an optional `note` of up to 8000 runes; a replaced or withdrawn decision, and an `ask` on a decision that is not open, is a 409, and a call with none of the five is a 400. A decision carries `answer` and `info_request` when set | 200 |
 | `GET /api/v1/decisions?spec=&open=` | the decisions of a spec and its tasks, oldest first, each with `replaced_by` and `withdrawn` when set; `open=true` leaves out answered, replaced and withdrawn ones | 200 |
 | `GET /api/v1/tasks?spec=&status=&assignee=&blocked=` | list tasks | 200 |
 | `POST /api/v1/tasks` | create `{spec,title,body,kind,assignee,part_of}` | 201 |
 | `GET`, `PATCH /api/v1/tasks/{id}` | read; change `title`, `body`, `assignee`, `status` | 200 |
 | `POST /api/v1/edges` | add `{from,relation,to}` (`S-1`, `T-2`, `part_of`, `depends_on`) | 201 |
 | `DELETE /api/v1/edges?from=&relation=&to=` | remove an edge | 204 |
+| `POST /api/v1/subscriptions` | create or reuse the subscription `{spec,agent,level}` of an agent on a spec (`level` 1 watch, 2 work, the default, 3 delivery); an agent session leaves `agent` out, an approver names it; subscribing again changes the level and resets a failed or ended subscription | 200 |
+| `GET /api/v1/subscriptions?spec=` | the subscriptions of a spec, or of the tenant when `spec` is empty: agent, session, level, state (`active`, `ended`, `failed`), last delivery and last error | 200 |
+| `POST /api/v1/subscriptions/{id}/end` | end the subscription; its own agent or an approver may | 200 |
 | `GET /api/v1/history?spec=&task=&after=&limit=` | events in ascending order | 200 |
 | `/mcp` | MCP streamable HTTP, same principal | |
 
