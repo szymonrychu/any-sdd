@@ -10,8 +10,8 @@
   if (!board) { return; }
   var dragged = null;
 
-  function column(e) {
-    return e.target.closest && e.target.closest(".col");
+  function column(el) {
+    return el && el.closest && el.closest(".col");
   }
 
   function allowed(col) {
@@ -32,69 +32,152 @@
   // slot returns the card the dragged card would be ranked against and the
   // side, or null when the pointer is over the card itself or the lane has no
   // other card.
-  function slot(col, e) {
+  function slot(col, target, y) {
     var cards = Array.prototype.filter.call(col.querySelectorAll(".bcard"), function (c) { return c !== dragged; });
     if (cards.length === 0) { return null; }
-    var over = e.target.closest && e.target.closest(".bcard");
+    var over = target && target.closest && target.closest(".bcard");
     if (over === dragged) { return null; }
     if (over) {
       var r = over.getBoundingClientRect();
-      return { card: over, before: e.clientY < r.top + r.height / 2 };
+      return { card: over, before: y < r.top + r.height / 2 };
     }
     var first = cards[0].getBoundingClientRect();
-    if (e.clientY < first.top) { return { card: cards[0], before: true }; }
+    if (y < first.top) { return { card: cards[0], before: true }; }
     return { card: cards[cards.length - 1], before: false };
   }
+
+  function preview(col, target, y) {
+    clearDrops();
+    if (sameColumn(col)) {
+      var s = slot(col, target, y);
+      if (!s) { return false; }
+      s.card.classList.add(s.before ? "drop-before" : "drop-after");
+      return true;
+    }
+    if (!allowed(col)) { return false; }
+    col.classList.add("drop");
+    return true;
+  }
+
+  function drop(col, target, y) {
+    var s = sameColumn(col) ? slot(col, target, y) : null;
+    clearDrops();
+    var card = dragged;
+    if (s) {
+      dragged = null;
+      var move = card.querySelector("form.bmove");
+      move.elements.relative.value = s.card.dataset.spec;
+      move.elements.position.value = s.before ? "before" : "after";
+      move.requestSubmit();
+      return true;
+    }
+    if (!allowed(col)) { return false; }
+    dragged = null;
+    if (col.dataset.status === "approved" && card.dataset.approvals) {
+      window.location.assign(card.dataset.approvals);
+      return true;
+    }
+    var form = card.querySelector("form:not(.bmove)");
+    form.elements.status.value = col.dataset.status;
+    form.requestSubmit();
+    return true;
+  }
+
+  var HOLD_MS = 300;
+  var SLOP = 10;
+  var touch = null;
+  var lastPointer = "";
+
+  function touchEnd() {
+    if (!touch) { return; }
+    clearTimeout(touch.timer);
+    if (touch.ghost) { touch.ghost.remove(); }
+    touch = null;
+    dragged = null;
+    clearDrops();
+  }
+
+  function touchPoint(e) {
+    touch.ghost.style.left = (e.clientX - touch.dx) + "px";
+    touch.ghost.style.top = (e.clientY - touch.dy) + "px";
+    var under = document.elementFromPoint(e.clientX, e.clientY);
+    return { col: column(under), target: under };
+  }
+
+  function touchStart() {
+    var r = touch.card.getBoundingClientRect();
+    touch.dx = touch.x - r.left;
+    touch.dy = touch.y - r.top;
+    touch.ghost = touch.card.cloneNode(true);
+    touch.ghost.classList.add("lifted");
+    touch.ghost.removeAttribute("draggable");
+    touch.ghost.style.width = r.width + "px";
+    document.body.appendChild(touch.ghost);
+    dragged = touch.card;
+    if (navigator.vibrate) { navigator.vibrate(15); }
+    var at = touchPoint({ clientX: touch.x, clientY: touch.y });
+    preview(at.col, at.target, touch.y);
+  }
+
+  board.addEventListener("pointerdown", function (e) {
+    lastPointer = e.pointerType;
+    if (e.pointerType !== "touch" || touch) { return; }
+    var card = e.target.closest && e.target.closest(".bcard");
+    if (!card || e.target.closest("a, button, input, select, textarea")) { return; }
+    touch = { id: e.pointerId, card: card, x: e.clientX, y: e.clientY, ghost: null };
+    touch.timer = setTimeout(touchStart, HOLD_MS);
+  });
+
+  document.addEventListener("pointermove", function (e) {
+    if (!touch || e.pointerId !== touch.id) { return; }
+    if (!touch.ghost) {
+      if (Math.abs(e.clientX - touch.x) + Math.abs(e.clientY - touch.y) > SLOP) { touchEnd(); }
+      return;
+    }
+    e.preventDefault();
+    var at = touchPoint(e);
+    preview(at.col, at.target, e.clientY);
+  });
+
+  document.addEventListener("touchmove", function (e) {
+    if (touch && touch.ghost && e.cancelable) { e.preventDefault(); }
+  }, { passive: false });
+
+  document.addEventListener("pointerup", function (e) {
+    if (!touch || e.pointerId !== touch.id) { return; }
+    if (touch.ghost) {
+      var at = touchPoint(e);
+      drop(at.col, at.target, e.clientY);
+    }
+    touchEnd();
+  });
+
+  document.addEventListener("pointercancel", function (e) {
+    if (touch && e.pointerId === touch.id) { touchEnd(); }
+  });
+
+  board.addEventListener("contextmenu", function (e) {
+    if (touch) { e.preventDefault(); }
+  });
 
   board.addEventListener("dragstart", function (e) {
     var card = e.target.closest && e.target.closest(".bcard");
     if (!card) { return; }
+    if (lastPointer === "touch") { e.preventDefault(); return; }
     dragged = card;
     e.dataTransfer.effectAllowed = "move";
     e.dataTransfer.setData("text/plain", card.dataset.moves);
   });
 
   board.addEventListener("dragover", function (e) {
-    var col = column(e);
-    clearDrops();
-    if (sameColumn(col)) {
-      var s = slot(col, e);
-      if (!s) { return; }
+    if (preview(column(e.target), e.target, e.clientY)) {
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
-      s.card.classList.add(s.before ? "drop-before" : "drop-after");
-      return;
     }
-    if (!allowed(col)) { return; }
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    col.classList.add("drop");
   });
 
   board.addEventListener("drop", function (e) {
-    var col = column(e);
-    var s = sameColumn(col) ? slot(col, e) : null;
-    clearDrops();
-    var card = dragged;
-    if (s) {
-      e.preventDefault();
-      dragged = null;
-      var move = card.querySelector("form.bmove");
-      move.elements.relative.value = s.card.dataset.spec;
-      move.elements.position.value = s.before ? "before" : "after";
-      move.requestSubmit();
-      return;
-    }
-    if (!allowed(col)) { return; }
-    e.preventDefault();
-    dragged = null;
-    if (col.dataset.status === "approved" && card.dataset.approvals) {
-      window.location.assign(card.dataset.approvals);
-      return;
-    }
-    var form = card.querySelector("form:not(.bmove)");
-    form.elements.status.value = col.dataset.status;
-    form.requestSubmit();
+    if (drop(column(e.target), e.target, e.clientY)) { e.preventDefault(); }
   });
 
   board.addEventListener("dragend", function () {
