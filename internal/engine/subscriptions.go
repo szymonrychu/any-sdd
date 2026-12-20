@@ -81,12 +81,17 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 		if u, err = tx.GetSubscription(ctx, p.TenantID, id); err != nil {
 			return err
 		}
-		if p.Agent == "" || p.Agent != u.Agent {
+		switch {
+		case p.Agent == "":
 			if err := e.allow(p, sdd.RoleApprove); err != nil {
 				return err
 			}
-		} else if err := e.allow(p, sdd.RoleWrite); err != nil {
-			return err
+		case p.Agent != u.Agent:
+			return fmt.Errorf("%w: %s may end only its own subscription", sdd.ErrForbidden, p.Agent)
+		default:
+			if err := e.allow(p, sdd.RoleWrite); err != nil {
+				return err
+			}
 		}
 		if err = tx.EndSubscription(ctx, p.TenantID, id); err != nil {
 			return err

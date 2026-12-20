@@ -82,6 +82,10 @@ func TestEndSubscriptionNeedsTheOwnerOrAnApprover(t *testing.T) {
 	sub := must(e.Subscribe(ctx, agentOf("kagent/x", "s1"), sdd.SubscribeInput{Spec: "s"}))
 	_, err := e.EndSubscription(ctx, agentOf("kagent/y", "s9"), sub.ID)
 	wantErr(t, err, sdd.ErrForbidden)
+	otherApprover := approver
+	otherApprover.Agent, otherApprover.Session = "kagent/y", "s9"
+	_, err = e.EndSubscription(ctx, otherApprover, sub.ID)
+	wantErr(t, err, sdd.ErrForbidden)
 	if got := must(e.EndSubscription(ctx, approver, sub.ID)); got.State != sdd.SubEnded {
 		t.Fatalf("ended = %+v", got)
 	}
