@@ -39,4 +39,11 @@
 <p><a href="/history?spec={{$s.Name}}">History</a></p>
 </section>
 </div>
+<section class="panel wide"><h2>Subscriptions</h2>
+<table>
+<tr><th>Agent</th><th>Session</th><th>Level</th><th>State</th><th>Last delivery</th><th>Last error</th><th></th></tr>
+{{range .Subscriptions}}<tr><td>{{.Agent}}</td><td>{{.Session}}</td><td>{{.Level}}</td><td><span class="badge">{{.State}}</span></td><td>{{with .LastDeliveredAt}}{{.Format "2006-01-02 15:04"}}{{else}}<span class="muted">never</span>{{end}}</td><td>{{.LastError}}</td><td>{{if ne .State "ended"}}<form method="post" action="{{$o}}/subscriptions/{{.ID}}/end"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="{{$o}}"><button type="submit">End</button></form>{{end}}</td></tr>
+{{else}}<tr><td colspan="7" class="muted">none</td></tr>
+{{end}}</table>
+</section>
 {{template "foot" .}}
