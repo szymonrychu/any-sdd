@@ -229,6 +229,18 @@ type (
 	listOut[T any] struct {
 		Items []T `json:"items"`
 	}
+	subscribeIn struct {
+		specIn
+		Agent string `json:"agent,omitempty" jsonschema:"kagent/<name>; leave empty to subscribe yourself, naming another agent needs the approver role"`
+		Level int    `json:"level,omitempty" jsonschema:"1 watch every event about the spec, 2 work (the default) actionable events, 3 delivery only the move to done"`
+	}
+	unsubscribeIn struct {
+		specIn
+		Agent string `json:"agent,omitempty" jsonschema:"leave empty to end your own subscription; naming another agent needs the approver role"`
+	}
+	subscriptionListIn struct {
+		Spec string `json:"spec,omitempty" jsonschema:"spec name or S-<id>; empty lists the whole tenant"`
+	}
 	none struct{}
 )
 
@@ -492,6 +504,32 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	})
 	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
 		v, err := svc.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: in.Spec, Open: in.Open})
+		return list(v), err
+	})
+	add(s, t, rw("subscribe", "Subscribe an agent to a spec so any-sdd wakes it, or spawns a new session of it when the old one is gone, when the spec changes. Subscribe when you start a spec's task (starting a task does it for you at level 2). Levels: 1 watch (any event about the spec, for research that needs outside updates), 2 work (the default: decisions, approvals, status and task changes, blockers, comments by others, while the spec is approved or in_progress), 3 delivery (only the move to done, for sessions waiting for a spec to be delivered). Your own writes and links never wake you. Subscribing again changes the level."), func(ctx context.Context, p sdd.Principal, in subscribeIn) (sdd.Subscription, error) {
+		return svc.Subscribe(ctx, p, sdd.SubscribeInput{Spec: in.Spec, Agent: in.Agent, Level: in.Level})
+	})
+	add(s, t, rw("unsubscribe", "End your own subscription to a spec; an approver may name another agent."), func(ctx context.Context, p sdd.Principal, in unsubscribeIn) (sdd.Subscription, error) {
+		agent := in.Agent
+		if agent == "" {
+			agent = p.Agent
+		}
+		if agent == "" {
+			return sdd.Subscription{}, fmt.Errorf("%w: agent is required", sdd.ErrInvalid)
+		}
+		subs, err := svc.ListSubscriptions(ctx, p, in.Spec)
+		if err != nil {
+			return sdd.Subscription{}, err
+		}
+		for _, u := range subs {
+			if u.Agent == agent {
+				return svc.EndSubscription(ctx, p, u.ID)
+			}
+		}
+		return sdd.Subscription{}, sdd.NotFound("subscription of %s", agent)
+	})
+	add(s, t, ro("subscription_list", "List the subscriptions of a spec, or of every spec when spec is empty: agent, session, level, state, last delivery and last error."), func(ctx context.Context, p sdd.Principal, in subscriptionListIn) (listOut[sdd.Subscription], error) {
+		v, err := svc.ListSubscriptions(ctx, p, in.Spec)
 		return list(v), err
 	})
 	// Out is any: the SDK cannot infer a schema for the recursive OutlineNode.

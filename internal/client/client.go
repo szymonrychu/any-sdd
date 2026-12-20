@@ -442,6 +442,23 @@ func (s *Service) ListDecisions(ctx context.Context, _ sdd.Principal, f sdd.Deci
 	return v, s.call(ctx, http.MethodGet, "/decisions", q, nil, &v)
 }
 
+// Subscribe implements sdd.Service.
+func (s *Service) Subscribe(ctx context.Context, _ sdd.Principal, in sdd.SubscribeInput) (v sdd.Subscription, err error) {
+	return v, s.call(ctx, http.MethodPost, "/subscriptions", nil, in, &v)
+}
+
+// ListSubscriptions implements sdd.Service.
+func (s *Service) ListSubscriptions(ctx context.Context, _ sdd.Principal, spec string) (v []sdd.Subscription, err error) {
+	q := url.Values{}
+	setIf(q, "spec", spec)
+	return v, s.call(ctx, http.MethodGet, "/subscriptions", q, nil, &v)
+}
+
+// EndSubscription implements sdd.Service.
+func (s *Service) EndSubscription(ctx context.Context, _ sdd.Principal, id int64) (v sdd.Subscription, err error) {
+	return v, s.call(ctx, http.MethodPost, "/subscriptions/"+strconv.FormatInt(id, 10)+"/end", nil, nil, &v)
+}
+
 // History implements sdd.Service.
 func (s *Service) History(ctx context.Context, _ sdd.Principal, f sdd.HistoryFilter) (v []sdd.Event, err error) {
 	q := url.Values{}

@@ -124,10 +124,10 @@ func TestToolsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list"}
+	readers := []string{"spec_list", "spec_get", "doc_get", "task_get", "task_list", "graph", "history", "outline_get", "comment_list", "decision_list", "subscription_list"}
 	writers := []string{"spec_create", "spec_update", "spec_move", "doc_put", "approve", "task_create", "task_update", "edge_add", "edge_remove",
 		"card_add", "card_update", "card_move", "card_delete", "card_split", "card_join", "card_tree_add", "outline_publish",
-		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide", "card_explode"}
+		"outline_import", "task_tree_create", "comment_add", "decision_add", "decision_decide", "card_explode", "subscribe", "unsubscribe"}
 	got := map[string]bool{}
 	for _, tool := range res.Tools {
 		got[tool.Name] = tool.Annotations != nil && tool.Annotations.ReadOnlyHint
