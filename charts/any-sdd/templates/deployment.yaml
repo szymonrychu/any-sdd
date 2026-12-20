@@ -1,4 +1,5 @@
 {{- include "any-sdd.validate" . -}}
+{{- $feed := dig "tenancy" "feed" "url" "" .Values.config -}}
 {{- $image := printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
 apiVersion: apps/v1
 kind: Deployment
@@ -23,6 +24,10 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       enableServiceLinks: false
+      {{- if $feed }}
+      automountServiceAccountToken: false
+      serviceAccountName: {{ include "any-sdd.fullname" . }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -88,6 +93,11 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- if $feed }}
+            - name: projects-feed
+              mountPath: /var/run/secrets/projects-feed
+              readOnly: true
+            {{- end }}
             {{- if include "any-sdd.usesSqlite" . }}
             - name: data
               mountPath: /data
@@ -98,6 +108,15 @@ spec:
             name: {{ include "any-sdd.fullname" . }}
         - name: tmp
           emptyDir: {}
+        {{- if $feed }}
+        - name: projects-feed
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ .Values.feed.audience | quote }}
+                  expirationSeconds: {{ .Values.feed.expirationSeconds }}
+                  path: token
+        {{- end }}
         {{- if include "any-sdd.usesSqlite" . }}
         - name: data
           {{- if .Values.persistence.enabled }}
