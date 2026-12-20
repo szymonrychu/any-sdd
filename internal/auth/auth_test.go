@@ -174,6 +174,52 @@ func TestResolveSetsAdmin(t *testing.T) {
 	}
 }
 
+func agentVerifier(t *testing.T, iss *authtest.Issuer) *auth.Verifier {
+	t.Helper()
+	a := config.Auth{OIDC: config.OIDC{Issuer: iss.URL, Audience: authtest.Audience}, Claims: config.Claims{Groups: "groups"}, AgentClients: map[string]string{"kagent-mcp-login": "kagent"}}
+	v, err := auth.New(context.Background(), a, config.Tenancy{DefaultTenant: "default"}, same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func authAgent(v *auth.Verifier, header, agent, session string) (sdd.Principal, error) {
+	r, _ := http.NewRequest("GET", "http://example.com/", nil)
+	r.Header.Set("Authorization", header)
+	if agent != "" {
+		r.Header.Set(sdd.AgentHeader, agent)
+	}
+	if session != "" {
+		r.Header.Set(sdd.SessionHeader, session)
+	}
+	return v.Authenticate(r)
+}
+
+func TestAgentClientTokensCarryAgentAndSession(t *testing.T) {
+	iss := authtest.New(t)
+	v := agentVerifier(t, iss)
+	tok := "Bearer " + iss.Token(t, map[string]any{"azp": "kagent-mcp-login", "groups": []any{"writers"}})
+	p, err := authAgent(v, tok, "kagent/x", "s1")
+	if err != nil || p.Agent != "kagent/x" || p.Session != "s1" || p.Subject != "alice" {
+		t.Fatalf("principal = %+v, %v", p, err)
+	}
+	if _, err := authAgent(v, tok, "", "s1"); !errors.Is(err, sdd.ErrForbidden) {
+		t.Fatalf("err = %v, want ErrForbidden", err)
+	}
+}
+
+func TestAgentHeadersAreIgnoredForOtherTokens(t *testing.T) {
+	iss := authtest.New(t)
+	v := agentVerifier(t, iss)
+	for _, claims := range []map[string]any{{"azp": "some-person-client"}, {"azp": nil}} {
+		p, err := authAgent(v, "Bearer "+iss.Token(t, claims), "kagent/x", "s1")
+		if err != nil || p.Agent != "" || p.Session != "" {
+			t.Fatalf("principal = %+v, %v", p, err)
+		}
+	}
+}
+
 // clock is a settable test clock.
 type clock struct{ t atomic.Int64 }
 

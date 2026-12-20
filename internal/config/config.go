@@ -45,6 +45,8 @@ type Log struct {
 type Auth struct {
 	OIDC   OIDC   `koanf:"oidc" yaml:"oidc"`     // OIDC identity provider.
 	Claims Claims `koanf:"claims" yaml:"claims"` // Claim mapping.
+
+	AgentClients map[string]string `koanf:"agent_clients" yaml:"agent_clients"` // Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may.
 }
 
 // OIDC identifies the identity provider.

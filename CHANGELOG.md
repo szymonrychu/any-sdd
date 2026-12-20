@@ -4,6 +4,7 @@
 
 ### Added
 
+- A token client listed in `auth.agent_clients` acts for a kagent agent: it must send `X-Any-Sdd-Agent` and may send `X-Any-Sdd-Session`, and the events it causes record `agent` and `session` in their detail. The headers of any other token are ignored.
 - A decision can be answered with an own answer when no option fits, with the details in the note, and the owner can ask for more information: the decision stays open and shows a "More info asked" badge. `decision_decide`, the API and the web form take `answer` and `ask`; `decision_list` returns `answer` and `info_request`. Agents answer an info request by replacing the decision.
 
 ### Changed

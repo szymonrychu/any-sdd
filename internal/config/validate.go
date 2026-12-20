@@ -73,6 +73,11 @@ func (c Config) Validate() error {
 			p.add("auth.claims.groups_map.%s: %q is not a group a token may grant (empty, or the wildcard reserved for local.principal.groups)", from, to)
 		}
 	}
+	for _, azp := range slices.Sorted(maps.Keys(c.Auth.AgentClients)) {
+		if azp == "" || c.Auth.AgentClients[azp] == "" {
+			p.add("auth.agent_clients.%s: the client and its display name may not be empty", azp)
+		}
+	}
 	if !tenantRe.MatchString(c.Tenancy.DefaultTenant) {
 		p.add("tenancy.default_tenant: %q must match %s", c.Tenancy.DefaultTenant, tenantRe)
 	}

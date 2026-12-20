@@ -24,6 +24,18 @@ type (
 // TenantHeader carries the tenant on HTTP requests.
 const TenantHeader = "X-Any-Sdd-Tenant"
 
+// AgentHeader and SessionHeader carry the calling agent and its session on
+// requests of a token client listed in auth.agent_clients.
+const (
+	AgentHeader   = "X-Any-Sdd-Agent"
+	SessionHeader = "X-Any-Sdd-Session"
+)
+
+var agentRe = regexp.MustCompile(`^[a-z0-9-]+/[a-z0-9-]+$`)
+
+// ValidAgent reports whether name is an agent name, "<namespace>/<name>".
+func ValidAgent(name string) bool { return agentRe.MatchString(name) }
+
 // WildcardGroup in a principal file grants every group.
 const WildcardGroup = "*"
 
@@ -33,6 +45,8 @@ type Principal struct {
 	TenantID  TenantID `json:"tenant_id"`
 	Groups    []string `json:"groups"`
 	Admin     bool     `json:"admin"`
+	Agent     string   `json:"agent,omitempty"`
+	Session   string   `json:"session,omitempty"`
 	AllGroups bool     `json:"-"` // set only by the local principal loader from "*"
 }
 
