@@ -317,7 +317,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 	add(s, t, ro("spec_get", "Get a spec with its latest documents, progress, blockers and approval."), func(ctx context.Context, p sdd.Principal, in specIn) (sdd.SpecView, error) {
 		return svc.GetSpec(ctx, p, in.Spec)
 	})
-	add(s, t, rw("spec_update", "Change a spec's title, labels or status. Manual transitions: draft->review|archived, review->draft|archived, approved->in_progress|archived, in_progress->done|archived, done->in_progress|archived. review->approved only via approve; the first started task moves approved to in_progress."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
+	add(s, t, rw("spec_update", "Change a spec's title, labels or status. Move status on the user's request or as owner of the spec's work (you started one of its tasks). Manual transitions: draft->review|archived, review->draft|archived, approved->in_progress|archived, in_progress->done|archived, done->in_progress|archived. review->approved only via approve; the first started task moves approved to in_progress."), func(ctx context.Context, p sdd.Principal, in specPatchIn) (sdd.Spec, error) {
 		return svc.UpdateSpec(ctx, p, in.Spec, in.SpecPatch)
 	})
 	add(s, t, rw("spec_move", "Change a spec's priority: rank it directly before or after another spec. The spec list is ordered by this rank."), func(ctx context.Context, p sdd.Principal, in specMoveIn) (sdd.Spec, error) {
@@ -351,7 +351,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return sdd.Document{}, sdd.NotFound("research topic %q in spec %s", in.Topic, in.Spec)
 	})
-	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
+	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group). Do it when the user has approved the spec, or when you own the spec's work (you started one of its tasks)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
 		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
 	})
 	add(s, t, rw("task_create", "Create a task or blocker in a spec."), func(ctx context.Context, p sdd.Principal, in taskCreateIn) (sdd.Task, error) {
@@ -485,7 +485,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.AddDecision(ctx, p, in.Target, di)
 	})
-	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. Update the plan if the choice differs from what it assumed."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
+	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. Update the plan if the choice differs from what it assumed. Record the user's answer; on a spec you own, choose yourself within the agreed scope and say why in note."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
 		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw})
 	})
 	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
