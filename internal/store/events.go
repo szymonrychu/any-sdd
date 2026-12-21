@@ -49,17 +49,3 @@ func (tx *Tx) Events(ctx context.Context, t sdd.TenantID, q EventQuery) ([]sdd.E
 		return e, json.Unmarshal([]byte(detail), &e.Detail)
 	}, stmt, args...)
 }
-
-// AgentStartedTask reports whether agent has moved a task of the spec to in_progress.
-func (tx *Tx) AgentStartedTask(ctx context.Context, t sdd.TenantID, id sdd.SpecID, agent string) (bool, error) {
-	evs, err := tx.Events(ctx, t, EventQuery{SpecID: id})
-	if err != nil {
-		return false, err
-	}
-	for _, e := range evs {
-		if e.Kind == sdd.EvTaskStatus && e.Detail["to"] == string(sdd.TaskInProgress) && e.Detail["agent"] == agent {
-			return true, nil
-		}
-	}
-	return false, nil
-}
