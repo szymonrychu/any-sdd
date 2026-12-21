@@ -22,6 +22,8 @@ func TestAgentClaimBound(t *testing.T) {
 	one := 1
 	_, err = e.Decide(ctx, agent, open.ID, sdd.DecideInput{Chosen: &one})
 	wantErr(t, err, sdd.ErrForbidden)
+	_, err = e.Decide(ctx, agent, open.ID, sdd.DecideInput{Answer: "own"})
+	wantErr(t, err, sdd.ErrForbidden)
 
 	must(e.UpdateTask(ctx, agent, task.ID, taskStatus(sdd.TaskInProgress)))
 
@@ -29,6 +31,8 @@ func TestAgentClaimBound(t *testing.T) {
 		t.Fatalf("decision = %+v", d)
 	}
 	_, err = e.Decide(ctx, agent, taken.ID, sdd.DecideInput{Chosen: &one})
+	wantErr(t, err, sdd.ErrConflict)
+	_, err = e.Decide(ctx, agent, taken.ID, sdd.DecideInput{Answer: "own"})
 	wantErr(t, err, sdd.ErrConflict)
 	must(e.Approve(ctx, agent, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
 

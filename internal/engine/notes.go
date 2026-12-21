@@ -155,16 +155,16 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, id, retiredState(d))
 		}
 		op := "decided"
+		if p.Agent != "" && (in.Chosen != nil || in.Answer != "") {
+			if err := agentOwns(ctx, tx, p, s, "decides"); err != nil {
+				return err
+			}
+			if !d.Open() {
+				return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
+			}
+		}
 		switch {
 		case in.Chosen != nil:
-			if p.Agent != "" {
-				if err := agentOwns(ctx, tx, p, s, "decides"); err != nil {
-					return err
-				}
-				if !d.Open() {
-					return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
-				}
-			}
 			check := sdd.DecisionInput{Question: d.Question, Options: d.Options, Recommended: d.Recommended, Chosen: *in.Chosen, Note: in.Note}
 			if err := check.Validate(); err != nil {
 				return err
