@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.27.0 - 2026-12-21
+
+### Changed
+
+- An agent (`X-Any-Sdd-Agent`) approves a spec and chooses on a decision only on a spec it holds a work subscription on, which starting a task writes (forbidden otherwise), and its choice never overwrites an already decided decision (conflict).
+
 ## v0.26.0 - 2026-12-20
 
 ### Added
