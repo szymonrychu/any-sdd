@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.27.1 - 2026-12-21
+
+### Fixed
+
+- An agent approves a spec and chooses on a decision only on a spec it started a task of; a subscription alone no longer counts, since any agent can subscribe itself.
+
 ## v0.27.0 - 2026-12-21
 
 ### Changed

@@ -244,16 +244,19 @@ func setStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, t
 	return event(ctx, tx, p, s, sdd.EvSpecStatus, map[string]string{"from": string(s.Status), "to": string(to)})
 }
 
-// agentOwns refuses an agent principal that holds no work subscription on s.
+// agentOwns refuses an agent principal that has started no task of s.
 func agentOwns(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, verb string) error {
 	if p.Agent == "" {
 		return nil
 	}
-	u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, p.Agent)
-	if errors.Is(err, sdd.ErrNotFound) || err == nil && (u.State != sdd.SubActive || u.Level < sdd.LevelWork) {
-		return fmt.Errorf("%w: an agent %s only a spec it holds a work subscription on", sdd.ErrForbidden, verb)
+	ok, err := tx.AgentStartedTask(ctx, p.TenantID, s.ID, p.Agent)
+	if err != nil {
+		return err
 	}
-	return err
+	if !ok {
+		return fmt.Errorf("%w: an agent %s only a spec it started a task of", sdd.ErrForbidden, verb)
+	}
+	return nil
 }
 
 // Approve decides on a spec in review: approve moves it to approved, reject

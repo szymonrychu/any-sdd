@@ -16,6 +16,9 @@ func TestAgentClaimBound(t *testing.T) {
 
 	_, err := e.Approve(ctx, agent, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove})
 	wantErr(t, err, sdd.ErrForbidden)
+	must(e.Subscribe(ctx, agent, sdd.SubscribeInput{Spec: "s"}))
+	_, err = e.Approve(ctx, agent, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove})
+	wantErr(t, err, sdd.ErrForbidden)
 
 	open := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: 0, Chosen: -1}))
 	taken := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q2", Options: []string{"a", "b"}, Recommended: 0, Chosen: 0}))

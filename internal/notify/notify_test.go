@@ -182,6 +182,11 @@ func (r *rig) subscribe(spec, name string, level int) sdd.Subscription {
 
 func (r *rig) answer(spec, text string, p sdd.Principal) {
 	ctx := r.t.Context()
+	if p.Agent != "" {
+		task := must(r.e.CreateTask(ctx, owner, sdd.TaskInput{Spec: spec, Title: "t"}))
+		progress := sdd.TaskInProgress
+		must(r.e.UpdateTask(ctx, p, task.ID, sdd.TaskPatch{Status: &progress}))
+	}
 	d := must(r.e.AddDecision(ctx, p, spec, sdd.DecisionInput{Question: "q?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
 	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: text}))
 }
