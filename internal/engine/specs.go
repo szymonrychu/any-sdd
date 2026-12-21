@@ -244,6 +244,21 @@ func setStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, t
 	return event(ctx, tx, p, s, sdd.EvSpecStatus, map[string]string{"from": string(s.Status), "to": string(to)})
 }
 
+// agentOwns refuses an agent principal that has started no task of s.
+func agentOwns(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, verb string) error {
+	if p.Agent == "" {
+		return nil
+	}
+	ok, err := tx.AgentStartedTask(ctx, p.TenantID, s.ID, p.Agent)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: an agent %s only a spec it started a task of", sdd.ErrForbidden, verb)
+	}
+	return nil
+}
+
 // Approve decides on a spec in review: approve moves it to approved, reject
 // back to draft. The approval snapshots the latest document versions.
 func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sdd.ApprovalInput) (a sdd.Approval, err error) {
@@ -263,6 +278,9 @@ func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sd
 	err = e.write(ctx, p, sdd.RoleApprove, func(tx *store.Tx) error {
 		s, err := spec(ctx, tx, p.TenantID, ref)
 		if err != nil {
+			return err
+		}
+		if err := agentOwns(ctx, tx, p, s, "approves"); err != nil {
 			return err
 		}
 		if s.Status != sdd.SpecReview {
