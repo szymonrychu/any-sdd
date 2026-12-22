@@ -36,7 +36,7 @@ type Source interface {
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
-	AnsweredDecisions(ctx context.Context, t sdd.TenantID, spec string, upTo int64, agent string) (map[int64]bool, error)
+	AnsweredDecisions(ctx context.Context, t sdd.TenantID, spec string, upTo int64, agent string) (map[int64]int64, error)
 	WakeContext(ctx context.Context, t sdd.TenantID, spec string, wokeTo, to int64) (sdd.WakeContext, error)
 }
 
@@ -157,7 +157,7 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 
 // acted reads the decisions the agent already acted on when the batch holds a
 // changed answer; a retry computes it the same way, so it renders the same reason.
-func (n *Notifier) acted(ctx context.Context, t sdd.TenantID, u sdd.Subscription, events []sdd.Event) (map[int64]bool, error) {
+func (n *Notifier) acted(ctx context.Context, t sdd.TenantID, u sdd.Subscription, events []sdd.Event) (map[int64]int64, error) {
 	if u.Level != sdd.LevelWork || !slices.ContainsFunc(events, sdd.Event.IsChangedAnswer) {
 		return nil, nil
 	}
@@ -171,7 +171,7 @@ func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	return n.Src.StopSubscription(ctx, t, u.ID)
 }
 
-func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, acted map[int64]bool, archived bool) error {
+func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, acted map[int64]int64, archived bool) error {
 	wc, err := n.Src.WakeContext(ctx, t, u.Spec, u.WokeTo, to)
 	if err != nil {
 		return err
