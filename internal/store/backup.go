@@ -96,7 +96,7 @@ var BackupTables = []BackupTable{
 	{Name: "events", OrderBy: "seq", Identity: "seq", Columns: join(cols(Int, "seq"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "entity_type"), cols(Int, "entity_id"), cols(Text, "kind", "actor"), cols(Time, "at"), cols(Text, "detail"))},
 	{Name: "subscriptions", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
-		cols(Text, "agent", "session", "origin"), cols(Int, "level"), cols(Text, "state"), cols(Int, "cursor", "pending_from", "pending_to", "attempts", "next_attempt_at"),
+		cols(Text, "agent", "session", "origin"), cols(Int, "level"), cols(Text, "state"), cols(Int, "cursor", "woke_to", "pending_from", "pending_to", "attempts", "next_attempt_at"),
 		cols(NullTime, "last_delivered_at"), cols(Text, "last_error", "created_by"), cols(Time, "created_at", "updated_at"))},
 	{Name: "rag_cursor", OrderBy: "tenant_id", Columns: join(cols(Text, "tenant_id"), cols(Int, "seq"), cols(Time, "updated_at"))},
 }

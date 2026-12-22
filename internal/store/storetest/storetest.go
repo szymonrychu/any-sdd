@@ -53,6 +53,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"DecisionParentLink":          decisionParentLink,
 		"DecisionSetOptions":          decisionSetOptions,
 		"SubscriptionOrigin":          subscriptionOrigin,
+		"SubscriptionWokeTo":          subscriptionWokeTo,
 		"BackupRoundTrip":             backupRoundTrip,
 		"BackupNeedsReplace":          backupNeedsReplace,
 		"BackupRejectsBadRows":        backupRejectsBadRows,
