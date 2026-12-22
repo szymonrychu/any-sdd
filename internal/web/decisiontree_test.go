@@ -74,8 +74,12 @@ func TestStepShowsFirstOpenDecisionWithBreadcrumbAndWholeTreeLink(t *testing.T) 
 	f.decisions[0].Chosen, f.decisions[0].State = 0, "decided"
 	f.decisions[2].Locked, f.decisions[2].State = false, "open"
 	_, body := get(t, start(t, f, local())+"/specs/alpha/decisions/step")
-	wantAll(t, body, "Decision 2", "Which base?", `class="crumbs"`, "Which image?", "<b>own</b>", `action="/specs/alpha/decisions/2"`,
-		`href="/specs/alpha/approvals#decision-2"`, "Whole tree", ">Back<", "2 locked questions", `value="/specs/alpha/decisions/step?after=2"`)
+	wantAll(t, body, "Decision 2", "Which base?", `class="stepcrumbs"`, "Which image?", "<b>own</b>", `action="/specs/alpha/decisions/2"`,
+		`href="/specs/alpha/approvals#decision-2"`, "Whole tree", ">Back<", "2 locked questions", `value="/specs/alpha/decisions/step?after=2"`,
+		`<a href="/specs/alpha/approvals#decision-3">Decision 3</a>`, `<a href="/specs/alpha/approvals#decision-4">Decision 4</a>`)
+	if !strings.Contains(body, `<section class="lockedlist"`) {
+		t.Errorf("the locked questions are folded away:\n%s", body)
+	}
 }
 
 func TestStepAfterAnsweringMovesToTheUnlockedFollowUp(t *testing.T) {
@@ -83,7 +87,7 @@ func TestStepAfterAnsweringMovesToTheUnlockedFollowUp(t *testing.T) {
 	base := start(t, f, local())
 	_, body := get(t, base+"/specs/alpha/decisions/step")
 	wantAll(t, body, "Decision 1", "Which image?", `value="/specs/alpha/decisions/step?after=1"`)
-	if strings.Contains(body, "crumbs") {
+	if strings.Contains(body, "stepcrumbs") {
 		t.Errorf("a root has a breadcrumb:\n%s", body)
 	}
 	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"0"}, "back": {"/specs/alpha/decisions/step?after=1"}}, "tok")
@@ -103,5 +107,15 @@ func TestStepWithNothingOpenAndUnknownDecision(t *testing.T) {
 	wantAll(t, body, "No open decisions", "Whole tree")
 	if resp, _ := get(t, base+"/specs/alpha/decisions/step?d=99"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown decision: status %d", resp.StatusCode)
+	}
+}
+
+func TestFollowUpOfARetiredParentSaysItStaysLocked(t *testing.T) {
+	f := newTreeService(sdd.SpecReview)
+	f.decisions[0].Withdrawn, f.decisions[0].State = true, "retired"
+	_, body := get(t, start(t, f, local())+"/specs/alpha/approvals")
+	wantAll(t, body, "Stays locked: decision 1 was replaced or withdrawn")
+	if strings.Contains(body, "Unlocks when decision 1 is answered") {
+		t.Errorf("a follow-up of a withdrawn parent promises to unlock:\n%s", body)
 	}
 }

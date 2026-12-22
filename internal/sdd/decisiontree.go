@@ -19,6 +19,19 @@ func (d Decision) OptionIndex(id int) int {
 	return -1
 }
 
+// OptionText returns the text of the option with id, or "" when d has none.
+// A decision without ids (an older server) has the ids 1..n.
+func (d Decision) OptionText(id int) string {
+	i := d.OptionIndex(id)
+	if len(d.OptionIDs) == 0 {
+		i = id - 1
+	}
+	if i < 0 || i >= len(d.Options) {
+		return ""
+	}
+	return d.Options[i]
+}
+
 // ChosenID returns the id of the chosen option, or 0 when no option is chosen.
 func (d Decision) ChosenID() int {
 	if d.Chosen < 0 || d.Chosen >= len(d.OptionIDs) {

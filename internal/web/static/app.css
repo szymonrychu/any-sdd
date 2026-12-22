@@ -1071,7 +1071,7 @@ figure.mermaid { overflow: auto; max-width: 100%; margin: var(--app-space-4) 0; 
 .dhint { margin: 0; }
 .dtoggle { margin: 0 0 var(--app-space-1); }
 .stepin { display: none; }
-.crumbs { margin: 0 0 var(--app-space-2); padding-left: var(--app-space-4); overflow-wrap: anywhere; }
+.stepcrumbs { margin: 0 0 var(--app-space-2); padding-left: var(--app-space-4); overflow-wrap: anywhere; }
 .stepnav { display: flex; flex-wrap: wrap; gap: var(--app-space-2); }
 .lockedlist { margin-top: var(--app-space-3); }
 .lockedlist li { overflow-wrap: anywhere; }

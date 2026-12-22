@@ -8,18 +8,6 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// optionText is the text of option id of d ("" when d has no such option).
-func optionText(d sdd.Decision, id int) string {
-	i := slices.Index(d.OptionIDs, id)
-	if len(d.OptionIDs) == 0 {
-		i = id - 1 // ids of a decision from an older server are 1..n
-	}
-	if i < 0 || i >= len(d.Options) {
-		return ""
-	}
-	return d.Options[i]
-}
-
 // fillTreeHint sets where a follow-up hangs (the parent option) and, when it
 // is locked, what unlocks it.
 func fillTreeHint(v *decisionView, d sdd.Decision, byID map[int64]sdd.Decision) {
@@ -27,8 +15,11 @@ func fillTreeHint(v *decisionView, d sdd.Decision, byID map[int64]sdd.Decision) 
 	if d.Parent == 0 || !ok {
 		return
 	}
-	v.ParentOpt = optionText(parent, d.ParentOption)
-	if d.Locked {
+	v.ParentOpt = parent.OptionText(d.ParentOption)
+	switch {
+	case d.Locked && parent.Retired():
+		v.Unlocks = "Stays locked: decision " + strconv.FormatInt(d.Parent, 10) + " was replaced or withdrawn"
+	case d.Locked:
 		v.Unlocks = "Unlocks when decision " + strconv.FormatInt(d.Parent, 10) + " is answered"
 		if v.ParentOpt != "" {
 			v.Unlocks += ": " + v.ParentOpt

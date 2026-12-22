@@ -2,7 +2,6 @@ package ragpush
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -134,8 +133,8 @@ func followUpLine(d sdd.Decision, byID map[int64]sdd.Decision) string {
 	}
 	line := "Follow-up of decision " + strconv.FormatInt(d.Parent, 10)
 	if p, ok := byID[d.Parent]; ok {
-		if i := slices.Index(p.OptionIDs, d.ParentOption); i >= 0 && i < len(p.Options) {
-			line += " (" + p.Options[i] + ")"
+		if o := p.OptionText(d.ParentOption); o != "" {
+			line += " (" + o + ")"
 		}
 	}
 	return line
