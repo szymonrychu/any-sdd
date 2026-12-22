@@ -171,7 +171,32 @@ func TestAnswersAreFrozenAfterApproval(t *testing.T) {
 	if d := must(choose(t, e, late.ID, 0)); d.State != "decided" {           // a first answer is allowed
 		t.Errorf("first answer after approval = %+v", d)
 	}
-	must(e.Decide(ctx, writer, picked.ID, sdd.DecideInput{Withdraw: true}))
+	// retiring a decided decision changes its answer too
+	_, err = e.Decide(ctx, writer, picked.ID, sdd.DecideInput{Withdraw: true})
+	wantErr(t, err, sdd.ErrConflict)
+	_, err = e.Decide(ctx, writer, picked.ID, sdd.DecideInput{ReplacedBy: late.ID})
+	wantErr(t, err, sdd.ErrConflict)
+	_, err = e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "again?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1, Replaces: answered.ID})
+	wantErr(t, err, sdd.ErrConflict)
+	open := newDecision(t, e, "s", "still open?")
+	must(e.Decide(ctx, writer, open.ID, sdd.DecideInput{Withdraw: true})) // an open one can still be withdrawn
+}
+
+func TestRetiringCannotLockABranchForGood(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "t", 0)
+	root := newDecision(t, e, "s", "root?")
+	must(choose(t, e, root.ID, 0))
+	child := must(addUnder(t, e, "s", root.ID, 1))
+	grand := must(addUnder(t, e, "s", child.ID, 1))
+	_, err := e.Decide(ctx, writer, root.ID, sdd.DecideInput{ReplacedBy: grand.ID})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1, Parent: child.ID, ParentOption: 1, Replaces: root.ID})
+	wantErr(t, err, sdd.ErrInvalid)
+	if got := byID(t, e)[root.ID]; got.Retired() {
+		t.Errorf("root retired by a refused call: %+v", got)
+	}
 }
 
 func TestAgentCannotAnswerALockedDecision(t *testing.T) {
