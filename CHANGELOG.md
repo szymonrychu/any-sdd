@@ -4,7 +4,7 @@
 
 ### Added
 
-- Decision trees (S-88): `decision_add` takes `parent` and `parent_option` (an option id of the parent decision) to make a follow-up that stays locked until that option is chosen; decisions return `state` (`open`, `decided`, `locked`, `retired`) and `locked`. Answers inside a locked branch are kept and show again when the parent switches back.
+- Decision trees (S-88): `decision_add` takes `parent` and `parent_option` (an option id of the parent decision) to make a follow-up that stays locked until that option is chosen; decisions return `state` (`open`, `decided`, `locked`, `retired`) and `locked`. Answers inside a locked branch are kept and show again when the parent switches back. `decision_decide` takes `options`, the full new option list with stable ids, to edit options (not the chosen one or one with a live follow-up).
 - Schema for decision trees (S-88): decisions carry stable `option_ids` (1..n, parallel to `options`; existing rows are numbered by migration 00011) and `parent_id`/`parent_option` columns. Decisions now return `option_ids`, and `parent` and `parent_option` when set; nothing else changes.
 
 ### Changed
