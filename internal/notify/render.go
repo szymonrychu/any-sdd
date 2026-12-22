@@ -44,8 +44,9 @@ func updateElement(ev sdd.Event, limit int) string {
 }
 
 // reason names why the batch woke the agent, for the message and the header's
-// advice: the strongest event wins.
-func reason(events []sdd.Event) string {
+// advice: the strongest event that triggers the wake wins (a changed answer
+// the agent did not act on is listed but gives no reason).
+func reason(events []sdd.Event, acted map[int64]bool) string {
 	var ready, changed, info bool
 	for _, ev := range events {
 		switch {
@@ -53,7 +54,7 @@ func reason(events []sdd.Event) string {
 			return "approved"
 		case ev.IsReady():
 			ready = true
-		case ev.IsChangedAnswer():
+		case ev.IsChangedAnswer() && ownerTrigger(ev, acted):
 			changed = true
 		case ev.IsInfoRequest():
 			info = true
@@ -127,8 +128,8 @@ func contextBlocks(wc sdd.WakeContext) (answered, open string) {
 // link, one escaped update per event, the answered decisions and the open
 // tasks, at most maxText bytes; when the newest updates fill it, the count of
 // the earlier ones is told on top.
-func render(tenant sdd.TenantID, u sdd.Subscription, events []sdd.Event, wc sdd.WakeContext) string {
-	open := fmt.Sprintf(`<spec name="S-%d" tenant="%s" reason="%s"`, u.SpecID, html.EscapeString(string(tenant)), reason(events))
+func render(tenant sdd.TenantID, u sdd.Subscription, events []sdd.Event, wc sdd.WakeContext, acted map[int64]bool) string {
+	open := fmt.Sprintf(`<spec name="S-%d" tenant="%s" reason="%s"`, u.SpecID, html.EscapeString(string(tenant)), reason(events, acted))
 	if wc.Link != "" {
 		open += fmt.Sprintf(` link="%s"`, html.EscapeString(wc.Link))
 	}

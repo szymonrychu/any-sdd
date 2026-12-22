@@ -18,7 +18,8 @@ func ownerAnswer(ev sdd.Event) bool {
 // ownerTrigger is the part of ownerAnswer that wakes: a plain answer is only
 // listed (the ready event wakes once the last open decision is answered); a
 // changed answer wakes only when the agent already acted on the decision, that
-// is acted holds it (it was answered at or before the subscription's woke_to).
+// is acted holds it (an answer event at or before the subscription's woke_to,
+// so it was woken after it, or the agent gave the earlier answer itself).
 func ownerTrigger(ev sdd.Event, acted map[int64]bool) bool {
 	if !ev.IsAnswer() {
 		return ownerAnswer(ev)
