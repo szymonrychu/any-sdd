@@ -51,6 +51,7 @@ func Run(t *testing.T, open func(t *testing.T) *store.Store, postgres bool) {
 		"CardDeleteMany":              cardDeleteMany,
 		"DecisionRetire":              decisionRetire,
 		"DecisionParentLink":          decisionParentLink,
+		"DecisionSetOptions":          decisionSetOptions,
 		"BackupRoundTrip":             backupRoundTrip,
 		"BackupNeedsReplace":          backupNeedsReplace,
 		"BackupRejectsBadRows":        backupRejectsBadRows,

@@ -72,3 +72,21 @@ func TestDecisionAddPassesReplaces(t *testing.T) {
 		t.Errorf("input = %+v, want replaces 11", svc.got)
 	}
 }
+
+func TestDecisionTreeFieldsPassThrough(t *testing.T) {
+	svc := &decisionSvc{}
+	ts := newServer(t, &fake{}, func(o *api.Options) { o.Service = svc })
+	body := `{"target":"s","question":"Which?","options":["a","b"],"parent":4,"parent_option":2}`
+	if code, out, _ := do(t, http.MethodPost, ts.URL+"/api/v1/decisions", body); code != http.StatusCreated {
+		t.Fatalf("status %d: %s", code, out)
+	}
+	if svc.got.Parent != 4 || svc.got.ParentOption != 2 {
+		t.Errorf("input = %+v, want parent 4 option 2", svc.got)
+	}
+	if code, out, _ := do(t, http.MethodPost, ts.URL+"/api/v1/decisions/4/decide", `{"options":[{"id":1,"text":"a"},{"text":"c"}]}`); code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, out)
+	}
+	if len(svc.decide.Options) != 2 || svc.decide.Options[0].ID != 1 || svc.decide.Options[1].Text != "c" {
+		t.Errorf("options = %+v", svc.decide.Options)
+	}
+}

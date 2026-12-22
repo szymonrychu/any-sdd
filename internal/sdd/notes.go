@@ -15,7 +15,10 @@ type Comment struct {
 // Decision is a question with options on a spec or one of its tasks.
 // Recommended and Chosen index Options; -1 means none. A decision is open
 // while no option is chosen and no own Answer is given. InfoRequest is the
-// owner's open request for more information. ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
+// owner's open request for more information. Parent and ParentOption (an id
+// from the parent's OptionIDs) make it a follow-up that stays Locked until that
+// option is chosen on the parent; State is open, decided, locked or retired.
+// ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
 // a question without an answer.
 type Decision struct {
 	ID           int64      `json:"id"`
@@ -28,6 +31,8 @@ type Decision struct {
 	ParentOption int        `json:"parent_option,omitempty"`
 	Recommended  int        `json:"recommended"`
 	Chosen       int        `json:"chosen"`
+	State        string     `json:"state"`
+	Locked       bool       `json:"locked,omitempty"`
 	Answer       string     `json:"answer,omitempty"`
 	InfoRequest  string     `json:"info_request,omitempty"`
 	Note         string     `json:"note,omitempty"`
@@ -40,8 +45,9 @@ type Decision struct {
 }
 
 // Open reports whether the question waits for an answer: no option is chosen,
-// no own answer is given and it is neither replaced nor withdrawn.
-func (d Decision) Open() bool { return d.Chosen < 0 && d.Answer == "" && !d.Retired() }
+// no own answer is given, it is neither replaced nor withdrawn and it is not
+// locked. State and Locked are derived by MarkLocked (the engine fills them).
+func (d Decision) Open() bool { return d.Chosen < 0 && d.Answer == "" && !d.Retired() && !d.Locked }
 
 // Retired reports whether the question was replaced or withdrawn.
 func (d Decision) Retired() bool { return d.ReplacedBy != 0 || d.Withdrawn }
@@ -59,12 +65,17 @@ type DecisionInput struct {
 	Note        string   `json:"note"`
 	Card        int      `json:"card,omitempty"`
 	Replaces    int64    `json:"replaces,omitempty"`
+	// Parent is a decision of the same spec this one is a follow-up of, and
+	// ParentOption the id (not the index) of that decision's option it belongs
+	// under; both are set or both are 0.
+	Parent       int64 `json:"parent,omitempty"`
+	ParentOption int   `json:"parent_option,omitempty"`
 }
 
 // DecideInput is one action on a decision: choose an option (Chosen), mark it
 // replaced by another decision of the spec (ReplacedBy), withdraw it, give an
-// own Answer, or Ask for more information. Exactly one of the five is set.
-// Note, when not empty, replaces the stored note.
+// own Answer, Ask for more information, or give the full new list of Options.
+// Exactly one of the six is set. Note, when not empty, replaces the stored note.
 type DecideInput struct {
 	Chosen     *int   `json:"chosen,omitempty"`
 	Answer     string `json:"answer,omitempty"`
@@ -72,6 +83,15 @@ type DecideInput struct {
 	Note       string `json:"note,omitempty"`
 	ReplacedBy int64  `json:"replaced_by,omitempty"`
 	Withdraw   bool   `json:"withdraw,omitempty"`
+	// Options is the whole new option list in order; an entry with an ID keeps
+	// that option, ID 0 adds one.
+	Options []OptionEdit `json:"options,omitempty"`
+}
+
+// OptionEdit is one option in a new option list.
+type OptionEdit struct {
+	ID   int    `json:"id,omitempty"`
+	Text string `json:"text"`
 }
 
 // Validate checks that exactly one action is given and the note fits.
@@ -104,8 +124,14 @@ func (in DecideInput) Validate() error {
 			return err
 		}
 	}
+	if len(in.Options) > 0 {
+		n++
+		if err := validOptionEdits(in.Options); err != nil {
+			return err
+		}
+	}
 	if n != 1 {
-		return invalid("give exactly one of chosen, replaced_by, withdraw, answer and ask")
+		return invalid("give exactly one of chosen, replaced_by, withdraw, answer, ask and options")
 	}
 	return runesBetween("note", in.Note, 0, 8000)
 }
@@ -138,7 +164,28 @@ func (in DecisionInput) Validate() error {
 	if in.Card < 0 || in.Replaces < 0 {
 		return invalid("card and replaces must not be negative")
 	}
+	if in.Parent < 0 || in.ParentOption < 0 || (in.Parent == 0) != (in.ParentOption == 0) {
+		return invalid("parent and parent_option are both set (positive) or both absent")
+	}
 	return runesBetween("note", in.Note, 0, 8000)
+}
+
+// validOptionEdits checks 2 to 10 options with text and no id used twice.
+func validOptionEdits(opts []OptionEdit) error {
+	if len(opts) < 2 || len(opts) > 10 {
+		return invalid("a decision has 2 to 10 options")
+	}
+	seen := map[int]bool{}
+	for _, o := range opts {
+		if err := runesBetween("option", o.Text, 1, 500); err != nil {
+			return err
+		}
+		if o.ID < 0 || seen[o.ID] {
+			return invalid("option ids must be positive and used once")
+		}
+		seen[o.ID] = o.ID != 0
+	}
+	return nil
 }
 
 // validChoice allows -1 (none) or an index into n options.

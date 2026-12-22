@@ -30,6 +30,9 @@ type decisionView struct {
 	Question    string
 	Choices     []optionView
 	Open        bool
+	Locked      bool
+	Parent      int64
+	ParentOpt   int
 	Withdrawn   bool
 	ReplacedBy  int64
 	Replaces    []int64
@@ -42,7 +45,7 @@ type decisionView struct {
 }
 
 func newDecisionView(d sdd.Decision) *decisionView {
-	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
+	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Locked: d.Locked, Parent: d.Parent, ParentOpt: d.ParentOption, Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
 		Answer: d.Answer, InfoRequest: d.InfoRequest, ChosenText: d.Answer, Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
 	for i, o := range d.Options {
 		v.Choices = append(v.Choices, optionView{Index: i, Text: o, Recommended: i == d.Recommended, Chosen: i == d.Chosen})

@@ -204,22 +204,25 @@ type (
 	}
 	decisionAddIn struct {
 		targetIn
-		Question    string   `json:"question"`
-		Options     []string `json:"options" jsonschema:"2 to 10 options"`
-		Recommended *int     `json:"recommended,omitempty" jsonschema:"index of the recommended option, absent for none"`
-		Chosen      *int     `json:"chosen,omitempty" jsonschema:"index of the chosen option when the decision is already taken (an import); absent leaves it open"`
-		Note        string   `json:"note,omitempty"`
-		Card        int      `json:"card,omitempty" jsonschema:"card id of the same spec; the decision marker is appended to that card's body, so the decision shows there"`
-		Replaces    int64    `json:"replaces,omitempty" jsonschema:"id of an older decision of the same spec that this one replaces; the old one no longer counts as open"`
+		Question     string   `json:"question"`
+		Options      []string `json:"options" jsonschema:"2 to 10 options"`
+		Recommended  *int     `json:"recommended,omitempty" jsonschema:"index of the recommended option, absent for none"`
+		Chosen       *int     `json:"chosen,omitempty" jsonschema:"index of the chosen option when the decision is already taken (an import); absent leaves it open"`
+		Note         string   `json:"note,omitempty"`
+		Card         int      `json:"card,omitempty" jsonschema:"card id of the same spec; the decision marker is appended to that card's body, so the decision shows there"`
+		Replaces     int64    `json:"replaces,omitempty" jsonschema:"id of an older decision of the same spec that this one replaces; the old one no longer counts as open"`
+		Parent       int64    `json:"parent,omitempty" jsonschema:"id of a decision of the same spec this one is a follow-up of"`
+		ParentOption int      `json:"parent_option,omitempty" jsonschema:"the id (from that decision's option_ids, not the index) of the parent option this follow-up belongs under; the follow-up stays locked until that option is chosen"`
 	}
 	decideIn struct {
-		Decision   int64  `json:"decision" jsonschema:"decision id"`
-		Chosen     *int   `json:"chosen,omitempty" jsonschema:"index of the chosen option; give exactly one of chosen, answer, ask, replaced_by and withdraw"`
-		Answer     string `json:"answer,omitempty" jsonschema:"an own answer when no option fits (1 to 2000 runes); the decision is then answered and no option is chosen"`
-		Ask        string `json:"ask,omitempty" jsonschema:"a request for more information (1 to 2000 runes); the decision stays open and shows it as info_request"`
-		Note       string `json:"note,omitempty" jsonschema:"replaces the stored note when not empty"`
-		ReplacedBy int64  `json:"replaced_by,omitempty" jsonschema:"id of a newer decision of the same spec that replaces this one; it then no longer counts as open"`
-		Withdraw   bool   `json:"withdraw,omitempty" jsonschema:"retire this decision without an answer"`
+		Decision   int64            `json:"decision" jsonschema:"decision id"`
+		Chosen     *int             `json:"chosen,omitempty" jsonschema:"index of the chosen option; give exactly one of chosen, answer, ask, replaced_by, withdraw and options"`
+		Answer     string           `json:"answer,omitempty" jsonschema:"an own answer when no option fits (1 to 2000 runes); the decision is then answered and no option is chosen"`
+		Ask        string           `json:"ask,omitempty" jsonschema:"a request for more information (1 to 2000 runes); the decision stays open and shows it as info_request"`
+		Note       string           `json:"note,omitempty" jsonschema:"replaces the stored note when not empty"`
+		ReplacedBy int64            `json:"replaced_by,omitempty" jsonschema:"id of a newer decision of the same spec that replaces this one; it then no longer counts as open"`
+		Withdraw   bool             `json:"withdraw,omitempty" jsonschema:"retire this decision without an answer"`
+		Options    []sdd.OptionEdit `json:"options,omitempty" jsonschema:"the full new list of options in order (2 to 10): give an entry's id to keep that option, omit it to add a new one; an option with a follow-up or the chosen one cannot be removed"`
 	}
 	decisionListIn struct {
 		specIn
@@ -489,8 +492,8 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		v, err := svc.ListComments(ctx, p, in.Target)
 		return list(v), err
 	})
-	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision). Give card to place it in a card of the same spec: it appends the line [[decision:<id>]] to the card body, and pages and RAG show the question and answer there. Do not copy rendered decisions into documents."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
-		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note, Card: in.Card, Replaces: in.Replaces}
+	add(s, t, rw("decision_add", "Record a decision on a spec or task: a question with options and a recommended one. It stays open until decision_decide, unless chosen is given (an imported decision). Give card to place it in a card of the same spec: it appends the line [[decision:<id>]] to the card body, and pages and RAG show the question and answer there. Do not copy rendered decisions into documents. Give parent and parent_option to make a follow-up that stays locked until that option of the parent is chosen."), func(ctx context.Context, p sdd.Principal, in decisionAddIn) (sdd.Decision, error) {
+		di := sdd.DecisionInput{Question: in.Question, Options: in.Options, Recommended: -1, Chosen: -1, Note: in.Note, Card: in.Card, Replaces: in.Replaces, Parent: in.Parent, ParentOption: in.ParentOption}
 		if in.Recommended != nil {
 			di.Recommended = *in.Recommended
 		}
@@ -499,10 +502,10 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.AddDecision(ctx, p, in.Target, di)
 	})
-	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), give an own answer with answer, ask for more information with ask (the decision stays open; only an open decision takes one), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. A replaced or withdrawn decision cannot be answered. An agent answers an info_request by calling decision_add with replaces set to the asked decision, carrying the details. Update the plan if the choice differs from what it assumed. Record the user's answer; on a spec you own, choose yourself within the agreed scope and say why in note."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
-		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Answer: in.Answer, Ask: in.Ask, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw})
+	add(s, t, rw("decision_decide", "Choose an option of a decision (again to change it), give an own answer with answer, ask for more information with ask (the decision stays open; only an open decision takes one), or retire it with replaced_by (a newer decision of the same spec) or withdraw; give exactly one. Give options (the full new list, keeping ids) to edit the options. A replaced, withdrawn or locked decision cannot be answered, and a decided answer cannot be changed once the spec is approved. An agent answers an info_request by calling decision_add with replaces set to the asked decision, carrying the details. Update the plan if the choice differs from what it assumed. Record the user's answer; on a spec you own, choose yourself within the agreed scope and say why in note."), func(ctx context.Context, p sdd.Principal, in decideIn) (sdd.Decision, error) {
+		return svc.Decide(ctx, p, in.Decision, sdd.DecideInput{Chosen: in.Chosen, Answer: in.Answer, Ask: in.Ask, Note: in.Note, ReplacedBy: in.ReplacedBy, Withdraw: in.Withdraw, Options: in.Options})
 	})
-	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open or only decided."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
+	add(s, t, ro("decision_list", "List the decisions of a spec and its tasks, optionally only open (not locked) or not open. Each has option_ids, parent, parent_option and state (open, decided, locked or retired)."), func(ctx context.Context, p sdd.Principal, in decisionListIn) (listOut[sdd.Decision], error) {
 		v, err := svc.ListDecisions(ctx, p, sdd.DecisionFilter{Spec: in.Spec, Open: in.Open})
 		return list(v), err
 	})

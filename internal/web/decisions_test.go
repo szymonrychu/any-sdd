@@ -241,3 +241,14 @@ func TestTheFormAsksForMoreInfo(t *testing.T) {
 	_, body = get(t, base+"/specs/S-1/approvals")
 	wantAll(t, body, "More info asked", "what does it cost?")
 }
+
+func TestReviewPageShowsALockedDecisionWithoutAFormAndKeepsItsAnswer(t *testing.T) {
+	f := newDecisionService()
+	f.decisions = append(f.decisions,
+		sdd.Decision{ID: 7, Spec: "alpha", Question: "Follow-up?", Options: []string{"a", "b"}, Chosen: 1, Parent: 1, ParentOption: 2, Locked: true, State: "locked", DecidedBy: "owner"})
+	_, body := get(t, start(t, f, local())+"/specs/alpha/approvals")
+	wantAll(t, body, "1 open decision", "Follow-up?", "locked", "option id 2 of decision 1", "kept: b")
+	if strings.Contains(body, `decisions/7"`) {
+		t.Errorf("a locked decision has an answer form:\n%s", body)
+	}
+}

@@ -1,0 +1,75 @@
+package sdd
+
+// Decision states, the value of Decision.State.
+const (
+	DecisionOpen    = "open"
+	DecisionDecided = "decided"
+	DecisionLocked  = "locked"
+	DecisionRetired = "retired"
+)
+
+// OptionIndex returns the index of the option with id, or -1 when the decision
+// has none.
+func (d Decision) OptionIndex(id int) int {
+	for i, o := range d.OptionIDs {
+		if o == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// ChosenID returns the id of the chosen option, or 0 when no option is chosen.
+func (d Decision) ChosenID() int {
+	if d.Chosen < 0 || d.Chosen >= len(d.OptionIDs) {
+		return 0
+	}
+	return d.OptionIDs[d.Chosen]
+}
+
+// MarkLocked fills Locked and State of every decision in ds, which must be all
+// the decisions of one spec. A follow-up is locked while its parent is retired,
+// is itself locked, or has not chosen the option the follow-up belongs under (an
+// own answer or no choice on the parent locks every follow-up). Answers inside a
+// locked branch are kept and show again when the parent switches back. State is
+// retired, then locked, then decided, else open. A parent missing from ds does
+// not lock.
+func MarkLocked(ds []Decision) {
+	byID := make(map[int64]int, len(ds))
+	for i, d := range ds {
+		byID[d.ID] = i
+	}
+	memo := make(map[int64]bool, len(ds))
+	var locked func(d Decision, hops int) bool
+	locked = func(d Decision, hops int) bool {
+		if d.Parent == 0 {
+			return false
+		}
+		if v, ok := memo[d.ID]; ok {
+			return v
+		}
+		i, ok := byID[d.Parent]
+		if !ok {
+			return false
+		}
+		p := ds[i]
+		// parents are set at creation so a chain never loops; the cap guards rows written another way
+		v := hops > len(ds) || p.Retired() || p.ChosenID() != d.ParentOption || locked(p, hops+1)
+		memo[d.ID] = v
+		return v
+	}
+	for i := range ds {
+		d := &ds[i]
+		d.Locked = locked(*d, 0)
+		switch {
+		case d.Retired():
+			d.State = DecisionRetired
+		case d.Locked:
+			d.State = DecisionLocked
+		case d.Chosen >= 0 || d.Answer != "":
+			d.State = DecisionDecided
+		default:
+			d.State = DecisionOpen
+		}
+	}
+}

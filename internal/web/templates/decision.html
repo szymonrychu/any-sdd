@@ -15,9 +15,10 @@
 <p><button type="submit">Ask for more info</button></p></details>
 </form>{{end}}{{end}}
 {{define "decision"}}{{$d := .Link}}<section class="panel decision" id="decision-{{$d.ID}}">
-<p><b>Decision {{$d.ID}}</b> <span class="badge {{if $d.Withdrawn}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
+<p><b>Decision {{$d.ID}}</b> <span class="badge {{if or $d.Withdrawn $d.Locked}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Locked}}locked{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
 <p>{{$d.Question}}</p>
 {{if $d.Withdrawn}}<p class="muted">This question was withdrawn.</p>
+{{else if $d.Locked}}<p class="muted">Locked: it applies once option id {{$d.ParentOpt}} of decision {{$d.Parent}} is chosen.{{if or $d.Answer $d.ChosenText}} The answer given earlier is kept: {{$d.ChosenText}}.{{end}}</p>
 {{else if $d.Open}}{{with $d.InfoRequest}}<p><span class="badge review">More info asked</span> <span class="pre">{{.}}</span></p>
 {{end}}{{template "decisionform" ctx .Root $d}}
 {{else}}<p>Answer: <b>{{$d.ChosenText}}</b>{{range $d.Choices}}{{if and .Chosen .Recommended}} <em>(recommended)</em>{{end}}{{end}}
