@@ -17,15 +17,17 @@ func ownerAnswer(ev sdd.Event) bool {
 
 // ownerTrigger is the part of ownerAnswer that wakes: a plain answer is only
 // listed (the ready event wakes once the last open decision is answered); a
-// changed answer wakes only when the agent already acted on the decision, that
-// is acted holds it (an answer event at or before the subscription's woke_to,
-// so it was woken after it, or the agent gave the earlier answer itself).
-func ownerTrigger(ev sdd.Event, acted map[int64]bool) bool {
+// changed answer wakes only when the agent acted on the decision before the
+// change, that is acted holds a lower seq (an answer event at or before the
+// subscription's woke_to, so it was woken after it, or an answer the agent gave
+// itself; one it gave after the change does not count).
+func ownerTrigger(ev sdd.Event, acted map[int64]int64) bool {
 	if !ev.IsAnswer() {
 		return ownerAnswer(ev)
 	}
 	id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
-	return ev.IsChangedAnswer() && err == nil && acted[id]
+	at, ok := acted[id]
+	return ev.IsChangedAnswer() && err == nil && ok && at < ev.Seq
 }
 
 func levelTwo(ev sdd.Event) bool {
@@ -79,7 +81,7 @@ func archives(batch []sdd.Event) bool {
 // acted on (acted). A subscription any-sdd made
 // at review time (origin review) wakes on the approve verdict alone until the
 // spec is approved. The agent's own writes and links never count.
-func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.Event, acted map[int64]bool) ([]sdd.Event, bool) {
+func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.Event, acted map[int64]int64) ([]sdd.Event, bool) {
 	listed := matching(level, agent, batch)
 	if len(listed) == 0 {
 		return nil, false
