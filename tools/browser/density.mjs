@@ -173,19 +173,25 @@ try {
     const got = await epaper();
     if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`e-paper ${step}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
   }
-  // decision views on e-paper: no visible text under 16px (S-88)
-  for (const path of [`/specs/${spec}/approvals`, `/specs/${spec}/decisions/step`]) {
-    await page.goto(base + path, { waitUntil: "networkidle" });
-    const small = await page.evaluate(() => {
-      const out = [];
-      for (const el of document.querySelectorAll(".dtree *, .decision *, .decision, .stepcrumbs *, .lockedlist *, .steptop *, .dcount, .dretired *")) {
-        const own = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "");
-        if (own && el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`);
-      }
-      return out.slice(0, 5);
-    });
-    if (small.length) failures.push(`e-paper ${path}: text under 16px: ${small.join(", ")}`);
+  // decision views on e-paper, desktop and phone: no visible text under 16px (S-88)
+  const phone = await browser.newContext({ viewport: { width: 360, height: 800 } });
+  const pp = await phone.newPage();
+  await pp.goto(base + "/?theme=epaper", { waitUntil: "networkidle" });
+  for (const [width, pg] of [[1280, page], [360, pp]]) {
+    for (const path of [`/specs/${spec}/approvals`, `/specs/${spec}/decisions/step`]) {
+      await pg.goto(base + path, { waitUntil: "networkidle" });
+      const small = await pg.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll(".dtree *, .decision *, .decision, .stepcrumbs *, .lockedlist *, .steptop *, .dcount, .dretired *, .stepin *, .dempty")) {
+          const own = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "");
+          if (own && el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`);
+        }
+        return out.slice(0, 5);
+      });
+      if (small.length) failures.push(`e-paper ${path} at ${width}: text under 16px: ${small.join(", ")}`);
+    }
   }
+  await phone.close();
   await ctx.close();
   const more = await browser.newContext({ viewport: { width: 1280, height: 800 }, contrast: "more" });
   const mp = await more.newPage();

@@ -1083,4 +1083,4 @@ figure.mermaid { overflow: auto; max-width: 100%; margin: var(--app-space-4) 0; 
   .dtree ul { margin-left: var(--app-space-1); padding-left: var(--app-space-2); }
   .dtree ul ul ul ul { margin-left: 0; padding-left: 0; border-left: 0; }
 }
-:root[data-contrast="epaper"] :is(.dtree, .decision, .stepcrumbs, .lockedlist, .stepnav, .steptop, .dcount, .dretired), :root[data-contrast="epaper"] :is(.dtree, .decision, .stepcrumbs, .lockedlist, .stepnav, .steptop, .dcount, .dretired) * { font-size: max(1rem, 1em); }
+:root[data-contrast="epaper"] :is(.dtree, .decision, .stepcrumbs, .lockedlist, .stepnav, .steptop, .dcount, .dretired, .stepin, .dempty), :root[data-contrast="epaper"] :is(.dtree, .decision, .stepcrumbs, .lockedlist, .stepnav, .steptop, .dcount, .dretired, .stepin, .dempty) * { font-size: max(1rem, 1em); }
