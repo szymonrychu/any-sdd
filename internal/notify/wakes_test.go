@@ -20,7 +20,8 @@ func approval(verdict string) sdd.Event {
 
 var (
 	plain   = decision("answered")
-	changed = decision("answered", "changed", "true")
+	changed = decision("answered", "changed", "true", "decision", "7")
+	actedOn = map[int64]bool{7: true}
 	ready   = decision("ready")
 	info    = decision("info_requested")
 	comment = sdd.Event{Kind: sdd.EvComment}
@@ -35,29 +36,32 @@ func TestWakes(t *testing.T) {
 		batch  []sdd.Event
 		listed int
 		wake   bool
+		acted  map[int64]bool
 	}{
-		{"plain answer on in_progress is listed, does not wake", "", sdd.SpecInProgress, []sdd.Event{plain}, 1, false},
-		{"plain answer on approved does not wake", "", sdd.SpecApproved, []sdd.Event{plain}, 1, false},
-		{"ready wakes", "", sdd.SpecInProgress, []sdd.Event{plain, ready}, 2, true},
-		{"changed answer wakes", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, true},
-		{"a comment still wakes on in_progress", "", sdd.SpecInProgress, []sdd.Event{plain, comment}, 2, true},
-		{"task status wakes on approved", "", sdd.SpecApproved, []sdd.Event{status}, 1, true},
-		{"review-origin in review: approve wakes", sdd.OriginReview, sdd.SpecReview, []sdd.Event{plain, approval("approve")}, 2, true},
-		{"review-origin approved by the batch wakes once approved", sdd.OriginReview, sdd.SpecApproved, []sdd.Event{plain, approval("approve")}, 2, true},
-		{"review-origin in review: reject does not wake", sdd.OriginReview, sdd.SpecDraft, []sdd.Event{approval("reject")}, 1, false},
-		{"review-origin in review: plain answer does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{plain}, 1, false},
-		{"review-origin in review: changed answer does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{changed}, 1, false},
-		{"review-origin in review: comment does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{comment}, 1, false},
-		{"review-origin in review: info requested does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{info}, 1, false},
-		{"review-origin once approved behaves as a normal subscription", sdd.OriginReview, sdd.SpecApproved, []sdd.Event{comment}, 1, true},
-		{"normal level 2 in review: plain answer does not wake", "", sdd.SpecReview, []sdd.Event{plain}, 1, false},
-		{"normal level 2 in review: changed answer wakes", "", sdd.SpecReview, []sdd.Event{changed}, 1, true},
-		{"normal level 2 in review: info requested wakes", "", sdd.SpecReview, []sdd.Event{info}, 1, true},
-		{"normal level 2 in review: approval wakes", "", sdd.SpecReview, []sdd.Event{approval("reject")}, 1, true},
-		{"normal level 2 in review: comment does not wake", "", sdd.SpecReview, []sdd.Event{comment}, 1, false},
+		{"plain answer on in_progress is listed, does not wake", "", sdd.SpecInProgress, []sdd.Event{plain}, 1, false, nil},
+		{"plain answer on approved does not wake", "", sdd.SpecApproved, []sdd.Event{plain}, 1, false, nil},
+		{"ready wakes", "", sdd.SpecInProgress, []sdd.Event{plain, ready}, 2, true, nil},
+		{"changed answer wakes", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, true, actedOn},
+		{"changed answer of a decision the agent did not act on is only listed", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, false, nil},
+		{"changed answer of another decision is only listed", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, false, map[int64]bool{8: true}},
+		{"a comment still wakes on in_progress", "", sdd.SpecInProgress, []sdd.Event{plain, comment}, 2, true, nil},
+		{"task status wakes on approved", "", sdd.SpecApproved, []sdd.Event{status}, 1, true, nil},
+		{"review-origin in review: approve wakes", sdd.OriginReview, sdd.SpecReview, []sdd.Event{plain, approval("approve")}, 2, true, nil},
+		{"review-origin approved by the batch wakes once approved", sdd.OriginReview, sdd.SpecApproved, []sdd.Event{plain, approval("approve")}, 2, true, nil},
+		{"review-origin in review: reject does not wake", sdd.OriginReview, sdd.SpecDraft, []sdd.Event{approval("reject")}, 1, false, nil},
+		{"review-origin in review: plain answer does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{plain}, 1, false, nil},
+		{"review-origin in review: changed answer does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{changed}, 1, false, nil},
+		{"review-origin in review: comment does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{comment}, 1, false, nil},
+		{"review-origin in review: info requested does not wake", sdd.OriginReview, sdd.SpecReview, []sdd.Event{info}, 1, false, nil},
+		{"review-origin once approved behaves as a normal subscription", sdd.OriginReview, sdd.SpecApproved, []sdd.Event{comment}, 1, true, nil},
+		{"normal level 2 in review: plain answer does not wake", "", sdd.SpecReview, []sdd.Event{plain}, 1, false, nil},
+		{"normal level 2 in review: changed answer wakes", "", sdd.SpecReview, []sdd.Event{changed}, 1, true, actedOn},
+		{"normal level 2 in review: info requested wakes", "", sdd.SpecReview, []sdd.Event{info}, 1, true, nil},
+		{"normal level 2 in review: approval wakes", "", sdd.SpecReview, []sdd.Event{approval("reject")}, 1, true, nil},
+		{"normal level 2 in review: comment does not wake", "", sdd.SpecReview, []sdd.Event{comment}, 1, false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			listed, wake := wakes(sdd.LevelWork, "kagent/x", tc.origin, tc.status, tc.batch)
+			listed, wake := wakes(sdd.LevelWork, "kagent/x", tc.origin, tc.status, tc.batch, tc.acted)
 			if len(listed) != tc.listed || wake != tc.wake {
 				t.Fatalf("listed %d wake %v, want %d %v", len(listed), wake, tc.listed, tc.wake)
 			}
@@ -67,13 +71,13 @@ func TestWakes(t *testing.T) {
 
 func TestWakesIgnoreTheAgentsOwnWrites(t *testing.T) {
 	own := decision("ready", "agent", "kagent/x")
-	if listed, wake := wakes(sdd.LevelWork, "kagent/x", "", sdd.SpecInProgress, []sdd.Event{own}); len(listed) != 0 || wake {
+	if listed, wake := wakes(sdd.LevelWork, "kagent/x", "", sdd.SpecInProgress, []sdd.Event{own}, nil); len(listed) != 0 || wake {
 		t.Fatalf("listed %d wake %v", len(listed), wake)
 	}
 }
 
 func TestLevelOneStillWakesOnAnAnswer(t *testing.T) {
-	if _, wake := wakes(sdd.LevelWatch, "kagent/x", "", sdd.SpecDraft, []sdd.Event{plain}); !wake {
+	if _, wake := wakes(sdd.LevelWatch, "kagent/x", "", sdd.SpecDraft, []sdd.Event{plain}, nil); !wake {
 		t.Fatal("level 1 did not wake")
 	}
 }

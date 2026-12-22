@@ -53,9 +53,9 @@ func reason(events []sdd.Event) string {
 			return "approved"
 		case ev.IsReady():
 			ready = true
-		case ev.IsAnswer() && ev.Detail["changed"] == "true":
+		case ev.IsChangedAnswer():
 			changed = true
-		case ev.Kind == sdd.EvDecision && ev.Detail["op"] == "info_requested":
+		case ev.IsInfoRequest():
 			info = true
 		}
 	}

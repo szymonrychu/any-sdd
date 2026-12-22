@@ -142,3 +142,34 @@ func TestAWakeListsTheAnswersSinceTheLastWakeNotOnlyTheRound(t *testing.T) {
 		t.Errorf("the ready wake repeats the answer the comment wake delivered:\n%s", texts[1])
 	}
 }
+
+func TestAChangedAnswerWakesOnlyWhenTheAgentActedOnTheEarlierOne(t *testing.T) {
+	r := wakeRig(t)
+	ctx := t.Context()
+	r.spec("alpha")
+	r.toReview("alpha")
+	r.subscribe("alpha", implementor, sdd.LevelWork)
+	r.pass()
+	base := len(r.wakeTexts())
+	ask := func(q string) sdd.Decision {
+		return must(r.e.AddDecision(ctx, owner, "alpha", sdd.DecisionInput{Question: q, Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
+	}
+	a, b := ask("a?"), ask("b?")
+	must(r.e.Decide(ctx, owner, a.ID, sdd.DecideInput{Answer: "one"}))
+	must(r.e.Decide(ctx, owner, a.ID, sdd.DecideInput{Answer: "two"})) // B is still open
+	r.pass()
+	if n := len(r.wakeTexts()) - base; n != 0 {
+		t.Fatalf("a change of an answer the agent never saw woke it: %d wakes", n)
+	}
+	must(r.e.Decide(ctx, owner, b.ID, sdd.DecideInput{Ask: "which one?"})) // wakes and delivers A
+	r.pass()
+	if n := len(r.wakeTexts()) - base; n != 1 {
+		t.Fatalf("wakes = %d, want the information request", n)
+	}
+	must(r.e.Decide(ctx, owner, a.ID, sdd.DecideInput{Answer: "three"}))
+	r.pass()
+	texts := r.wakeTexts()
+	if len(texts) != base+2 || !strings.Contains(texts[base+1], "answer changed") {
+		t.Fatalf("a change of an answer the agent acted on did not wake: %v", texts)
+	}
+}

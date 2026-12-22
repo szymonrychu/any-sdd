@@ -575,15 +575,35 @@ func invalid(format string, a ...any) error {
 
 // IsAnswer reports whether ev records an answer to a decision (first or changed).
 func (ev Event) IsAnswer() bool {
-	return ev.Kind == EvDecision && (ev.Detail["op"] == "decided" || ev.Detail["op"] == "answered")
+	return ev.Kind == EvDecision && (ev.Detail["op"] == OpDecided || ev.Detail["op"] == OpAnswered)
 }
 
 // IsReady reports whether ev is the ready event, the last open decision answered.
 func (ev Event) IsReady() bool {
-	return ev.Kind == EvDecision && ev.Detail["op"] == "ready"
+	return ev.Kind == EvDecision && ev.Detail["op"] == OpReady
 }
 
 // IsApproval reports whether ev is the verdict approve.
 func (ev Event) IsApproval() bool {
 	return ev.Kind == EvApproval && ev.Detail["verdict"] == string(VerdictApprove)
+}
+
+// Ops of a decision event (detail "op") the notifier tells apart, and the
+// detail key that marks an answer changing an earlier one.
+const (
+	OpDecided       = "decided"
+	OpAnswered      = "answered"
+	OpReady         = "ready"
+	OpInfoRequested = "info_requested"
+	DetailChanged   = "changed"
+)
+
+// IsChangedAnswer reports whether ev is an answer that changes an earlier one.
+func (ev Event) IsChangedAnswer() bool {
+	return ev.IsAnswer() && ev.Detail[DetailChanged] == "true"
+}
+
+// IsInfoRequest reports whether ev is a question to the owner about a decision.
+func (ev Event) IsInfoRequest() bool {
+	return ev.Kind == EvDecision && ev.Detail["op"] == OpInfoRequested
 }

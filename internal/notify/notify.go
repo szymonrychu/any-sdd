@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,7 @@ type Source interface {
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
+	AnsweredDecisions(ctx context.Context, t sdd.TenantID, spec string, upTo int64) (map[int64]bool, error)
 	WakeContext(ctx context.Context, t sdd.TenantID, spec string, wokeTo, to int64) (sdd.WakeContext, error)
 }
 
@@ -128,7 +130,13 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	}
 	to := events[len(events)-1].Seq
 	archived := archives(events)
-	m, wake := wakes(u.Level, u.Agent, u.Origin, status, events)
+	var acted map[int64]bool
+	if u.Level == sdd.LevelWork && slices.ContainsFunc(events, sdd.Event.IsChangedAnswer) {
+		if acted, err = n.Src.AnsweredDecisions(ctx, t, u.Spec, u.WokeTo); err != nil {
+			return err
+		}
+	}
+	m, wake := wakes(u.Level, u.Agent, u.Origin, status, events, acted)
 	if archived && u.Level != sdd.LevelWatch {
 		wake = false
 	}

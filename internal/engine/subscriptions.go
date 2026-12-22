@@ -175,6 +175,34 @@ func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64)
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
 }
 
+// AnsweredDecisions returns the ids of the spec's decisions that have an answer
+// event with seq at most upTo. The notifier uses it to tell a changed answer
+// the agent already acted on (it was woken after the earlier answer); it reads
+// the decision events up to upTo only. Trusted worker API, no principal.
+func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64) (out map[int64]bool, err error) {
+	if upTo <= 0 {
+		return nil, nil
+	}
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision, Until: upTo})
+		if err != nil {
+			return err
+		}
+		out = map[int64]bool{}
+		for _, ev := range evs {
+			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() {
+				out[id] = true
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
 // WakeContext returns the context of a wake message about the spec: its link,
 // the decisions answered in the window (wokeTo, to] and its unfinished tasks.
 // wokeTo is the end of the subscription's last delivered batch (0 before the
@@ -190,13 +218,13 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 			return err
 		}
 		out.Link = e.specLink(s.Name)
-		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID})
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, After: wokeTo, Until: to})
 		if err != nil {
 			return err
 		}
 		answeredAt := map[int64]int64{}
 		for _, ev := range evs {
-			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.Seq > wokeTo && ev.Seq <= to && ev.IsAnswer() {
+			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() {
 				answeredAt[id] = ev.Seq
 			}
 		}

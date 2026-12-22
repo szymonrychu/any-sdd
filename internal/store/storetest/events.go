@@ -50,6 +50,8 @@ func eventsFilters(t *testing.T, s *store.Store) {
 			"limit": {store.EventQuery{Limit: 2}, []int64{all[0].Seq, all[1].Seq}},
 			"spec":  {store.EventQuery{SpecID: one.ID}, []int64{all[0].Seq, all[1].Seq}},
 			"task":  {store.EventQuery{Task: tk.ID}, []int64{all[1].Seq}},
+			"until": {store.EventQuery{Until: all[1].Seq}, []int64{all[0].Seq, all[1].Seq}},
+			"kind":  {store.EventQuery{Kind: sdd.EvTaskCreated}, []int64{all[1].Seq}},
 		} {
 			l, err := tx.Events(ctx, tenantA, tc.q)
 			if err != nil {
