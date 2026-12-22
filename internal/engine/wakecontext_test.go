@@ -8,8 +8,8 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-// seqOf returns the seq of the decision event with op for decision id, or of
-// the first event of kind when id is 0.
+// seqOf returns the seq of the last event of kind (with detail op equal to op
+// when op is set).
 func seqOf(t *testing.T, e *engine.Engine, kind sdd.EventKind, op string) int64 {
 	t.Helper()
 	var seq int64

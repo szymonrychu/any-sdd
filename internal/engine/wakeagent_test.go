@@ -155,23 +155,15 @@ func TestALabelChangedDuringReviewEndsTheOldAgentsReviewSubscription(t *testing.
 }
 
 func TestAnEndedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) {
-	for _, state := range []sdd.SubState{sdd.SubEnded} {
-		t.Run(string(state), func(t *testing.T) {
-			e := wakeEngine(t, "kagent/implementor")
-			draftWith(t, e)
-			own := must(e.Subscribe(t.Context(), agentOf("kagent/implementor", "s1"), sdd.SubscribeInput{Spec: "s", Level: sdd.LevelWatch}))
-			if state == sdd.SubEnded {
-				must(e.EndSubscription(t.Context(), agentOf("kagent/implementor", "s1"), own.ID))
-			} else if err := e.FailSubscription(t.Context(), tenantA, own.ID, "boom"); err != nil {
-				t.Fatal(err)
-			}
-			want := subscribers(t, e)["kagent/implementor"]
-			must(e.UpdateSpec(t.Context(), writer, "s", status(sdd.SpecReview)))
-			must(e.Approve(t.Context(), approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
-			if got := subscribers(t, e)["kagent/implementor"]; got != want || got.State != state {
-				t.Fatalf("subscription = %+v, want it unchanged %+v", got, want)
-			}
-		})
+	e := wakeEngine(t, "kagent/implementor")
+	draftWith(t, e)
+	own := must(e.Subscribe(t.Context(), agentOf("kagent/implementor", "s1"), sdd.SubscribeInput{Spec: "s", Level: sdd.LevelWatch}))
+	must(e.EndSubscription(t.Context(), agentOf("kagent/implementor", "s1"), own.ID))
+	want := subscribers(t, e)["kagent/implementor"]
+	must(e.UpdateSpec(t.Context(), writer, "s", status(sdd.SpecReview)))
+	must(e.Approve(t.Context(), approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	if got := subscribers(t, e)["kagent/implementor"]; got != want || got.State != sdd.SubEnded {
+		t.Fatalf("subscription = %+v, want it unchanged %+v", got, want)
 	}
 }
 
