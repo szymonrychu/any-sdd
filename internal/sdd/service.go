@@ -71,7 +71,8 @@ type Service interface {
 	// ListSubscriptions returns the subscriptions of a spec, or of the whole
 	// tenant when spec is empty.
 	ListSubscriptions(ctx context.Context, p Principal, spec string) ([]Subscription, error)
-	// EndSubscription ends the subscription with id.
+	// EndSubscription ends the subscription with id and clears its origin, so
+	// any-sdd never restarts it for the spec's wake agent.
 	EndSubscription(ctx context.Context, p Principal, id int64) (Subscription, error)
 	// History returns events in ascending seq.
 	History(ctx context.Context, p Principal, f HistoryFilter) ([]Event, error)

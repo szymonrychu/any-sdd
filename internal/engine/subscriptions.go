@@ -292,8 +292,11 @@ func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Pri
 	if agent == "" {
 		return nil
 	}
-	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" {
-		return nil // the agent's or an approver's own subscription, in any state
+	// the agent's or an approver's own subscription is left as it is, active or
+	// ended on purpose; a failed one is no choice, so it restarts as the wake
+	// subscription and the approval still wakes the agent
+	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" && u.State != sdd.SubFailed {
+		return nil
 	} else if err != nil && !errors.Is(err, sdd.ErrNotFound) {
 		return err
 	}
