@@ -50,8 +50,8 @@ func TestApproveRefusalListsEveryOpenDecisionWithLinks(t *testing.T) {
 		want         string
 	}{
 		{"template", "https://sdd.example.com/p/{spec}", "", "(https://sdd.example.com/p/s#decision-1)"},
-		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s#decision-1)"},
-		{"neither", "", "", `"` + strings.Repeat("x", 80) + `..."; decision 2`},
+		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s/approvals#decision-1)"},
+		{"neither", "", "", `..." (/specs/s/approvals#decision-1); decision 2`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Default()
@@ -71,8 +71,8 @@ func TestApproveRefusalListsEveryOpenDecisionWithLinks(t *testing.T) {
 			if !strings.Contains(err.Error(), "2 open decisions") || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "decision 2 \"second?\"") {
 				t.Errorf("error = %q, want it to contain %q", err, tc.want)
 			}
-			if tc.name == "neither" && strings.Contains(err.Error(), "#decision") {
-				t.Errorf("error %q has a link", err)
+			if tc.name == "neither" && strings.Contains(err.Error(), "http") {
+				t.Errorf("error %q has an absolute link", err)
 			}
 		})
 	}
@@ -148,15 +148,19 @@ func TestReadyIsRecordedOnceWhenTheLastOpenDecisionIsAnswered(t *testing.T) {
 	}
 }
 
-func TestReadyCarriesTheDecisionAndTheAgent(t *testing.T) {
+func TestReadyNamesTheDecisionOnTheSpec(t *testing.T) {
 	e, _ := newEngine(t)
 	inProgress(t, e)
 	a := newDecision(t, e, "s", "a?")
 	must(choose(t, e, a.ID, 0))
+	var ready []sdd.Event
 	for _, ev := range must(e.History(t.Context(), approver, sdd.HistoryFilter{Spec: "s", Limit: 1000})) {
-		if ev.Detail["op"] == "ready" && (ev.Detail["decision"] != strconv.FormatInt(a.ID, 10) || ev.Entity.Type != sdd.NodeSpec) {
-			t.Errorf("ready event = %+v", ev)
+		if ev.Kind == sdd.EvDecision && ev.Detail["op"] == "ready" {
+			ready = append(ready, ev)
 		}
+	}
+	if len(ready) != 1 || ready[0].Detail["decision"] != strconv.FormatInt(a.ID, 10) || ready[0].Entity.Type != sdd.NodeSpec {
+		t.Errorf("ready events = %+v, want one on the spec naming decision %d", ready, a.ID)
 	}
 }
 
@@ -180,7 +184,7 @@ func TestWithdrawingTheLastOpenDecisionIsReady(t *testing.T) {
 	}
 }
 
-func TestAddingADecisionNeverReadies(t *testing.T) {
+func TestAddingAnOpenOrUnrelatedDecisionIsNotReady(t *testing.T) {
 	e, _ := newEngine(t)
 	inProgress(t, e)
 	a := newDecision(t, e, "s", "a?")
@@ -223,5 +227,15 @@ func TestChangedAnswerIsMarkedInTheDecisionEvent(t *testing.T) {
 		if got["changed"] != tc.changed || got["previous"] != tc.previous {
 			t.Errorf("%s: detail = %v, want changed=%q previous=%q", tc.name, got, tc.changed, tc.previous)
 		}
+	}
+}
+
+func TestReplacingTheLastOpenDecisionByAnAnsweredOneIsReady(t *testing.T) {
+	e, _ := newEngine(t)
+	inProgress(t, e)
+	a := newDecision(t, e, "s", "a?")
+	must(e.AddDecision(t.Context(), writer, "s", sdd.DecisionInput{Question: "a2?", Options: []string{"a", "b"}, Recommended: -1, Chosen: 1, Replaces: a.ID}))
+	if n := readyEvents(t, e); n != 1 {
+		t.Errorf("ready events = %d, want 1", n)
 	}
 }
