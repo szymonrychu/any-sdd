@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
 // roles are the valid server roles.
@@ -141,6 +143,9 @@ func (c Config) Validate() error {
 		p.add("notify.url: must be an http or https URL")
 	} else if u, err := url.Parse(c.Notify.URL); c.Notify.TokenFile != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) && !inCluster(u.Hostname()) {
 		p.add("notify.token_file: refusing to send a token over cleartext http to %s, use https", u.Hostname())
+	}
+	if c.Notify.WakeAgent != "" && !sdd.ValidAgent(c.Notify.WakeAgent) {
+		p.add("notify.wake_agent: must be <namespace>/<name>")
 	}
 	if c.Notify.Interval < time.Second {
 		p.add("notify.interval: must be at least 1s")

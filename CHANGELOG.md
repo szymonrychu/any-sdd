@@ -7,6 +7,12 @@
 - Approval gate (S-89): `approve` with the verdict approve is refused (conflict) while the spec has open decisions, for persons and agents alike; the error names each open decision with its question and a link (`notify.spec_url`, default `server.public_url` + `/specs/{spec}`). Locked, replaced and withdrawn decisions do not count; reject is not gated.
 - Ready event (S-89): when the last open decision of an approved or in_progress spec is answered or retired, the spec gets one `decision` event with `op` `ready`, recorded in the same transaction; a decision event that changes an earlier answer carries `changed` and `previous`.
 - Schema for the approval gate (S-89): subscriptions carry an `origin` (migration 00012, `review` or empty) and subscriptions return it when set. A `review` origin marks the subscription any-sdd creates for the spec's wake agent when the spec moves to review; the store creates it only if absent and a real subscribe resets it. Nothing else changes yet.
+- Wake the spec's agent (S-89): with `notify.wake_agent` set, any-sdd subscribes that agent to a spec at level 2 (origin `review`, no session) when it moves to review, and again on `approve` if it is missing; a label `wake:<agent>` picks another agent and `wake:none` nobody. Until the spec is approved such a subscription wakes only on the approve verdict.
+- Wake messages carry the spec link, a `reason` (`approved`, `follow-ups answered`, `answer changed`, `information requested`, `updates`), the decisions answered since the last wake with their answers and the open tasks, all escaped and within the size cap, and tell the agent to work that spec.
+
+### Changed
+
+- Level 2 subscriptions no longer wake on every owner answer: a plain answer is listed in the next wake, while the `ready` event (the last open decision answered, on an approved or in_progress spec) and a changed answer wake. In review or draft a level 2 subscription still wakes on approvals, questions to the agent and changed answers.
 
 ## v0.28.0 - 2026-12-22
 

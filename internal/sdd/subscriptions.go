@@ -1,6 +1,9 @@
 package sdd
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Wake levels of a subscription: 1 any event about the spec, 2 actionable work
 // (the default), 3 the move to done.
@@ -73,4 +76,50 @@ func (in SubscribeInput) WakeLevel() int {
 		return LevelWork
 	}
 	return in.Level
+}
+
+// WakeLabel prefixes the spec label that names the agent to wake when the spec
+// is approved; "wake:none" means nobody.
+const WakeLabel = "wake:"
+
+// WakeAgentOf resolves the agent any-sdd subscribes to a spec at review time:
+// the agent of the first valid wake:<agent> label, "" for wake:none, else def.
+func WakeAgentOf(labels []string, def string) string {
+	for _, l := range labels {
+		name, ok := strings.CutPrefix(l, WakeLabel)
+		switch {
+		case !ok:
+		case name == "none":
+			return ""
+		case ValidAgent(name):
+			return name
+		}
+	}
+	return def
+}
+
+// WakeDecision is a decision answered since the last wake; Task is the task
+// ref ("T-12") of a task-scoped decision.
+type WakeDecision struct {
+	ID       int64  `json:"id"`
+	Task     string `json:"task,omitempty"`
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+// WakeTask is an unfinished task of the spec (todo, in_progress or review).
+type WakeTask struct {
+	Ref     string     `json:"ref"`
+	Title   string     `json:"title"`
+	Status  TaskStatus `json:"status"`
+	Blocked bool       `json:"blocked"`
+}
+
+// WakeContext is what a wake message tells besides the events: the spec's page
+// (empty when no link is configured), the decisions answered since the last
+// wake and the open tasks.
+type WakeContext struct {
+	Link     string         `json:"link,omitempty"`
+	Answered []WakeDecision `json:"answered,omitempty"`
+	Open     []WakeTask     `json:"open,omitempty"`
 }

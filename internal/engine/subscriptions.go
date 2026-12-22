@@ -25,12 +25,12 @@ func (e *Engine) subscriber(p sdd.Principal, in sdd.SubscribeInput) (agent, sess
 	return in.Agent, "", e.allow(p, sdd.RoleApprove)
 }
 
-func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session string, level int) (sdd.Subscription, error) {
+func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session, origin string, level int) (sdd.Subscription, error) {
 	cursor, err := tx.SpecLastSeq(ctx, p.TenantID, s.ID)
 	if err != nil {
 		return sdd.Subscription{}, err
 	}
-	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, "", level, cursor, p.Subject)
+	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, origin, level, cursor, p.Subject)
 }
 
 // Subscribe creates or reuses the subscription of an agent on a spec; it
@@ -51,7 +51,7 @@ func (e *Engine) Subscribe(ctx context.Context, p sdd.Principal, in sdd.Subscrib
 		if err := writable(s); err != nil {
 			return err
 		}
-		u, err = upsertSubscription(ctx, tx, p, s, agent, session, in.WakeLevel())
+		u, err = upsertSubscription(ctx, tx, p, s, agent, session, "", in.WakeLevel())
 		return err
 	})
 	return u, err
@@ -169,4 +169,64 @@ func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64,
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
 func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
+}
+
+// subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
+// the agent of a wake:<agent> label; none when the config is empty or the
+// label is wake:none) at level 2 with origin review, starting after the
+// spec's last event. An active subscription of that agent is left as it is.
+func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
+	if e.cfg.Notify.WakeAgent == "" {
+		return nil
+	}
+	agent := sdd.WakeAgentOf(s.Labels, e.cfg.Notify.WakeAgent)
+	if agent == "" {
+		return nil
+	}
+	_, err := upsertSubscription(ctx, tx, p, s, agent, "", sdd.OriginReview, sdd.LevelWork)
+	return err
+}
+
+// WakeContext returns the context of a wake message about the spec: its link,
+// the decisions decided after since and its unfinished tasks. Trusted worker
+// API, no principal.
+func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName string, since time.Time) (out sdd.WakeContext, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		out.Link = e.specLink(s.Name)
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return err
+		}
+		for _, d := range ds {
+			if d.State != "decided" || d.DecidedAt == nil || !d.DecidedAt.After(since) {
+				continue
+			}
+			wd := sdd.WakeDecision{ID: d.ID, Question: d.Question, Answer: d.Answer}
+			if d.Chosen >= 0 && d.Chosen < len(d.Options) {
+				wd.Answer = d.Options[d.Chosen]
+			}
+			if d.Task != nil {
+				wd.Task = d.Task.String()
+			}
+			out.Answered = append(out.Answered, wd)
+		}
+		ts, err := tx.ListTasks(ctx, t, store.TaskQuery{SpecID: s.ID})
+		if err != nil {
+			return err
+		}
+		if ts, err = withBlocked(ctx, tx, t, ts); err != nil {
+			return err
+		}
+		for _, k := range ts {
+			if k.Status == sdd.TaskTodo || k.Status == sdd.TaskInProgress || k.Status == sdd.TaskReview {
+				out.Open = append(out.Open, sdd.WakeTask{Ref: k.Ref().String(), Title: k.Title, Status: k.Status, Blocked: k.Blocked})
+			}
+		}
+		return nil
+	})
+	return out, err
 }

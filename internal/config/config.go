@@ -153,6 +153,7 @@ type Notify struct {
 	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
 	Interval  time.Duration `koanf:"interval" yaml:"interval"`     // Pause between dispatcher passes, at least 1s.
 	SpecURL   string        `koanf:"spec_url" yaml:"spec_url"`     // Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name; empty means server.public_url + "/specs/{spec}"; no link when both are empty.
+	WakeAgent string        `koanf:"wake_agent" yaml:"wake_agent"` // Agent (<namespace>/<name>) that any-sdd subscribes to a spec when it moves to review, so that approving wakes it; a spec label wake:<agent> names another and wake:none nobody; empty turns this off.
 }
 
 // Default returns the configuration used when nothing else is set.

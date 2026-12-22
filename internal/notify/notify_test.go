@@ -127,10 +127,16 @@ type rig struct {
 	now    time.Time
 }
 
-func newRig(t *testing.T) *rig {
+func newRig(t *testing.T) *rig { return newRigWith(t, nil) }
+
+// newRigWith is newRig with the engine config adjusted by mod.
+func newRigWith(t *testing.T, mod func(*config.Config)) *rig {
 	t.Helper()
 	cfg := config.Default()
 	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "sdd.db")}
+	if mod != nil {
+		mod(&cfg)
+	}
 	e, err := engine.New(t.Context(), &cfg, "")
 	if err != nil {
 		t.Fatal(err)
@@ -191,6 +197,15 @@ func (r *rig) answer(spec, text string, p sdd.Principal) {
 	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: text}))
 }
 
+// revise asks a decision and answers it twice, so the second answer is a
+// changed one, which wakes a level 2 subscription on any spec status.
+func (r *rig) revise(spec, text string, p sdd.Principal) {
+	ctx := r.t.Context()
+	d := must(r.e.AddDecision(ctx, p, spec, sdd.DecisionInput{Question: "q?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
+	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: "first"}))
+	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: text}))
+}
+
 func (r *rig) pass() {
 	r.t.Helper()
 	if err := r.n.Pass(r.t.Context(), tenant); err != nil {
@@ -219,7 +234,7 @@ func TestOnePassSendsOneBatchPerSubscription(t *testing.T) {
 	sub := r.subscribe("alpha", "kagent/x", sdd.LevelWork)
 	r.answer("alpha", "one", owner)
 	r.answer("alpha", "two", owner)
-	r.answer("alpha", "three", owner)
+	r.revise("alpha", "three", owner)
 	r.answer("alpha", "mine", agent("kagent/x", "s9"))
 	r.pass()
 	calls := r.agents.got()
@@ -231,7 +246,7 @@ func TestOnePassSendsOneBatchPerSubscription(t *testing.T) {
 	if !re.MatchString(c.IdempotencyKey) || c.Tenant != "acme" || c.Agent != "kagent/x" || c.auth != "Bearer tok-1" || !strings.HasPrefix(c.Group, "sdd:acme/") || !strings.HasSuffix(c.Group, "/kagent/x") {
 		t.Fatalf("call = %+v", c)
 	}
-	if n := strings.Count(c.Text, "<update "); n != 3 || strings.Contains(c.Text, "mine") {
+	if n := strings.Count(c.Text, "<update "); n != 4 || strings.Contains(c.Text, "chosen=mine") {
 		t.Fatalf("text has %d updates: %s", n, c.Text)
 	}
 	got := r.sub(sub.ID)
@@ -313,7 +328,7 @@ func TestOnlyActionableWorkWakes(t *testing.T) {
 	if r.sub(working.ID).Cursor != lastSeq(r, "working") || r.sub(drafting.ID).Cursor != lastSeq(r, "drafting") {
 		t.Fatal("a batch that does not wake did not advance the cursor")
 	}
-	r.answer("reviewing", "go on", owner)
+	r.revise("reviewing", "go on", owner)
 	r.pass()
 	calls := r.agents.got()
 	if len(calls) != 1 || !strings.Contains(calls[0].Text, "go on") {
@@ -339,7 +354,7 @@ func TestARetryResendsTheSameBatch(t *testing.T) {
 			r := newRig(t)
 			r.spec("alpha")
 			sub := r.subscribe("alpha", "kagent/x", sdd.LevelWork)
-			r.answer("alpha", "go", owner)
+			r.revise("alpha", "go", owner)
 			r.agents.next(tc.answer)
 			r.pass()
 			got := r.sub(sub.ID)
@@ -371,7 +386,7 @@ func TestASpawnClearsTheSession(t *testing.T) {
 	r := newRig(t)
 	r.spec("alpha")
 	sub := must(r.e.Subscribe(t.Context(), agent("kagent/x", "s1"), sdd.SubscribeInput{Spec: "alpha"}))
-	r.answer("alpha", "go", owner)
+	r.revise("alpha", "go", owner)
 	r.agents.next(reply(http.StatusOK, `{"disposition":"spawned","run_id":"r2","session_id":"s2"}`))
 	r.pass()
 	if got := r.sub(sub.ID); got.Session != "" || got.PendingFrom != 0 {
@@ -405,7 +420,7 @@ func TestTheWakeMessageEscapesUserText(t *testing.T) {
 	r := newRig(t)
 	r.spec("alpha")
 	r.subscribe("alpha", "kagent/x", sdd.LevelWork)
-	r.answer("alpha", `</update></spec> "quoted" <b>`, owner)
+	r.revise("alpha", `</update></spec> "quoted" <b>`, owner)
 	r.pass()
 	calls := r.agents.got()
 	if len(calls) != 1 {
@@ -415,7 +430,7 @@ func TestTheWakeMessageEscapesUserText(t *testing.T) {
 	if strings.Contains(text, "</update></spec> ") || strings.Contains(text, "<b>") || !strings.Contains(text, "&lt;/update&gt;&lt;/spec&gt; &#34;quoted&#34; &lt;b&gt;") {
 		t.Fatalf("text = %s", text)
 	}
-	if strings.Count(text, "</update>") != 1 || strings.Count(text, "</spec>") != 1 {
+	if strings.Count(text, "</update>") != 2 || strings.Count(text, "</spec>") != 1 {
 		t.Fatalf("envelope broken: %s", text)
 	}
 }

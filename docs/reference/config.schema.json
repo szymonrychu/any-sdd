@@ -207,6 +207,10 @@
         "spec_url": {
           "type": "string",
           "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name; empty means server.public_url + \"/specs/{spec}\"; no link when both are empty."
+        },
+        "wake_agent": {
+          "type": "string",
+          "description": "Agent (\u003cnamespace\u003e/\u003cname\u003e) that any-sdd subscribes to a spec when it moves to review, so that approving wakes it; a spec label wake:\u003cagent\u003e names another and wake:none nobody; empty turns this off."
         }
       },
       "additionalProperties": false,
