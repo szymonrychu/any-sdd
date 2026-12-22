@@ -264,3 +264,22 @@ func (l strList) Scan(v any) error {
 	}
 	return json.Unmarshal([]byte(s), l.v)
 }
+
+// intList stores an int list as a JSON text column ("[]" for nil).
+type intList struct{ v *[]int }
+
+func (l intList) Value() (driver.Value, error) {
+	if *l.v == nil {
+		return "[]", nil
+	}
+	b, err := json.Marshal(*l.v)
+	return string(b), err
+}
+
+func (l intList) Scan(v any) error {
+	s, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("int list: unexpected %T", v)
+	}
+	return json.Unmarshal([]byte(s), l.v)
+}

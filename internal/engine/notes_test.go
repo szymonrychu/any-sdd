@@ -2,6 +2,7 @@ package engine_test
 
 import (
 	"database/sql"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -346,4 +347,16 @@ func TestAskKeepsTheDecisionOpenUntilAnswered(t *testing.T) {
 	must(e.Decide(ctx, writer, gone.ID, sdd.DecideInput{Withdraw: true}))
 	_, err = e.Decide(ctx, writer, gone.ID, sdd.DecideInput{Ask: "why?"})
 	wantErr(t, err, sdd.ErrConflict)
+}
+
+func TestNewDecisionListsOptionIDs(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "t", 0)
+	d := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "Which?", Options: []string{"a", "b", "c"}, Recommended: -1, Chosen: -1}))
+	got := must(e.ListDecisions(ctx, writer, sdd.DecisionFilter{Spec: "s"}))
+	want := []int{1, 2, 3}
+	if len(got) != 1 || !slices.Equal(d.OptionIDs, want) || !slices.Equal(got[0].OptionIDs, want) || got[0].Parent != 0 || got[0].ParentOption != 0 {
+		t.Errorf("decision = %+v, listed = %+v, want option_ids %v and no parent", d, got, want)
+	}
 }

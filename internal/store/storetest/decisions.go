@@ -55,3 +55,21 @@ func decisionRetire(t *testing.T, s *store.Store) {
 		t.Fatal(err)
 	}
 }
+
+func decisionParentLink(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "parentlink")
+	in := sdd.DecisionInput{Question: "q", Options: []string{"x", "y"}, Recommended: -1, Chosen: -1}
+	var child sdd.Decision
+	write(t, s, func(tx *store.Tx) error {
+		parent, err := tx.InsertDecision(ctx, tenantA, sp.ID, 0, in, "alice")
+		if err != nil {
+			return err
+		}
+		child, err = tx.InsertDecisionUnder(ctx, tenantA, sp.ID, 0, in, store.DecisionLink{Parent: parent.ID, ParentOption: 2}, "alice")
+		return err
+	})
+	if child.Parent == 0 || child.ParentOption != 2 || len(child.OptionIDs) != 2 || child.OptionIDs[0] != 1 || child.OptionIDs[1] != 2 {
+		t.Errorf("child = %+v", child)
+	}
+}
