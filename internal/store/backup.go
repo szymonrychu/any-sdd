@@ -89,7 +89,7 @@ var BackupTables = []BackupTable{
 	{Name: "comments", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
 		cols(Text, "body", "created_by"), cols(Time, "created_at"))},
 	{Name: "decisions", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
-		cols(Text, "question", "options"), cols(Int, "recommended", "chosen"), cols(Text, "note", "answer", "info_request", "decided_by"), cols(Int, "replaced_by", "withdrawn"), cols(NullTime, "decided_at"),
+		cols(Text, "question", "options", "option_ids"), cols(Int, "recommended", "chosen", "parent_id", "parent_option"), cols(Text, "note", "answer", "info_request", "decided_by"), cols(Int, "replaced_by", "withdrawn"), cols(NullTime, "decided_at"),
 		cols(Text, "created_by"), cols(Time, "created_at"))},
 	{Name: "edges", OrderBy: "tenant_id, from_type, from_id, relation, to_type, to_id", Columns: join(cols(Text, "tenant_id", "from_type"),
 		cols(Int, "from_id"), cols(Text, "relation", "to_type"), cols(Int, "to_id"), cols(Text, "created_by"), cols(Time, "created_at"))},

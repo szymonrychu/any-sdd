@@ -18,22 +18,25 @@ type Comment struct {
 // owner's open request for more information. ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
 // a question without an answer.
 type Decision struct {
-	ID          int64      `json:"id"`
-	Spec        string     `json:"spec"`
-	Task        *Ref       `json:"task,omitempty"`
-	Question    string     `json:"question"`
-	Options     []string   `json:"options"`
-	Recommended int        `json:"recommended"`
-	Chosen      int        `json:"chosen"`
-	Answer      string     `json:"answer,omitempty"`
-	InfoRequest string     `json:"info_request,omitempty"`
-	Note        string     `json:"note,omitempty"`
-	ReplacedBy  int64      `json:"replaced_by,omitempty"`
-	Withdrawn   bool       `json:"withdrawn,omitempty"`
-	DecidedBy   string     `json:"decided_by,omitempty"`
-	DecidedAt   *time.Time `json:"decided_at,omitempty"`
-	CreatedBy   string     `json:"created_by"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID           int64      `json:"id"`
+	Spec         string     `json:"spec"`
+	Task         *Ref       `json:"task,omitempty"`
+	Question     string     `json:"question"`
+	Options      []string   `json:"options"`
+	OptionIDs    []int      `json:"option_ids"`
+	Parent       int64      `json:"parent,omitempty"`
+	ParentOption int        `json:"parent_option,omitempty"`
+	Recommended  int        `json:"recommended"`
+	Chosen       int        `json:"chosen"`
+	Answer       string     `json:"answer,omitempty"`
+	InfoRequest  string     `json:"info_request,omitempty"`
+	Note         string     `json:"note,omitempty"`
+	ReplacedBy   int64      `json:"replaced_by,omitempty"`
+	Withdrawn    bool       `json:"withdrawn,omitempty"`
+	DecidedBy    string     `json:"decided_by,omitempty"`
+	DecidedAt    *time.Time `json:"decided_at,omitempty"`
+	CreatedBy    string     `json:"created_by"`
+	CreatedAt    time.Time  `json:"created_at"`
 }
 
 // Open reports whether the question waits for an answer: no option is chosen,

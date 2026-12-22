@@ -47,7 +47,7 @@ func (tx *Tx) SpecComments(ctx context.Context, t sdd.TenantID, spec sdd.SpecID)
 	return collect(ctx, tx, scanComment, commentSelect+` AND c.spec_id = ? ORDER BY c.id`, t, spec)
 }
 
-const decisionSelect = `SELECT d.id, s.name, d.task_id, d.question, d.options, d.recommended, d.chosen, d.note,
+const decisionSelect = `SELECT d.id, s.name, d.task_id, d.question, d.options, d.option_ids, d.parent_id, d.parent_option, d.recommended, d.chosen, d.note,
 	d.answer, d.info_request, d.replaced_by, d.withdrawn, d.decided_by, d.decided_at, d.created_by, d.created_at
 	FROM decisions d JOIN specs s ON s.tenant_id = d.tenant_id AND s.id = d.spec_id WHERE d.tenant_id = ?`
 
@@ -70,24 +70,41 @@ func (n nullTS) Scan(v any) error {
 func scanDecision(r scanner) (sdd.Decision, error) {
 	var d sdd.Decision
 	var task, withdrawn int64
-	err := r.Scan(&d.ID, &d.Spec, &task, &d.Question, strList{&d.Options}, &d.Recommended, &d.Chosen, &d.Note,
+	err := r.Scan(&d.ID, &d.Spec, &task, &d.Question, strList{&d.Options}, intList{&d.OptionIDs}, &d.Parent, &d.ParentOption, &d.Recommended, &d.Chosen, &d.Note,
 		&d.Answer, &d.InfoRequest, &d.ReplacedBy, &withdrawn, &d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
 	d.Task = taskRef(task)
 	d.Withdrawn = withdrawn != 0
 	return d, err
 }
 
-// InsertDecision stores a decision on spec (task 0) or one of its tasks; a
-// chosen option is stamped decided by by now.
+// DecisionLink places a decision under one option of a parent decision of its
+// spec; the zero value is a top-level decision.
+type DecisionLink struct {
+	Parent       int64
+	ParentOption int
+}
+
+// InsertDecision stores a top-level decision on spec (task 0) or one of its
+// tasks; a chosen option is stamped decided by by now.
 func (tx *Tx) InsertDecision(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, task sdd.TaskID, in sdd.DecisionInput, by string) (sdd.Decision, error) {
+	return tx.InsertDecisionUnder(ctx, t, spec, task, in, DecisionLink{}, by)
+}
+
+// InsertDecisionUnder is InsertDecision with a parent link. The options get
+// the ids 1..n in order.
+func (tx *Tx) InsertDecisionUnder(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, task sdd.TaskID, in sdd.DecisionInput, link DecisionLink, by string) (sdd.Decision, error) {
 	decidedBy, decidedAt := "", "NULL"
 	if in.Chosen >= 0 {
 		decidedBy, decidedAt = by, "{now}"
 	}
+	ids := make([]int, len(in.Options))
+	for i := range ids {
+		ids[i] = i + 1
+	}
 	var id int64
-	err := tx.row(ctx, `INSERT INTO decisions (tenant_id, spec_id, task_id, question, options, recommended, chosen, note, decided_by, decided_at, created_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, `+decidedAt+`, ?) RETURNING id`,
-		t, spec, task, in.Question, strList{&in.Options}, in.Recommended, in.Chosen, in.Note, decidedBy, by).Scan(&id)
+	err := tx.row(ctx, `INSERT INTO decisions (tenant_id, spec_id, task_id, question, options, option_ids, parent_id, parent_option, recommended, chosen, note, decided_by, decided_at, created_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+decidedAt+`, ?) RETURNING id`,
+		t, spec, task, in.Question, strList{&in.Options}, intList{&ids}, link.Parent, link.ParentOption, in.Recommended, in.Chosen, in.Note, decidedBy, by).Scan(&id)
 	if err != nil {
 		return sdd.Decision{}, err
 	}
