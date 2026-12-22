@@ -25,6 +25,20 @@ func (e *Engine) specLink(name string) string {
 	return ""
 }
 
+// decisionLink is the place of decision id of spec name: the notify.spec_url
+// page with #decision-<id>, else the approvals page of the web UI, which renders
+// the decision anchors; "" when no link is configured.
+func (e *Engine) decisionLink(name string, id int64) string {
+	l := e.specLink(name)
+	if l == "" {
+		return ""
+	}
+	if e.cfg.Notify.SpecURL == "" {
+		l += "/approvals"
+	}
+	return l + "#decision-" + strconv.FormatInt(id, 10)
+}
+
 // openDecisions counts the decisions that still need an answer (locked and
 // retired ones do not).
 func openDecisions(ds []sdd.Decision) int {
@@ -50,8 +64,8 @@ func (e *Engine) openError(s sdd.Spec, ds []sdd.Decision) error {
 			q = append(q[:80], '.', '.', '.')
 		}
 		part := fmt.Sprintf("decision %d %q", d.ID, string(q))
-		if l := e.specLink(s.Name); l != "" {
-			part += " (" + l + "#decision-" + strconv.FormatInt(d.ID, 10) + ")"
+		if l := e.decisionLink(s.Name, d.ID); l != "" {
+			part += " (" + l + ")"
 		}
 		parts = append(parts, part)
 	}
@@ -89,4 +103,14 @@ func withPrevious(m map[string]string, old, d sdd.Decision) map[string]string {
 		m["previous"] = old.Answer
 	}
 	return m
+}
+
+// lockedSpec reads s again after the spec lock: under READ COMMITTED the status
+// read before the lock may be stale, and recordReady must see the current one.
+func lockedSpec(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) (sdd.Spec, error) {
+	s, err := tx.SpecByID(ctx, t, s.ID)
+	if err != nil {
+		return s, err
+	}
+	return s, writable(s)
 }

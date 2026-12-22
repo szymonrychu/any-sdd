@@ -84,6 +84,9 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
 			return err
 		}
+		if s, err = lockedSpec(ctx, tx, p.TenantID, s); err != nil {
+			return err
+		}
 		before, err := decisionsOf(ctx, tx, p.TenantID, s)
 		if err != nil {
 			return err
@@ -218,6 +221,9 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 		// other's targets unretired), so two replacements, or A and B replacing
 		// each other, could both succeed.
 		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+			return err
+		}
+		if s, err = lockedSpec(ctx, tx, p.TenantID, s); err != nil {
 			return err
 		}
 		ds, err := decisionsOf(ctx, tx, p.TenantID, s)

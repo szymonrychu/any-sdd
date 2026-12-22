@@ -50,7 +50,7 @@ func TestApproveRefusalListsEveryOpenDecisionWithLinks(t *testing.T) {
 		want         string
 	}{
 		{"template", "https://sdd.example.com/p/{spec}", "", "(https://sdd.example.com/p/s#decision-1)"},
-		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s#decision-1)"},
+		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s/approvals#decision-1)"},
 		{"neither", "", "", `"` + strings.Repeat("x", 80) + `..."; decision 2`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
