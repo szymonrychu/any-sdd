@@ -74,3 +74,29 @@ func (in SubscribeInput) WakeLevel() int {
 	}
 	return in.Level
 }
+
+// WakeDecision is a decision answered in the round of the wake; Task is the task
+// ref ("T-12") of a task-scoped decision.
+type WakeDecision struct {
+	ID       int64  `json:"id"`
+	Task     string `json:"task,omitempty"`
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+// WakeTask is an unfinished task of the spec (todo, in_progress or review).
+type WakeTask struct {
+	Ref     string     `json:"ref"`
+	Title   string     `json:"title"`
+	Status  TaskStatus `json:"status"`
+	Blocked bool       `json:"blocked"`
+}
+
+// WakeContext is what a wake message tells besides the events: the spec's page
+// (empty when no link is configured), the decisions answered in the round of
+// the wake and the open tasks.
+type WakeContext struct {
+	Link     string         `json:"link,omitempty"`
+	Answered []WakeDecision `json:"answered,omitempty"`
+	Open     []WakeTask     `json:"open,omitempty"`
+}

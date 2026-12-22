@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -169,4 +170,68 @@ func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64,
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
 func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
+}
+
+// WakeContext returns the context of a wake message about the spec: its link,
+// the decisions answered in the round of the batch from..to and its unfinished
+// tasks. The round starts after the newest ready event or approve verdict
+// before from (the start of the spec when there is none), so the approval wake
+// lists every answer given so far, a later wake the answers of its round,
+// including those of earlier batches that did not wake, and an answer that
+// lands after to waits for the next batch. Trusted worker API, no principal.
+func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName string, from, to int64) (out sdd.WakeContext, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		out.Link = e.specLink(s.Name)
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID})
+		if err != nil {
+			return err
+		}
+		var anchor int64
+		for _, ev := range evs {
+			if ev.Seq < from && (ev.Kind == sdd.EvDecision && ev.Detail["op"] == "ready" || ev.Kind == sdd.EvApproval && ev.Detail["verdict"] == string(sdd.VerdictApprove)) {
+				anchor = ev.Seq
+			}
+		}
+		answered := map[string]bool{}
+		for _, ev := range evs {
+			if ev.Seq > anchor && ev.Seq <= to && ev.Kind == sdd.EvDecision && (ev.Detail["op"] == "decided" || ev.Detail["op"] == "answered") {
+				answered[ev.Detail["decision"]] = true
+			}
+		}
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return err
+		}
+		for _, d := range ds {
+			if d.State != "decided" || !answered[strconv.FormatInt(d.ID, 10)] {
+				continue
+			}
+			wd := sdd.WakeDecision{ID: d.ID, Question: d.Question, Answer: d.Answer}
+			if d.Chosen >= 0 && d.Chosen < len(d.Options) {
+				wd.Answer = d.Options[d.Chosen]
+			}
+			if d.Task != nil {
+				wd.Task = d.Task.String()
+			}
+			out.Answered = append(out.Answered, wd)
+		}
+		ts, err := tx.ListTasks(ctx, t, store.TaskQuery{SpecID: s.ID})
+		if err != nil {
+			return err
+		}
+		if ts, err = withBlocked(ctx, tx, t, ts); err != nil {
+			return err
+		}
+		for _, k := range ts {
+			if k.Status == sdd.TaskTodo || k.Status == sdd.TaskInProgress || k.Status == sdd.TaskReview {
+				out.Open = append(out.Open, sdd.WakeTask{Ref: k.Ref().String(), Title: k.Title, Status: k.Status, Blocked: k.Blocked})
+			}
+		}
+		return nil
+	})
+	return out, err
 }

@@ -35,6 +35,7 @@ type Source interface {
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
+	WakeContext(ctx context.Context, t sdd.TenantID, spec string, from, to int64) (sdd.WakeContext, error)
 }
 
 // Notifier sends the wakes of every tenant's subscriptions to the any-agents
@@ -127,7 +128,7 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	}
 	to := events[len(events)-1].Seq
 	archived := archives(events)
-	m, wake := wakes(u.Level, u.Agent, status, events)
+	m, wake := wakes(u.Level, u.Agent, u.Origin, status, events)
 	if archived && u.Level != sdd.LevelWatch {
 		wake = false
 	}
@@ -152,10 +153,14 @@ func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 }
 
 func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, archived bool) error {
+	wc, err := n.Src.WakeContext(ctx, t, u.Spec, from, to)
+	if err != nil {
+		return err
+	}
 	req := wakeRequest{
 		Tenant: string(t), Agent: u.Agent, Session: u.Session,
 		Group:          fmt.Sprintf("sdd:%s/S-%d/%s", t, u.SpecID, u.Agent),
-		Text:           render(t, u, events),
+		Text:           render(t, u, events, wc),
 		IdempotencyKey: fmt.Sprintf("sdd:%s:%d:%d-%d", t, u.ID, from, to),
 	}
 	status, retryAfter, answer, err := n.post(ctx, req)
