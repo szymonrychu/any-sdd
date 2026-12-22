@@ -270,3 +270,35 @@ func TestImportedFollowUpUnderALockedBranchConflicts(t *testing.T) {
 		t.Errorf("import under the chosen option = %+v", d)
 	}
 }
+
+func TestAgentOptionEditsFollowTheAgentRules(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	inReview(t, e, "s")
+	task := must(e.CreateTask(ctx, writer, sdd.TaskInput{Spec: "s", Title: "t"}))
+	agent := who(tenantA, "w", "ap")
+	agent.Agent, agent.Session = "kagent/impl", "s1"
+	open := newDecision(t, e, "s", "open?")
+	decided := newDecision(t, e, "s", "decided?")
+	must(choose(t, e, decided.ID, 0))
+	two := []sdd.OptionEdit{{ID: 1, Text: "a2"}, {ID: 2, Text: "b"}}
+	_, err := e.Decide(ctx, agent, open.ID, sdd.DecideInput{Options: two})
+	wantErr(t, err, sdd.ErrForbidden) // not an owner of the spec yet
+	must(e.UpdateTask(ctx, agent, task.ID, taskStatus(sdd.TaskInProgress)))
+	_, err = e.Decide(ctx, agent, decided.ID, sdd.DecideInput{Options: two})
+	wantErr(t, err, sdd.ErrConflict)
+	must(e.Decide(ctx, agent, open.ID, sdd.DecideInput{Options: two}))
+}
+
+func TestOptionIDsAreNeverReusedWhileReferenced(t *testing.T) {
+	e, _ := newEngine(t)
+	newTask(t, e, "s", "t", 0)
+	d := must(e.AddDecision(t.Context(), writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b", "c"}, Recommended: -1, Chosen: -1}))
+	old := must(addUnder(t, e, "s", d.ID, 3))
+	must(e.Decide(t.Context(), writer, old.ID, sdd.DecideInput{Withdraw: true}))
+	must(edit(t, e, d.ID, sdd.OptionEdit{ID: 1, Text: "a"}, sdd.OptionEdit{ID: 2, Text: "b"})) // drops id 3
+	got := must(edit(t, e, d.ID, sdd.OptionEdit{ID: 1, Text: "a"}, sdd.OptionEdit{ID: 2, Text: "b"}, sdd.OptionEdit{Text: "new"}))
+	if !slices.Equal(got.OptionIDs, []int{1, 2, 4}) {
+		t.Errorf("option_ids = %v, want 3 (referenced by a withdrawn follow-up) not reused", got.OptionIDs)
+	}
+}

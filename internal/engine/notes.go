@@ -215,7 +215,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, id, retiredState(d))
 		}
 		op := "decided"
-		agentAnswer := p.Agent != "" && (in.Chosen != nil || in.Answer != "")
+		agentAnswer := p.Agent != "" && (in.Chosen != nil || in.Answer != "" || len(in.Options) > 0)
 		if agentAnswer {
 			if err := agentOwns(ctx, tx, p, s, "decides"); err != nil {
 				return err
@@ -311,11 +311,19 @@ func frozen(s sdd.Spec, d sdd.Decision, in sdd.DecideInput) error {
 	return nil
 }
 
-// editOptions replaces the option list of d by edits (kept ids, new ids from
-// max+1) and remaps recommended and chosen by option id. It refuses with
+// editOptions replaces the option list of d by edits (kept ids, new ids above
+// every id in use or referenced) and remaps recommended and chosen by option id. It refuses with
 // sdd.ErrConflict to drop the chosen option or one a live follow-up of ds hangs on.
 func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Decision, d sdd.Decision, edits []sdd.OptionEdit) error {
+	// A new id is above every id the decision has and every parent_option that
+	// points at it, retired follow-ups included, so an id is never reused while
+	// something still refers to it.
 	next := slices.Max(d.OptionIDs)
+	for _, c := range ds {
+		if c.Parent == d.ID {
+			next = max(next, c.ParentOption)
+		}
+	}
 	texts := make([]string, len(edits))
 	ids := make([]int, len(edits))
 	for i, o := range edits {
