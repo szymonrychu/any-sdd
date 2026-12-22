@@ -31,15 +31,3 @@ func MarkFailed(t testing.TB, e *Engine, id int64, msg string) {
 		t.Fatal(err)
 	}
 }
-
-// StoreLabels writes labels onto spec without validation, as an older
-// version could have stored them (tenant a).
-func StoreLabels(ctx context.Context, e *Engine, spec string, labels []string) error {
-	return e.st.Tx(ctx, func(tx *store.Tx) error {
-		s, err := tx.SpecByName(ctx, "a", spec)
-		if err != nil {
-			return err
-		}
-		return tx.UpdateSpecFields(ctx, "a", s.ID, nil, &labels)
-	})
-}

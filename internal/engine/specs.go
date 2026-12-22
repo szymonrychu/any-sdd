@@ -17,10 +17,7 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 	if err = e.allow(p, sdd.RoleWrite); err != nil {
 		return s, err
 	}
-	if err = in.Validate(); err == nil {
-		err = sdd.ValidWakeLabels(in.Labels)
-	}
-	if err != nil {
+	if err = in.Validate(); err != nil {
 		return s, err
 	}
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
@@ -189,9 +186,6 @@ func (e *Engine) UpdateSpec(ctx context.Context, p sdd.Principal, ref string, pa
 			}
 			if patch.Labels != nil {
 				in.Labels = *patch.Labels
-				if err := sdd.ValidWakeLabels(in.Labels); err != nil {
-					return err
-				}
 			}
 			if err := in.Validate(); err != nil {
 				return err

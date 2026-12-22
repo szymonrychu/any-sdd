@@ -1,7 +1,6 @@
 package sdd_test
 
 import (
-	"errors"
 	"testing"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -29,27 +28,5 @@ func TestWakeAgentOf(t *testing.T) {
 	}
 	if got := sdd.WakeAgentOf([]string{"wake:acme/builder"}, ""); got != "acme/builder" {
 		t.Fatalf("label with empty default: got %q", got)
-	}
-}
-
-func TestValidWakeLabelsRefusesAWakeLabelThatIsNotNoneOrAnAgent(t *testing.T) {
-	for _, tc := range []struct {
-		label string
-		ok    bool
-	}{
-		{"wake:none", true},
-		{"wake:acme/builder", true},
-		{"wake:", false},
-		{"wake:None", false},
-		{"wake:Bad Name", false},
-		{"wake:builder", false},
-		{"wakes:whatever", true},
-	} {
-		t.Run(tc.label, func(t *testing.T) {
-			err := sdd.ValidWakeLabels([]string{"x", tc.label})
-			if tc.ok && err != nil || !tc.ok && !errors.Is(err, sdd.ErrInvalid) {
-				t.Fatalf("err = %v, ok = %v", err, tc.ok)
-			}
-		})
 	}
 }
