@@ -247,7 +247,7 @@ func TestReviewPageShowsALockedDecisionWithoutAFormAndKeepsItsAnswer(t *testing.
 	f.decisions = append(f.decisions,
 		sdd.Decision{ID: 7, Spec: "alpha", Question: "Follow-up?", Options: []string{"a", "b"}, Chosen: 1, Parent: 1, ParentOption: 2, Locked: true, State: "locked", DecidedBy: "owner"})
 	_, body := get(t, start(t, f, local())+"/specs/alpha/approvals")
-	wantAll(t, body, "1 open decision", "Follow-up?", "locked", "option id 2 of decision 1", "kept: b")
+	wantAll(t, body, "1 open decision", "Follow-up?", "locked", "Locked.", "Unlocks when decision 1 is answered: existing", "Answer kept from earlier, not in effect: b")
 	if strings.Contains(body, `decisions/7"`) {
 		t.Errorf("a locked decision has an answer form:\n%s", body)
 	}

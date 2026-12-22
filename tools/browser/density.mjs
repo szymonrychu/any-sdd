@@ -44,7 +44,20 @@ async function ready() {
   throw new Error("server not ready");
 }
 
-const pages = ["/", "/specs", "/tasks", "/history", `/specs/${spec}`, `/specs/${spec}/outline/plan`, `/specs/${spec}/outline/plan/doc`, `/specs/${spec}/graph`];
+
+// A decision tree seven levels deep, each follow-up under option 1 of the one above (so all but the root are locked), with a long unbreakable word.
+async function addDecision(body) {
+  const res = await fetch(base + "/api/v1/decisions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ target: spec, ...body }) });
+  if (!res.ok) throw new Error(`decision add: ${res.status} ${await res.text()}`);
+  return res.json();
+}
+async function seedDecisions() {
+  let d = await addDecision({ question: "Root question with Supercalifragilisticexpialidocious_and_more_long_unbreakable_text_to_check_wrapping?", options: ["first option", "second option"] });
+  for (let level = 2; level <= 7; level++) {
+    d = await addDecision({ question: `Follow-up question on level ${level}?`, options: ["yes", "no"], parent: d.id, parent_option: 1 });
+  }
+}
+const pages = ["/", "/specs", "/tasks", "/history", `/specs/${spec}`, `/specs/${spec}/outline/plan`, `/specs/${spec}/outline/plan/doc`, `/specs/${spec}/graph`, `/specs/${spec}/approvals`, `/specs/${spec}/decisions/step`];
 const viewports = [[360, 800], [768, 1024], [1280, 800]];
 const maxRow = 72;
 const minInput = 16;
@@ -53,6 +66,7 @@ const failures = [];
 let browser;
 try {
   await ready();
+  await seedDecisions();
   browser = await chromium.launch();
   for (const [width, height] of viewports) {
     const ctx = await browser.newContext({ viewport: { width, height } });
@@ -122,6 +136,20 @@ try {
   if ((await toggle.getAttribute("aria-pressed")) !== "false") failures.push("graph fullscreen: aria-pressed is not false after Escape");
   if (off.h >= off.vh) failures.push(`graph fullscreen: #graph is ${off.h}px after leaving, want under ${off.vh}px`);
   await fctx.close();
+  const tctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const tp = await tctx.newPage();
+  await tp.goto(base + `/specs/${spec}/approvals`, { waitUntil: "networkidle" });
+  const level = () => tp.evaluate(() => document.activeElement.getAttribute("aria-level"));
+  await tp.locator("[role=treeitem]").first().focus();
+  await tp.keyboard.press("ArrowRight");
+  if ((await level()) !== "2") failures.push(`tree: ArrowRight on an expanded item did not move to the first child (level ${await level()})`);
+  await tp.keyboard.press("ArrowLeft");
+  if ((await level()) !== "1") failures.push("tree: ArrowLeft did not move to the parent");
+  await tp.keyboard.press("Enter");
+  if ((await tp.locator("[role=treeitem]").first().getAttribute("aria-expanded")) !== "false") failures.push("tree: Enter did not collapse");
+  await tp.keyboard.press("End");
+  if ((await tp.locator("[role=treeitem][tabindex='0']").count()) !== 1) failures.push("tree: roving tabindex is not on exactly one item");
+  await tctx.close();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await ctx.newPage();
   await page.goto(base + "/?theme=epaper", { waitUntil: "networkidle" });

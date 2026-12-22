@@ -1,0 +1,107 @@
+package web_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
+
+// treeService is a spec with decision 1 (roots), follow-ups 2 (under option 1,
+// open once 1 is "own") and 3 (under option 2, locked) and 4 under 2.
+type treeService struct{ *decisionService }
+
+func newTreeService(status sdd.SpecStatus) *treeService {
+	f := newDecisionService()
+	f.status = status
+	f.decisions = []sdd.Decision{
+		{ID: 1, Spec: "alpha", Question: "Which image?", Options: []string{"own", "existing"}, OptionIDs: []int{1, 2}, Chosen: -1, State: "open"},
+		{ID: 3, Spec: "alpha", Question: "Which registry?", Options: []string{"ghcr", "hub"}, OptionIDs: []int{1, 2}, Parent: 1, ParentOption: 2, Chosen: 1, Locked: true, State: "locked", DecidedBy: "owner"},
+		{ID: 2, Spec: "alpha", Question: "Which base?", Options: []string{"alpine", "debian"}, OptionIDs: []int{1, 2}, Parent: 1, ParentOption: 1, Chosen: -1, Locked: true, State: "locked"},
+		{ID: 4, Spec: "alpha", Question: "Which alpine?", Options: []string{"3.20", "3.21"}, OptionIDs: []int{1, 2}, Parent: 2, ParentOption: 1, Chosen: -1, Locked: true, State: "locked"},
+		{ID: 5, Spec: "alpha", Question: "Second root?", Options: []string{"x", "y"}, OptionIDs: []int{1, 2}, Chosen: 0, State: "decided", DecidedBy: "owner"},
+	}
+	return &treeService{f}
+}
+
+// Decide answers decision 1 with option 1 and unlocks its follow-up 2.
+func (f *treeService) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.DecideInput) (sdd.Decision, error) {
+	d, err := f.decisionService.Decide(ctx, p, id, in)
+	if id == 1 && in.Chosen != nil {
+		f.decisions[0].Chosen, f.decisions[0].State = 0, "decided"
+		f.decisions[2].Locked, f.decisions[2].State = false, "open"
+	}
+	return d, err
+}
+
+func TestReviewPageRendersTheTreeWithRolesAndFollowUpsUnderTheirOption(t *testing.T) {
+	_, body := get(t, start(t, newTreeService(sdd.SpecReview), local())+"/specs/alpha/approvals")
+	wantAll(t, body, `role="tree"`, `role="treeitem" aria-level="1" aria-expanded="true"`, `role="treeitem" aria-level="2" aria-expanded="true"`,
+		`role="treeitem" aria-level="3"`, `role="group"`, `/static/tree.js?v=`, "Follow-up of decision 1 (existing)", "Follow-up of decision 1 (own)", "Step through")
+	pos := func(s string) int { return strings.Index(body, s) }
+	// root 1, then its follow-ups by option order (2 under own, 3 under existing), 4 under 2, then root 5
+	order := []string{`id="decision-1"`, `id="decision-2"`, `id="decision-4"`, `id="decision-3"`, `id="decision-5"`}
+	for i := 1; i < len(order); i++ {
+		if pos(order[i-1]) < 0 || pos(order[i-1]) > pos(order[i]) {
+			t.Errorf("%s does not come before %s", order[i-1], order[i])
+		}
+	}
+}
+
+func TestLockedFollowUpShowsLabelDormantAnswerAndNoForm(t *testing.T) {
+	_, body := get(t, start(t, newTreeService(sdd.SpecReview), local())+"/specs/alpha/approvals")
+	wantAll(t, body, "<b>Locked.</b> Unlocks when decision 1 is answered: existing.", "Answer kept from earlier, not in effect: hub.", "Which registry?")
+	if strings.Contains(body, `decisions/3"`) {
+		t.Errorf("a locked decision has a form:\n%s", body)
+	}
+}
+
+func TestChangeAnswerOnlyWhileDraftOrReview(t *testing.T) {
+	for status, want := range map[sdd.SpecStatus]bool{sdd.SpecDraft: true, sdd.SpecReview: true, sdd.SpecApproved: false, sdd.SpecInProgress: false, sdd.SpecDone: false} {
+		_, body := get(t, start(t, newTreeService(status), local())+"/specs/alpha/approvals")
+		if got := strings.Contains(body, "Change answer"); got != want {
+			t.Errorf("status %s: Change answer shown = %v, want %v", status, got, want)
+		}
+		wantAll(t, body, `action="/specs/alpha/decisions/1"`, "Answer: <b>x</b>") // the open one keeps its form
+	}
+}
+
+func TestStepShowsFirstOpenDecisionWithBreadcrumbAndWholeTreeLink(t *testing.T) {
+	f := newTreeService(sdd.SpecReview)
+	f.decisions[0].Chosen, f.decisions[0].State = 0, "decided"
+	f.decisions[2].Locked, f.decisions[2].State = false, "open"
+	_, body := get(t, start(t, f, local())+"/specs/alpha/decisions/step")
+	wantAll(t, body, "Decision 2", "Which base?", `class="crumbs"`, "Which image?", "<b>own</b>", `action="/specs/alpha/decisions/2"`,
+		`href="/specs/alpha/approvals#decision-2"`, "Whole tree", ">Back<", "2 locked questions", `value="/specs/alpha/decisions/step?after=2"`)
+}
+
+func TestStepAfterAnsweringMovesToTheUnlockedFollowUp(t *testing.T) {
+	f := newTreeService(sdd.SpecReview)
+	base := start(t, f, local())
+	_, body := get(t, base+"/specs/alpha/decisions/step")
+	wantAll(t, body, "Decision 1", "Which image?", `value="/specs/alpha/decisions/step?after=1"`)
+	if strings.Contains(body, "crumbs") {
+		t.Errorf("a root has a breadcrumb:\n%s", body)
+	}
+	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"0"}, "back": {"/specs/alpha/decisions/step?after=1"}}, "tok")
+	loc := resp.Header.Get("Location")
+	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, "/specs/alpha/decisions/step?after=1") {
+		t.Fatalf("answer = %d %q", resp.StatusCode, loc)
+	}
+	_, body = get(t, base+loc)
+	wantAll(t, body, "Decision 2", "Which base?", "Follow-up of decision 1 (own)")
+}
+
+func TestStepWithNothingOpenAndUnknownDecision(t *testing.T) {
+	f := newTreeService(sdd.SpecReview)
+	f.decisions = f.decisions[4:]
+	base := start(t, f, local())
+	_, body := get(t, base+"/specs/alpha/decisions/step")
+	wantAll(t, body, "No open decisions", "Whole tree")
+	if resp, _ := get(t, base+"/specs/alpha/decisions/step?d=99"); resp.StatusCode != http.StatusNotFound {
+		t.Errorf("unknown decision: status %d", resp.StatusCode)
+	}
+}

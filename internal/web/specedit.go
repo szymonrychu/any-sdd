@@ -174,27 +174,9 @@ func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]an
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[int64]sdd.Decision, len(ds))
-	for _, d := range ds {
-		byID[d.ID] = d
-	}
-	var open, answered, retired []*decisionView
-	for _, d := range ds {
-		view := newDecisionView(d)
-		if !d.Retired() {
-			_, view.Replaces, _ = sdd.ResolveDecision(byID, d.ID)
-		}
-		switch {
-		case d.Retired():
-			retired = append(retired, view)
-		case d.Open():
-			open = append(open, view)
-		default:
-			answered = append(answered, view)
-		}
-	}
+	f := newForest(ds, canChangeAnswers(v.Spec.Status))
 	return map[string]any{"Title": "Review of " + name, "Subject": p.Subject, "Spec": v.Spec, "Approvals": list, "CanDecide": v.Spec.Status == sdd.SpecReview,
-		"Docs": v.Docs, "OpenDecisions": open, "AnsweredDecisions": answered, "RetiredDecisions": retired}, nil
+		"Docs": v.Docs, "Roots": f.Roots, "Open": f.Open, "RetiredDecisions": f.Retired}, nil
 }
 
 func (h *handler) approvalsPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {

@@ -1059,3 +1059,26 @@ figure.mermaid { overflow: auto; max-width: 100%; margin: var(--app-space-4) 0; 
 :root[data-contrast="epaper"] .ol-card.ol-drop-before, :root[data-contrast="epaper"] .bcard.drop-before { border-top-width: 4px; }
 :root[data-contrast="epaper"] .ol-card.ol-drop-after, :root[data-contrast="epaper"] .bcard.drop-after { border-bottom-width: 4px; }
 :root[data-contrast="epaper"] .ol-card.ol-drop-child { border-left-width: 4px; }
+
+/* decision tree */
+.dtree, .dtree ul { list-style: none; margin: 0; padding: 0; }
+.dtree ul { margin-left: var(--app-space-4); padding-left: var(--app-space-3); border-left: 2px solid var(--line); }
+.dtree [role=group][hidden] { display: none; }
+.dtree li { min-width: 0; }
+.dtree li:focus-visible { outline: var(--app-focus-ring-width) solid var(--accent); outline-offset: var(--app-focus-ring-offset); }
+.dtree .decision { margin: var(--app-space-2) 0; overflow-wrap: anywhere; }
+.decision.locked { border-style: dashed; color: var(--muted); background: var(--sunk); }
+.dhint { margin: 0; }
+.dtoggle { margin: 0 0 var(--app-space-1); }
+.stepin { display: none; }
+.crumbs { margin: 0 0 var(--app-space-2); padding-left: var(--app-space-4); overflow-wrap: anywhere; }
+.stepnav { display: flex; flex-wrap: wrap; gap: var(--app-space-2); }
+.lockedlist { margin-top: var(--app-space-3); }
+.lockedlist li { overflow-wrap: anywhere; }
+
+@media (max-width: 599.98px) {
+  .stepin { display: block; }
+  .stepin .btn { display: block; text-align: center; padding: var(--app-space-3); }
+  .dtree ul { margin-left: var(--app-space-1); padding-left: var(--app-space-2); }
+  .dtree ul ul ul ul { margin-left: 0; padding-left: 0; border-left: 0; }
+}

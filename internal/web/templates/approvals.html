@@ -4,9 +4,9 @@
 <h2>Documents</h2>
 <ul>{{range .Docs}}<li><a href="{{docURL $.Spec.Name .}}">{{.Kind}}{{with .Topic}}: {{.}}{{end}} v{{.Version}}</a></li>{{else}}<li class="muted">none published yet</li>{{end}}</ul>
 <h2>Decisions</h2>
-<p class="muted">{{len .OpenDecisions}} open decision{{if ne (len .OpenDecisions) 1}}s{{end}}; open decisions do not block approval.</p>
-{{range .OpenDecisions}}{{template "decision" ctx $ .}}{{end}}
-{{range .AnsweredDecisions}}{{template "decision" ctx $ .}}{{end}}
+<p class="muted">{{.Open}} open decision{{if ne .Open 1}}s{{end}}; open decisions do not block approval.</p>
+{{if .Open}}<p class="stepin"><a class="btn primary" href="{{specURL .Spec.Name}}/decisions/step">Step through ({{.Open}} open)</a></p>{{end}}
+{{template "dtree" ctx $ .Roots}}
 {{if .RetiredDecisions}}<h3>Replaced and withdrawn</h3>
 <ul>{{range .RetiredDecisions}}<li id="decision-{{.ID}}">Decision {{.ID}}: {{.Question}} <span class="muted">{{if .Withdrawn}}withdrawn{{else}}replaced by decision {{.ReplacedBy}}{{end}}</span></li>{{end}}</ul>{{end}}
 <h2>Approval</h2>
