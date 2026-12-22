@@ -252,3 +252,17 @@ func TestReviewPageShowsALockedDecisionWithoutAFormAndKeepsItsAnswer(t *testing.
 		t.Errorf("a locked decision has an answer form:\n%s", body)
 	}
 }
+
+func TestReviewPageListsLockedDecisionsApart(t *testing.T) {
+	f := newDecisionService()
+	f.decisions = append(f.decisions,
+		sdd.Decision{ID: 7, Spec: "alpha", Question: "Waiting one?", Options: []string{"a", "b"}, OptionIDs: []int{1, 2}, Chosen: -1, Parent: 1, ParentOption: 2, Locked: true, State: sdd.DecisionLocked})
+	_, body := get(t, start(t, f, local())+"/specs/alpha/approvals")
+	locked := strings.Index(body, "<h3>Locked</h3>")
+	if locked < 0 || strings.Index(body, "Waiting one?") < locked {
+		t.Errorf("the locked decision is not under Locked:\n%s", body)
+	}
+	if strings.Contains(body, `decisions/7"`) {
+		t.Errorf("a locked decision has an answer form:\n%s", body)
+	}
+}

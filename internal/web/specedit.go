@@ -178,7 +178,7 @@ func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]an
 	for _, d := range ds {
 		byID[d.ID] = d
 	}
-	var open, answered, retired []*decisionView
+	var open, answered, locked, retired []*decisionView
 	for _, d := range ds {
 		view := newDecisionView(d)
 		if !d.Retired() {
@@ -187,6 +187,8 @@ func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]an
 		switch {
 		case d.Retired():
 			retired = append(retired, view)
+		case d.Locked:
+			locked = append(locked, view)
 		case d.Open():
 			open = append(open, view)
 		default:
@@ -194,7 +196,7 @@ func (h *handler) approvalsData(p sdd.Principal, r *http.Request) (map[string]an
 		}
 	}
 	return map[string]any{"Title": "Review of " + name, "Subject": p.Subject, "Spec": v.Spec, "Approvals": list, "CanDecide": v.Spec.Status == sdd.SpecReview,
-		"Docs": v.Docs, "OpenDecisions": open, "AnsweredDecisions": answered, "RetiredDecisions": retired}, nil
+		"Docs": v.Docs, "OpenDecisions": open, "AnsweredDecisions": answered, "LockedDecisions": locked, "RetiredDecisions": retired}, nil
 }
 
 func (h *handler) approvalsPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
