@@ -187,6 +187,14 @@ func decisionsOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) 
 	return ds, err
 }
 
+// tenantDecisions returns the decisions of every spec of the tenant with State
+// and Locked filled in (a parent is of the same spec, so one pass marks them all).
+func tenantDecisions(ctx context.Context, tx *store.Tx, t sdd.TenantID) ([]sdd.Decision, error) {
+	ds, err := tx.ListTenantDecisions(ctx, t)
+	sdd.MarkLocked(ds)
+	return ds, err
+}
+
 // Decide chooses an option of an existing decision (choosing again changes
 // it), records an own answer, marks it replaced by a newer decision of its
 // spec, or withdraws it. Ask stores a request for more information and only an

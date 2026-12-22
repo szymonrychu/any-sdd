@@ -252,7 +252,7 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		if err != nil {
 			return err
 		}
-		if ts, err = withBlocked(ctx, tx, t, ts); err != nil {
+		if ts, err = withBlocked(ctx, tx, t, ts, ds); err != nil {
 			return err
 		}
 		for _, k := range ts {

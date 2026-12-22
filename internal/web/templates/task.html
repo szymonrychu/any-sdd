@@ -9,6 +9,7 @@
 <div>{{range .Next}}<form method="post" action="/tasks/{{$.Task.ID}}/status" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="status" value="{{.}}"><button type="submit">{{.}}</button></form> {{else}}<span class="muted">no moves from {{.Task.Status}}</span>{{end}}</div>
 <h2>Blocked by</h2>
 <ul>{{range .BlockedBy}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
+{{with .Task.BlockedByDecisions}}<p>Open decisions on this task:{{range .}} <a href="{{specURL $.Task.Spec}}/approvals#decision-{{.}}">decision {{.}}</a>{{end}}</p>{{end}}
 <h2>Depends on (satisfied)</h2>
 <ul>{{range .DependsOn_}}<li>{{template "node" .}} {{template "edgeform" (edgeCtx $ .)}}</li>{{else}}<li class="muted">none</li>{{end}}</ul>
 <h2>Required by</h2>

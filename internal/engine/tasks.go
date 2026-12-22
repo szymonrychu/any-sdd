@@ -141,7 +141,7 @@ func (e *Engine) CreateTaskTree(ctx context.Context, p sdd.Principal, ref string
 				return err
 			}
 		}
-		out, err = withBlocked(ctx, tx, p.TenantID, out)
+		out, err = withBlocked(ctx, tx, p.TenantID, out, nil) // new tasks have no decisions
 		return err
 	})
 	if err != nil {
@@ -165,7 +165,15 @@ func getTask(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, id sdd.Task
 	if err != nil {
 		return t, err
 	}
-	ts, err := withBlocked(ctx, tx, tenant, []sdd.Task{t})
+	s, err := tx.SpecByName(ctx, tenant, t.Spec)
+	if err != nil {
+		return t, err
+	}
+	ds, err := decisionsOf(ctx, tx, tenant, s)
+	if err != nil {
+		return t, err
+	}
+	ts, err := withBlocked(ctx, tx, tenant, []sdd.Task{t}, ds)
 	return ts[0], err
 }
 
@@ -255,17 +263,23 @@ func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilter) (out []sdd.Task, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
 		q := store.TaskQuery{Status: f.Status, Assignee: f.Assignee, Label: f.Label}
+		var ds []sdd.Decision
 		if f.Spec != "" {
 			s, err := spec(ctx, tx, p.TenantID, f.Spec)
 			if err != nil {
 				return err
 			}
 			q.SpecID = s.ID
+			if ds, err = decisionsOf(ctx, tx, p.TenantID, s); err != nil {
+				return err
+			}
+		} else if ds, err = tenantDecisions(ctx, tx, p.TenantID); err != nil {
+			return err
 		}
 		if out, err = tx.ListTasks(ctx, p.TenantID, q); err != nil {
 			return err
 		}
-		out, err = withBlocked(ctx, tx, p.TenantID, out)
+		out, err = withBlocked(ctx, tx, p.TenantID, out, ds)
 		return err
 	})
 	if err != nil || f.Blocked == nil {

@@ -34,7 +34,11 @@ func (f *taskService) CreateTask(_ context.Context, _ sdd.Principal, in sdd.Task
 }
 
 func (f *taskService) GetTask(_ context.Context, _ sdd.Principal, id sdd.TaskID) (sdd.Task, error) {
-	return sdd.Task{ID: id, Spec: "alpha", Title: "Do it", Kind: sdd.KindTask, Status: sdd.TaskInProgress}, nil
+	t := sdd.Task{ID: id, Spec: "alpha", Title: "Do it", Kind: sdd.KindTask, Status: sdd.TaskInProgress}
+	if id == 12 {
+		t.Blocked, t.BlockedByDecisions = true, []int64{5}
+	}
+	return t, nil
 }
 
 func (f *taskService) UpdateTask(_ context.Context, _ sdd.Principal, id sdd.TaskID, p sdd.TaskPatch) (sdd.Task, error) {
@@ -204,5 +208,14 @@ func TestBackOnlyAllowsLocalPaths(t *testing.T) {
 		if got := web.Back(r, "/specs"); got != tc.want {
 			t.Errorf("back(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestTaskPageLinksTheDecisionBlockingIt(t *testing.T) {
+	base := start(t, &taskService{}, local())
+	_, body := get(t, base+"/tasks/12")
+	wantAll(t, body, `badge blocked`, `href="/specs/alpha/approvals#decision-5"`)
+	if _, body := get(t, base+"/tasks/7"); strings.Contains(body, "#decision-") {
+		t.Errorf("unblocked task links a decision: %s", body)
 	}
 }
