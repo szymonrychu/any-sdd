@@ -572,3 +572,18 @@ func (r *Ref) UnmarshalText(b []byte) error {
 func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
+
+// IsAnswer reports whether ev records an answer to a decision (first or changed).
+func (ev Event) IsAnswer() bool {
+	return ev.Kind == EvDecision && (ev.Detail["op"] == "decided" || ev.Detail["op"] == "answered")
+}
+
+// IsReady reports whether ev is the ready event, the last open decision answered.
+func (ev Event) IsReady() bool {
+	return ev.Kind == EvDecision && ev.Detail["op"] == "ready"
+}
+
+// IsApproval reports whether ev is the verdict approve.
+func (ev Event) IsApproval() bool {
+	return ev.Kind == EvApproval && ev.Detail["verdict"] == string(VerdictApprove)
+}

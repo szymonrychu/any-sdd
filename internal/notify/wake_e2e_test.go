@@ -109,3 +109,36 @@ func TestTheWakeContextIsEscapedAndCapped(t *testing.T) {
 		t.Errorf("envelope broken:\n%s", text)
 	}
 }
+
+func TestAWakeListsTheAnswersSinceTheLastWakeNotOnlyTheRound(t *testing.T) {
+	r := wakeRig(t)
+	ctx := t.Context()
+	r.spec("alpha")
+	r.toReview("alpha")
+	must(r.e.Approve(ctx, owner, "alpha", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	r.subscribe("alpha", implementor, sdd.LevelWork)
+	r.pass()
+	ask := func(q string) sdd.Decision {
+		return must(r.e.AddDecision(ctx, owner, "alpha", sdd.DecisionInput{Question: q, Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
+	}
+	d1, d2 := ask("first one?"), ask("second one?")
+	must(r.e.Decide(ctx, owner, d1.ID, sdd.DecideInput{Answer: "answer one"}))
+	must(r.e.AddComment(ctx, owner, "alpha", "a note"))
+	r.pass()
+	texts := r.wakeTexts()
+	if len(texts) != 1 {
+		t.Fatalf("wakes = %d, want the comment wake", len(texts))
+	}
+	wantIn(t, texts[0], "first one?", "answer one")
+
+	must(r.e.Decide(ctx, owner, d2.ID, sdd.DecideInput{Answer: "answer two"}))
+	r.pass()
+	texts = r.wakeTexts()
+	if len(texts) != 2 {
+		t.Fatalf("wakes = %d, want the ready wake", len(texts))
+	}
+	wantIn(t, texts[1], `reason="follow-ups answered"`, "second one?", "answer two")
+	if strings.Contains(texts[1], "answer one") {
+		t.Errorf("the ready wake repeats the answer the comment wake delivered:\n%s", texts[1])
+	}
+}

@@ -8,7 +8,7 @@
 - Ready event (S-89): when the last open decision of an approved or in_progress spec is answered or retired, the spec gets one `decision` event with `op` `ready`, recorded in the same transaction; a decision event that changes an earlier answer carries `changed` and `previous`.
 - Schema for the approval gate (S-89): subscriptions carry an `origin` (migration 00012, `review` or empty) and subscriptions return it when set. A `review` origin marks the subscription any-sdd creates for the spec's wake agent when the spec moves to review; the store creates it only if absent and a real subscribe resets it. Nothing else changes yet.
 - Schema for the approval gate (S-89): subscriptions carry `woke_to` (migration 00013), the `to` seq of the last delivered batch, 0 before the first, and return it when set. Nothing else changes yet.
-- Wake messages (S-89) carry the spec link, a `reason` (`approved`, `follow-ups answered`, `answer changed`, `information requested`, `updates`), the decisions answered in the round of the wake with their answers and the open tasks, all escaped and within the size cap, and tell the agent to work that spec. The round starts after the last `ready` event or approve verdict before the batch, so the approval wake lists every answer given so far.
+- Wake messages (S-89) carry the spec link, a `reason` (`approved`, `follow-ups answered`, `answer changed`, `information requested`, `updates`), the decisions answered since the previous delivered wake (`woke_to`; the first wake lists every answer) with their answers, oldest answer first, and the open tasks, all escaped and within the size cap, and tell the agent to work that spec.
 
 ### Changed
 

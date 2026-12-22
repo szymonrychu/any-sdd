@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -173,13 +175,14 @@ func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64)
 }
 
 // WakeContext returns the context of a wake message about the spec: its link,
-// the decisions answered in the round of the batch from..to and its unfinished
-// tasks. The round starts after the newest ready event or approve verdict
-// before from (the start of the spec when there is none), so the approval wake
-// lists every answer given so far, a later wake the answers of its round,
-// including those of earlier batches that did not wake, and an answer that
-// lands after to waits for the next batch. Trusted worker API, no principal.
-func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName string, from, to int64) (out sdd.WakeContext, err error) {
+// the decisions answered in the window (wokeTo, to] and its unfinished tasks.
+// wokeTo is the end of the subscription's last delivered batch (0 before the
+// first), so a wake lists every answer given since the previous wake, those of
+// batches that did not wake included, and the first wake lists them all; an
+// answer that lands after to waits for the next wake. The decisions come in
+// the order of their latest answer in the window, newest last. Trusted worker
+// API, no principal.
+func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName string, wokeTo, to int64) (out sdd.WakeContext, err error) {
 	err = e.st.Read(ctx, func(tx *store.Tx) error {
 		s, err := tx.SpecByName(ctx, t, specName)
 		if err != nil {
@@ -190,26 +193,19 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		if err != nil {
 			return err
 		}
-		var anchor int64
+		answeredAt := map[int64]int64{}
 		for _, ev := range evs {
-			if ev.Seq < from && (ev.Kind == sdd.EvDecision && ev.Detail["op"] == "ready" || ev.Kind == sdd.EvApproval && ev.Detail["verdict"] == string(sdd.VerdictApprove)) {
-				anchor = ev.Seq
-			}
-		}
-		answered := map[string]bool{}
-		for _, ev := range evs {
-			if ev.Seq > anchor && ev.Seq <= to && ev.Kind == sdd.EvDecision && (ev.Detail["op"] == "decided" || ev.Detail["op"] == "answered") {
-				answered[ev.Detail["decision"]] = true
+			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.Seq > wokeTo && ev.Seq <= to && ev.IsAnswer() {
+				answeredAt[id] = ev.Seq
 			}
 		}
 		ds, err := decisionsOf(ctx, tx, t, s)
 		if err != nil {
 			return err
 		}
+		ds = slices.DeleteFunc(ds, func(d sdd.Decision) bool { return d.State != sdd.DecisionDecided || answeredAt[d.ID] == 0 })
+		slices.SortFunc(ds, func(a, b sdd.Decision) int { return cmp.Compare(answeredAt[a.ID], answeredAt[b.ID]) })
 		for _, d := range ds {
-			if d.State != "decided" || !answered[strconv.FormatInt(d.ID, 10)] {
-				continue
-			}
 			wd := sdd.WakeDecision{ID: d.ID, Question: d.Question, Answer: d.Answer}
 			if d.Chosen >= 0 && d.Chosen < len(d.Options) {
 				wd.Answer = d.Options[d.Chosen]

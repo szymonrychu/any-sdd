@@ -24,18 +24,17 @@ func seqOf(t *testing.T, e *engine.Engine, kind sdd.EventKind, op string) int64 
 	return seq
 }
 
-func answeredIDs(t *testing.T, e *engine.Engine, from, to int64) []int64 {
+func answeredIDs(t *testing.T, e *engine.Engine, wokeTo, to int64) []int64 {
 	t.Helper()
-	wc := must(e.WakeContext(t.Context(), tenantA, "s", from, to))
+	wc := must(e.WakeContext(t.Context(), tenantA, "s", wokeTo, to))
 	var ids []int64
 	for _, d := range wc.Answered {
 		ids = append(ids, d.ID)
 	}
-	slices.Sort(ids)
 	return ids
 }
 
-func TestWakeContextListsAnswersByTheSeqWindowOfTheBatch(t *testing.T) {
+func TestWakeContextListsAnswersGivenSinceTheLastWake(t *testing.T) {
 	e, _ := newEngine(t)
 	inReview(t, e, "s")
 	draft := newDecision(t, e, "s", "drafted?")
@@ -45,6 +44,7 @@ func TestWakeContextListsAnswersByTheSeqWindowOfTheBatch(t *testing.T) {
 	b := newDecision(t, e, "s", "b?")
 	c := newDecision(t, e, "s", "c?")
 	must(choose(t, e, b.ID, 1))
+	afterB := lastSeq(t, e, "s")
 	must(choose(t, e, c.ID, 0))
 	ready := seqOf(t, e, sdd.EvDecision, "ready")
 	late := newDecision(t, e, "s", "late?")
@@ -52,21 +52,37 @@ func TestWakeContextListsAnswersByTheSeqWindowOfTheBatch(t *testing.T) {
 	last := lastSeq(t, e, "s")
 
 	for _, tc := range []struct {
-		name     string
-		from, to int64
-		want     []int64
+		name       string
+		wokeTo, to int64
+		want       []int64
 	}{
-		{"the approval wake lists every answer given before it", approval, approval, []int64{draft.ID}},
-		{"the ready wake lists this round, even answers of earlier batches, and not a later one", ready, ready, []int64{b.ID, c.ID}},
-		{"the next ready wake lists only the answers after the last ready", last, last, []int64{late.ID}},
+		{"the first wake lists every answer", 0, approval, []int64{draft.ID}},
+		{"a wake lists the answers of earlier batches that did not wake", approval, ready, []int64{b.ID, c.ID}},
+		{"a wake after one that delivered b lists only c", afterB, ready, []int64{c.ID}},
+		{"the next wake lists only what came after the last one", ready, last, []int64{late.ID}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := answeredIDs(t, e, tc.from, tc.to); !slices.Equal(got, tc.want) {
+			if got := answeredIDs(t, e, tc.wokeTo, tc.to); !slices.Equal(got, tc.want) {
 				t.Fatalf("answered = %v, want %v", got, tc.want)
 			}
 		})
 	}
-	if wc := must(e.WakeContext(t.Context(), tenantA, "s", ready, ready)); wc.Answered[0].Answer == "" {
+	if wc := must(e.WakeContext(t.Context(), tenantA, "s", approval, ready)); wc.Answered[0].Answer == "" {
 		t.Errorf("answer is empty: %+v", wc.Answered)
+	}
+}
+
+func TestWakeContextOrdersAnswersByTheirLatestAnswer(t *testing.T) {
+	e, _ := newEngine(t)
+	inReview(t, e, "s")
+	a := newDecision(t, e, "s", "a?")
+	b := newDecision(t, e, "s", "b?")
+	c := newDecision(t, e, "s", "c?")
+	must(choose(t, e, c.ID, 0))
+	must(choose(t, e, a.ID, 0))
+	must(choose(t, e, b.ID, 0))
+	must(choose(t, e, c.ID, 1)) // a changed answer counts as the newest
+	if got, want := answeredIDs(t, e, 0, lastSeq(t, e, "s")), []int64{a.ID, b.ID, c.ID}; !slices.Equal(got, want) {
+		t.Fatalf("answered = %v, want %v", got, want)
 	}
 }

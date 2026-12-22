@@ -49,11 +49,11 @@ func reason(events []sdd.Event) string {
 	var ready, changed, info bool
 	for _, ev := range events {
 		switch {
-		case approves(ev):
+		case ev.IsApproval():
 			return "approved"
-		case ev.Kind == sdd.EvDecision && ev.Detail["op"] == "ready":
+		case ev.IsReady():
 			ready = true
-		case answerOp(ev) && ev.Detail["changed"] == "true":
+		case ev.IsAnswer() && ev.Detail["changed"] == "true":
 			changed = true
 		case ev.Kind == sdd.EvDecision && ev.Detail["op"] == "info_requested":
 			info = true
