@@ -26,12 +26,12 @@ func (e *Engine) subscriber(p sdd.Principal, in sdd.SubscribeInput) (agent, sess
 	return in.Agent, "", e.allow(p, sdd.RoleApprove)
 }
 
-func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session string, level int) (sdd.Subscription, error) {
+func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session, origin string, level int) (sdd.Subscription, error) {
 	cursor, err := tx.SpecLastSeq(ctx, p.TenantID, s.ID)
 	if err != nil {
 		return sdd.Subscription{}, err
 	}
-	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, "", level, cursor, p.Subject)
+	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, origin, level, cursor, p.Subject)
 }
 
 // Subscribe creates or reuses the subscription of an agent on a spec; it
@@ -52,7 +52,7 @@ func (e *Engine) Subscribe(ctx context.Context, p sdd.Principal, in sdd.Subscrib
 		if err := writable(s); err != nil {
 			return err
 		}
-		u, err = upsertSubscription(ctx, tx, p, s, agent, session, in.WakeLevel())
+		u, err = upsertSubscription(ctx, tx, p, s, agent, session, "", in.WakeLevel())
 		return err
 	})
 	return u, err
@@ -234,4 +234,33 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		return nil
 	})
 	return out, err
+}
+
+// subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
+// the agent of a wake:<agent> label; none when the config is empty or the
+// label is wake:none) at level 2 with origin review, starting after the
+// spec's last event. An active subscription of that agent is left as it is.
+// Active origin-review subscriptions of any other agent, left by an earlier
+// label, are ended; subscriptions without that origin are never touched.
+func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
+	if e.cfg.Notify.WakeAgent == "" {
+		return nil
+	}
+	agent := sdd.WakeAgentOf(s.Labels, e.cfg.Notify.WakeAgent)
+	subs, err := tx.ListSubscriptions(ctx, p.TenantID, s.ID)
+	if err != nil {
+		return err
+	}
+	for _, u := range subs {
+		if u.State == sdd.SubActive && u.Origin == sdd.OriginReview && u.Agent != agent {
+			if err := tx.EndSubscription(ctx, p.TenantID, u.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if agent == "" {
+		return nil
+	}
+	_, err = upsertSubscription(ctx, tx, p, s, agent, "", sdd.OriginReview, sdd.LevelWork)
+	return err
 }

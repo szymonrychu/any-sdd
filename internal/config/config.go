@@ -152,7 +152,8 @@ type Notify struct {
 	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set.
 	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
 	Interval  time.Duration `koanf:"interval" yaml:"interval"`     // Pause between dispatcher passes, at least 1s.
-	SpecURL   string        `koanf:"spec_url" yaml:"spec_url"`     // Link template of a spec page in approval errors, {spec} is replaced by the spec name and a decision link adds #decision-<id>, so the page must render those anchors; empty means server.public_url + "/specs/{spec}" with decision links to its /approvals page (relative links when public_url is empty too).
+	WakeAgent string        `koanf:"wake_agent" yaml:"wake_agent"` // Agent (<namespace>/<name>) that any-sdd subscribes to a spec when it moves to review, so that approving wakes it; a spec label wake:<agent> names another and wake:none nobody; empty turns this off.
+	SpecURL   string        `koanf:"spec_url" yaml:"spec_url"`     // Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name and a decision link adds #decision-<id>, so the page must render those anchors; empty means server.public_url + "/specs/{spec}" with decision links to its /approvals page (relative links when public_url is empty too).
 }
 
 // Default returns the configuration used when nothing else is set.

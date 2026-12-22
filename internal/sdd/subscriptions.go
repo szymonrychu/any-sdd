@@ -1,6 +1,9 @@
 package sdd
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // Wake levels of a subscription: 1 any event about the spec, 2 actionable work
 // (the default), 3 the move to done.
@@ -73,6 +76,26 @@ func (in SubscribeInput) WakeLevel() int {
 		return LevelWork
 	}
 	return in.Level
+}
+
+// WakeLabel prefixes the spec label that names the agent to wake when the spec
+// is approved; "wake:none" means nobody.
+const WakeLabel = "wake:"
+
+// WakeAgentOf resolves the agent any-sdd subscribes to a spec at review time:
+// the agent of the first valid wake:<agent> label, "" for wake:none, else def.
+func WakeAgentOf(labels []string, def string) string {
+	for _, l := range labels {
+		name, ok := strings.CutPrefix(l, WakeLabel)
+		switch {
+		case !ok:
+		case name == "none":
+			return ""
+		case ValidAgent(name):
+			return name
+		}
+	}
+	return def
 }
 
 // WakeDecision is a decision answered in the round of the wake; Task is the task
