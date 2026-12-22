@@ -227,7 +227,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 		if d.Retired() {
 			return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, id, retiredState(d))
 		}
-		op := "decided"
+		op := sdd.OpDecided
 		agentAnswer := p.Agent != "" && (in.Chosen != nil || in.Answer != "" || len(in.Options) > 0)
 		if agentAnswer {
 			if err := agentOwns(ctx, tx, p, s, "decides"); err != nil {
@@ -255,7 +255,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 		case in.Answer != "":
-			op = "answered"
+			op = sdd.OpAnswered
 			if err := tx.SetDecisionAnswer(ctx, p.TenantID, id, in.Answer, in.Note, p.Subject); err != nil {
 				return err
 			}
@@ -268,7 +268,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			if !d.Open() {
 				return fmt.Errorf("%w: decision %d is already answered", sdd.ErrConflict, id)
 			}
-			op = "info_requested"
+			op = sdd.OpInfoRequested
 			if err := tx.SetInfoRequest(ctx, p.TenantID, id, in.Ask); err != nil {
 				return err
 			}
@@ -302,7 +302,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			return err
 		}
 		detail := decisionDetail(d, op)
-		if op == "decided" || op == "answered" {
+		if op == sdd.OpDecided || op == sdd.OpAnswered {
 			detail = withPrevious(detail, old, d)
 		}
 		if err := record(ctx, tx, p, s.ID, decisionEntity(s, d), sdd.EvDecision, detail); err != nil {

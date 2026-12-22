@@ -2,6 +2,7 @@ package notify
 
 import (
 	"slices"
+	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -11,14 +12,19 @@ func isLink(k sdd.EventKind) bool { return k == sdd.EvEdgeAdded || k == sdd.EvEd
 // ownerAnswer is owner input the agent may wait on; it is listed at level 2
 // whatever the spec's status.
 func ownerAnswer(ev sdd.Event) bool {
-	return ev.Kind == sdd.EvApproval || ev.IsAnswer() || ev.IsReady() || ev.Kind == sdd.EvDecision && ev.Detail["op"] == "info_requested"
+	return ev.Kind == sdd.EvApproval || ev.IsAnswer() || ev.IsReady() || ev.IsInfoRequest()
 }
 
 // ownerTrigger is the part of ownerAnswer that wakes: a plain answer is only
-// listed (the ready event wakes once the last open decision is answered), a
-// changed answer wakes.
-func ownerTrigger(ev sdd.Event) bool {
-	return ownerAnswer(ev) && (!ev.IsAnswer() || ev.Detail["changed"] == "true")
+// listed (the ready event wakes once the last open decision is answered); a
+// changed answer wakes only when the agent already acted on the decision, that
+// is acted holds it (it was answered at or before the subscription's woke_to).
+func ownerTrigger(ev sdd.Event, acted map[int64]bool) bool {
+	if !ev.IsAnswer() {
+		return ownerAnswer(ev)
+	}
+	id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
+	return ev.IsChangedAnswer() && err == nil && acted[id]
 }
 
 func levelTwo(ev sdd.Event) bool {
@@ -68,10 +74,11 @@ func archives(batch []sdd.Event) bool {
 // on any event about the spec, level 3 on the move to done. Level 2 wakes on
 // the work allowlist while the spec is actionable (approved or in progress)
 // and otherwise only on owner input; a plain answer is listed but does not
-// wake, the ready event and a changed answer do. A subscription any-sdd made
+// wake, the ready event does, and so does a changed answer the agent already
+// acted on (acted). A subscription any-sdd made
 // at review time (origin review) wakes on the approve verdict alone until the
 // spec is approved. The agent's own writes and links never count.
-func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.Event) ([]sdd.Event, bool) {
+func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.Event, acted map[int64]bool) ([]sdd.Event, bool) {
 	listed := matching(level, agent, batch)
 	if len(listed) == 0 {
 		return nil, false
@@ -84,7 +91,7 @@ func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.E
 	}
 	actionable := status == sdd.SpecApproved || status == sdd.SpecInProgress
 	for _, ev := range listed {
-		if ownerTrigger(ev) || actionable && !ev.IsAnswer() {
+		if ownerTrigger(ev, acted) || actionable && !ev.IsAnswer() {
 			return listed, true
 		}
 	}

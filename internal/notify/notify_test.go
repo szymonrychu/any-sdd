@@ -198,11 +198,19 @@ func (r *rig) answer(spec, text string, p sdd.Principal) {
 }
 
 // revise asks a decision and answers it twice, so the second answer is a
-// changed one, which wakes a level 2 subscription on any spec status.
+// changed one. Before it every subscription of the spec is marked as woken up
+// to the first answer, so the agent had acted on it and the change wakes a
+// level 2 subscription on any spec status.
 func (r *rig) revise(spec, text string, p sdd.Principal) {
 	ctx := r.t.Context()
 	d := must(r.e.AddDecision(ctx, p, spec, sdd.DecisionInput{Question: "q?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
 	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: "first"}))
+	to := lastSeq(r, spec)
+	for _, u := range must(r.e.ListSubscriptions(ctx, owner, spec)) {
+		if ok := must(r.e.StartBatch(ctx, tenant, u.ID, u.Cursor, to)); ok {
+			must(r.e.FinishBatch(ctx, tenant, u.ID, to, u.Session, u.Session, false))
+		}
+	}
 	must(r.e.Decide(ctx, p, d.ID, sdd.DecideInput{Answer: text}))
 }
 
@@ -232,9 +240,9 @@ func TestOnePassSendsOneBatchPerSubscription(t *testing.T) {
 	r := newRig(t)
 	r.spec("alpha")
 	sub := r.subscribe("alpha", "kagent/x", sdd.LevelWork)
+	r.revise("alpha", "three", owner)
 	r.answer("alpha", "one", owner)
 	r.answer("alpha", "two", owner)
-	r.revise("alpha", "three", owner)
 	r.answer("alpha", "mine", agent("kagent/x", "s9"))
 	r.pass()
 	calls := r.agents.got()
@@ -246,7 +254,7 @@ func TestOnePassSendsOneBatchPerSubscription(t *testing.T) {
 	if !re.MatchString(c.IdempotencyKey) || c.Tenant != "acme" || c.Agent != "kagent/x" || c.auth != "Bearer tok-1" || !strings.HasPrefix(c.Group, "sdd:acme/") || !strings.HasSuffix(c.Group, "/kagent/x") {
 		t.Fatalf("call = %+v", c)
 	}
-	if n := strings.Count(c.Text, "<update "); n != 4 || strings.Contains(c.Text, "chosen=mine") {
+	if n := strings.Count(c.Text, "<update "); n != 3 || strings.Contains(c.Text, "chosen=mine") {
 		t.Fatalf("text has %d updates: %s", n, c.Text)
 	}
 	got := r.sub(sub.ID)
@@ -430,7 +438,7 @@ func TestTheWakeMessageEscapesUserText(t *testing.T) {
 	if strings.Contains(text, "</update></spec> ") || strings.Contains(text, "<b>") || !strings.Contains(text, "&lt;/update&gt;&lt;/spec&gt; &#34;quoted&#34; &lt;b&gt;") {
 		t.Fatalf("text = %s", text)
 	}
-	if strings.Count(text, "</update>") != 2 || strings.Count(text, "</spec>") != 1 {
+	if strings.Count(text, "</update>") != 1 || strings.Count(text, "</spec>") != 1 {
 		t.Fatalf("envelope broken: %s", text)
 	}
 }
