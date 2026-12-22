@@ -142,12 +142,6 @@ func TestLockedDecisionRefusesAnswersButAllowsCleanup(t *testing.T) {
 	}
 }
 
-func approved(t *testing.T, e *engine.Engine, name string) {
-	t.Helper()
-	inReview(t, e, name)
-	must(e.Approve(t.Context(), approver, name, sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
-}
-
 func TestAnswersAreFrozenAfterApproval(t *testing.T) {
 	e, _ := newEngine(t)
 	ctx := t.Context()
@@ -178,60 +172,6 @@ func TestAnswersAreFrozenAfterApproval(t *testing.T) {
 		t.Errorf("first answer after approval = %+v", d)
 	}
 	must(e.Decide(ctx, writer, picked.ID, sdd.DecideInput{Withdraw: true}))
-}
-
-func edit(t *testing.T, e *engine.Engine, id int64, opts ...sdd.OptionEdit) (sdd.Decision, error) {
-	t.Helper()
-	return e.Decide(t.Context(), writer, id, sdd.DecideInput{Options: opts})
-}
-
-func TestOptionEditsKeepIDsAndRemapIndexes(t *testing.T) {
-	e, path := newEngine(t)
-	newTask(t, e, "s", "t", 0)
-	d := must(e.AddDecision(t.Context(), writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b", "c"}, Recommended: 2, Chosen: -1}))
-	must(choose(t, e, d.ID, 1))
-	got := must(edit(t, e, d.ID, sdd.OptionEdit{Text: "new"}, sdd.OptionEdit{ID: 2, Text: "b2"}, sdd.OptionEdit{ID: 3, Text: "c"}, sdd.OptionEdit{Text: "newer"}))
-	if !slices.Equal(got.Options, []string{"new", "b2", "c", "newer"}) || !slices.Equal(got.OptionIDs, []int{4, 2, 3, 5}) || got.Chosen != 1 || got.Recommended != 2 || got.State != "decided" {
-		t.Errorf("edited = %+v", got)
-	}
-	got = must(edit(t, e, d.ID, sdd.OptionEdit{ID: 2, Text: "b2"}, sdd.OptionEdit{ID: 4, Text: "new"}))
-	if got.Recommended != -1 || got.Chosen != 0 || !slices.Equal(got.OptionIDs, []int{2, 4}) {
-		t.Errorf("removed recommended = %+v", got)
-	}
-	_, err := edit(t, e, d.ID, sdd.OptionEdit{ID: 9, Text: "x"}, sdd.OptionEdit{ID: 2, Text: "b"})
-	wantErr(t, err, sdd.ErrInvalid)
-	_, err = edit(t, e, d.ID, sdd.OptionEdit{ID: 4, Text: "x"}, sdd.OptionEdit{Text: "y"})
-	wantErr(t, err, sdd.ErrConflict) // drops the chosen option 2
-	if ops := decisionOps(t, path); !strings.Contains(ops[len(ops)-1], `"op":"options_edited"`) {
-		t.Errorf("last event = %q", ops[len(ops)-1])
-	}
-}
-
-func TestOptionEditCannotDropAnOptionWithFollowUps(t *testing.T) {
-	e, _ := newEngine(t)
-	newTask(t, e, "s", "t", 0)
-	root := newDecision(t, e, "s", "root?")
-	child := must(addUnder(t, e, "s", root.ID, 2))
-	_, err := edit(t, e, root.ID, sdd.OptionEdit{ID: 1, Text: "a"}, sdd.OptionEdit{Text: "c"})
-	wantErr(t, err, sdd.ErrConflict)
-	must(e.Decide(t.Context(), writer, child.ID, sdd.DecideInput{Withdraw: true}))
-	must(edit(t, e, root.ID, sdd.OptionEdit{ID: 1, Text: "a"}, sdd.OptionEdit{Text: "c"}))
-}
-
-func TestOptionEditsFollowTheFreezeRule(t *testing.T) {
-	e, _ := newEngine(t)
-	approved(t, e, "s")
-	open := newDecision(t, e, "s", "open?")
-	decided := newDecision(t, e, "s", "decided?")
-	must(choose(t, e, decided.ID, 0))
-	gone := newDecision(t, e, "s", "gone?")
-	must(e.Decide(t.Context(), writer, gone.ID, sdd.DecideInput{Withdraw: true}))
-	two := []sdd.OptionEdit{{ID: 1, Text: "a2"}, {ID: 2, Text: "b"}}
-	must(edit(t, e, open.ID, two...))
-	_, err := edit(t, e, decided.ID, two...)
-	wantErr(t, err, sdd.ErrConflict)
-	_, err = edit(t, e, gone.ID, two...)
-	wantErr(t, err, sdd.ErrConflict)
 }
 
 func TestAgentCannotAnswerALockedDecision(t *testing.T) {

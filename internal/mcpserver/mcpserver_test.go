@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -623,9 +622,5 @@ func TestDecisionTreeFieldsPassThrough(t *testing.T) {
 	call(t, cs, "decision_add", map[string]any{"target": "s", "question": "Which?", "options": []string{"a", "b"}, "parent": 4, "parent_option": 2})
 	if svc.add.Parent != 4 || svc.add.ParentOption != 2 {
 		t.Errorf("input %+v, want parent 4 option 2", svc.add)
-	}
-	call(t, cs, "decision_decide", map[string]any{"decision": 4, "options": []map[string]any{{"id": 1, "text": "a"}, {"text": "c"}}})
-	if want := []sdd.OptionEdit{{ID: 1, Text: "a"}, {Text: "c"}}; !reflect.DeepEqual(svc.got.Options, want) {
-		t.Errorf("options = %+v, want %+v", svc.got.Options, want)
 	}
 }

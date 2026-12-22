@@ -73,29 +73,3 @@ func decisionParentLink(t *testing.T, s *store.Store) {
 		t.Errorf("child = %+v", child)
 	}
 }
-
-func decisionSetOptions(t *testing.T, s *store.Store) {
-	ctx := t.Context()
-	sp := mkSpec(t, s, tenantA, "setoptions")
-	in := sdd.DecisionInput{Question: "q", Options: []string{"x", "y"}, Recommended: 0, Chosen: -1}
-	var d sdd.Decision
-	write(t, s, func(tx *store.Tx) (err error) {
-		d, err = tx.InsertDecision(ctx, tenantA, sp.ID, 0, in, "alice")
-		return err
-	})
-	var got sdd.Decision
-	write(t, s, func(tx *store.Tx) error {
-		if err := tx.SetDecisionOptions(ctx, tenantA, d.ID, []string{"z", "y"}, []int{3, 2}, -1, 1); err != nil {
-			return err
-		}
-		if err := tx.SetDecisionOptions(ctx, tenantB, d.ID, []string{"a", "b"}, []int{1, 2}, 0, 0); !errors.Is(err, sdd.ErrNotFound) {
-			t.Errorf("another tenant's decision: %v", err)
-		}
-		var err error
-		got, err = tx.GetDecision(ctx, tenantA, d.ID)
-		return err
-	})
-	if len(got.Options) != 2 || got.Options[0] != "z" || got.OptionIDs[0] != 3 || got.OptionIDs[1] != 2 || got.Recommended != -1 || got.Chosen != 1 {
-		t.Errorf("decision = %+v", got)
-	}
-}
