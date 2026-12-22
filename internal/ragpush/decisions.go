@@ -28,7 +28,7 @@ func resolveMarkers(body string, byID map[int64]sdd.Decision, ragURL string) str
 				return "[" + r.String() + "](" + r.URL(ragURL) + ")"
 			}))
 		case ok:
-			b.WriteString(decisionBlock(d, replaces))
+			b.WriteString(decisionBlock(d, replaces, byID))
 		default:
 			b.WriteString(sdd.DecisionMarker(part.Decision) + "\n")
 		}
@@ -59,9 +59,12 @@ func decisionState(d sdd.Decision) string {
 
 // decisionBlock renders one decision with its options, the recommended and
 // chosen ones marked, and who answered when.
-func decisionBlock(d sdd.Decision, replaces []int64) string {
+func decisionBlock(d sdd.Decision, replaces []int64, byID map[int64]sdd.Decision) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "**Decision %d (%s):** %s\n\n", d.ID, decisionState(d), d.Question)
+	if line := sdd.FollowUpLine(d, byID); line != "" {
+		b.WriteString(line + ".\n\n")
+	}
 	if len(replaces) > 0 {
 		ids := make([]string, len(replaces))
 		for i, id := range replaces {
@@ -94,6 +97,7 @@ func decisionBlock(d sdd.Decision, replaces []int64) string {
 // renderDecisionIndex lists every decision of the spec and its tasks, placed
 // in a document or not, so each is searchable.
 func renderDecisionIndex(ds []sdd.Decision) string {
+	byID := sdd.DecisionsByID(ds)
 	if len(ds) == 0 {
 		return ""
 	}
@@ -105,6 +109,9 @@ func renderDecisionIndex(ds []sdd.Decision) string {
 			fmt.Fprintf(&b, " on %s", d.Task)
 		}
 		fmt.Fprintf(&b, ": %s", d.Question)
+		if line := sdd.FollowUpLine(d, byID); line != "" {
+			fmt.Fprintf(&b, " (%s)", line)
+		}
 		if d.Chosen >= 0 {
 			fmt.Fprintf(&b, " Answer: %s.", d.Options[d.Chosen])
 		} else if d.Answer != "" {

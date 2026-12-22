@@ -13,6 +13,7 @@ import (
 // registerDecisions adds answering a decision from a page.
 func registerDecisions(page pageRegistrar) {
 	page("POST /specs/{spec}/decisions/{id}", (*handler).decisionAnswer)
+	page("GET /specs/{spec}/decisions/step", (*handler).decisionStep)
 }
 
 // optionView is one option of a decision block.
@@ -32,7 +33,12 @@ type decisionView struct {
 	Open        bool
 	Locked      bool
 	Parent      int64
-	ParentOpt   int
+	ParentOpt   string // text of the parent option this one hangs under
+	FollowUp    string // "Follow-up of decision N (option)", "" for a root
+	Unlocks     string // for a locked decision: what unlocks it
+	CanChange   bool   // an answered decision may change: the spec is draft or review
+	Level       int
+	Kids        []*decisionView
 	Withdrawn   bool
 	ReplacedBy  int64
 	Replaces    []int64
@@ -44,8 +50,10 @@ type decisionView struct {
 	DecidedAt   *time.Time
 }
 
-func newDecisionView(d sdd.Decision) *decisionView {
-	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Locked: d.Locked, Parent: d.Parent, ParentOpt: d.ParentOption, Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
+// newDecisionView builds the view of d; byID (the decisions of its spec) gives
+// its place in the tree.
+func newDecisionView(d sdd.Decision, canChange bool, byID map[int64]sdd.Decision) *decisionView {
+	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Locked: d.Locked, Parent: d.Parent, CanChange: canChange, Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
 		Answer: d.Answer, InfoRequest: d.InfoRequest, ChosenText: d.Answer, Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
 	for i, o := range d.Options {
 		v.Choices = append(v.Choices, optionView{Index: i, Text: o, Recommended: i == d.Recommended, Chosen: i == d.Chosen})
@@ -53,6 +61,7 @@ func newDecisionView(d sdd.Decision) *decisionView {
 			v.ChosenText = o
 		}
 	}
+	fillTreeHint(v, d, byID)
 	return v
 }
 
@@ -67,6 +76,7 @@ type bodyPart struct {
 type bodyEnv struct {
 	decisions map[int64]sdd.Decision
 	ragURL    string
+	canChange bool // answers may still change: the spec is draft or review
 }
 
 // ragMarkdown turns each rag marker of text into a link to its document; with
@@ -101,7 +111,7 @@ func bodyParts(body string, env bodyEnv) []bodyPart {
 			text += part.Text
 		case ok:
 			flush()
-			v := newDecisionView(d)
+			v := newDecisionView(d, env.canChange, env.decisions)
 			v.Replaces = replaces
 			out = append(out, bodyPart{Decision: v})
 		default:
@@ -118,11 +128,7 @@ func (h *handler) decisionsByID(r *http.Request, p sdd.Principal, spec string) (
 	if err != nil {
 		return nil, err
 	}
-	m := make(map[int64]sdd.Decision, len(ds))
-	for _, d := range ds {
-		m[d.ID] = d
-	}
-	return m, nil
+	return sdd.DecisionsByID(ds), nil
 }
 
 // decisionAnswer records the chosen option, an own answer or a request for
@@ -164,3 +170,21 @@ func (h *handler) decisionAnswer(p sdd.Principal, w http.ResponseWriter, r *http
 	http.Redirect(w, r, back(r, specURL(v.Spec.Name)+"/approvals")+"#decision-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 	return nil
 }
+
+// bodyEnvFor is the env of the pages of a spec: its decisions and whether
+// answers may still change. The spec is read only when it has decisions.
+func (h *handler) bodyEnvFor(r *http.Request, p sdd.Principal, spec string) (bodyEnv, error) {
+	byID, err := h.decisionsByID(r, p, spec)
+	if err != nil || len(byID) == 0 {
+		return bodyEnv{decisions: byID, ragURL: h.o.RAGURL}, err
+	}
+	v, err := h.o.Service.GetSpec(r.Context(), p, spec)
+	if err != nil {
+		return bodyEnv{}, err
+	}
+	return bodyEnv{byID, h.o.RAGURL, canChangeAnswers(v.Spec.Status)}, nil
+}
+
+// canChangeAnswers is true while a decided answer may still be changed (the
+// engine refuses a changed answer after review).
+func canChangeAnswers(s sdd.SpecStatus) bool { return s == sdd.SpecDraft || s == sdd.SpecReview }

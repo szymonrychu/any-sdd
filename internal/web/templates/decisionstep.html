@@ -1,0 +1,11 @@
+{{template "head" .}}
+<h1>Decisions of <a href="{{specURL .Spec.Name}}">{{.Spec.Name}}</a> <span class="muted">{{.Spec.Status}}</span></h1>
+{{with .Error}}<p class="err">{{.}}</p>{{end}}
+<p class="steptop"><a class="btn" href="{{.Tree}}">Whole tree</a> <span class="muted">{{.Open}} open</span></p>
+{{with .Current}}{{with $.Crumbs}}<ol class="stepcrumbs" aria-label="Answers above this question">{{range .}}<li><a href="{{specURL $.Spec.Name}}/decisions/step?d={{.ID}}">Decision {{.ID}}</a>: {{.Question}}{{with .ChosenText}} <b>{{.}}</b>{{end}}</li>{{end}}</ol>{{end}}
+{{template "decision" ctx $ .}}
+<p class="stepnav">{{with $.Prev}}<a class="btn" href="{{.}}">Back</a>{{end}} {{with $.Next}}<a class="btn" href="{{.}}">Next</a>{{end}} {{with $.Skip}}<a class="btn" href="{{.}}">Skip</a>{{end}}</p>
+{{else}}<p class="dempty">No open decisions.</p>{{end}}
+{{if .Locked}}<section class="lockedlist" aria-labelledby="locked-title"><h2 id="locked-title">{{len .Locked}} locked question{{if ne (len .Locked) 1}}s{{end}}</h2>
+<ul>{{range .Locked}}<li><a href="{{specURL $.Spec.Name}}/approvals#decision-{{.ID}}">Decision {{.ID}}</a>: {{.Question}} <span class="muted">{{.Unlocks}}</span></li>{{end}}</ul></section>{{end}}
+{{template "foot" .}}

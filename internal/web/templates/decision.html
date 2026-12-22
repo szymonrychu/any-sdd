@@ -14,14 +14,20 @@
 <p><textarea name="ask" class="note" maxlength="2000" required aria-label="What do you need to know?"></textarea></p>
 <p><button type="submit">Ask for more info</button></p></details>
 </form>{{end}}{{end}}
-{{define "decision"}}{{$d := .Link}}<section class="panel decision" id="decision-{{$d.ID}}">
-<p><b>Decision {{$d.ID}}</b> <span class="badge {{if or $d.Withdrawn $d.Locked}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Locked}}locked{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
-<p>{{$d.Question}}</p>
+{{define "decision"}}{{$d := .Link}}<section class="panel decision{{if $d.Locked}} locked{{end}}" id="decision-{{$d.ID}}">
+<p><b>Decision {{$d.ID}}</b> <span id="ds-{{$d.ID}}" class="badge {{if or $d.Withdrawn $d.Locked}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Locked}}locked{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
+{{with $d.FollowUp}}<p class="muted dhint">{{.}}</p>
+{{end}}<p id="dq-{{$d.ID}}">{{$d.Question}}</p>
 {{if $d.Withdrawn}}<p class="muted">This question was withdrawn.</p>
-{{else if $d.Locked}}<p class="muted">Locked: it applies once option id {{$d.ParentOpt}} of decision {{$d.Parent}} is chosen.{{if or $d.Answer $d.ChosenText}} The answer given earlier is kept: {{$d.ChosenText}}.{{end}}</p>
+{{else if $d.Locked}}<p class="muted" id="dl-{{$d.ID}}"><b>Locked.</b> {{$d.Unlocks}}.{{if or $d.Answer $d.ChosenText}} Answer kept from earlier, not in effect: {{$d.ChosenText}}.{{end}}</p>
 {{else if $d.Open}}{{with $d.InfoRequest}}<p><span class="badge review">More info asked</span> <span class="pre">{{.}}</span></p>
 {{end}}{{template "decisionform" ctx .Root $d}}
 {{else}}<p>Answer: <b>{{$d.ChosenText}}</b>{{range $d.Choices}}{{if and .Chosen .Recommended}} <em>(recommended)</em>{{end}}{{end}}
 <span class="muted">by {{$d.DecidedBy}}{{with $d.DecidedAt}} on {{.Format "2006-01-02"}}{{end}}</span>{{with $d.Note}}<br>Note: <span class="pre">{{.}}</span>{{end}}</p>
-<details><summary>Change answer</summary>{{template "decisionform" ctx .Root $d}}</details>
-{{end}}</section>{{end}}
+{{if $d.CanChange}}<details><summary>Change answer</summary>{{template "decisionform" ctx .Root $d}}</details>
+{{end}}{{end}}</section>{{end}}
+{{define "dnode"}}{{$d := .Link}}<li role="treeitem" aria-level="{{$d.Level}}"{{if $d.Kids}} aria-expanded="true"{{end}} aria-labelledby="dq-{{$d.ID}}" aria-describedby="ds-{{$d.ID}}{{if and $d.Locked (not $d.Withdrawn)}} dl-{{$d.ID}}{{end}}" tabindex="-1">
+{{template "decision" ctx .Root $d}}
+{{if $d.Kids}}<ul role="group">{{range $d.Kids}}{{template "dnode" ctx $.Root .}}{{end}}</ul>{{end}}</li>{{end}}
+{{define "dtree"}}{{if .Link}}<ul role="tree" class="dtree" aria-label="Decisions">{{range .Link}}{{template "dnode" ctx $.Root .}}{{end}}</ul>
+<script src="{{asset "tree.js"}}" defer></script>{{end}}{{end}}

@@ -134,3 +134,24 @@ func TestDecisionIndexShowsALockedDecisionAsLocked(t *testing.T) {
 		t.Errorf("index = %q", index)
 	}
 }
+
+func TestRenderFollowUpNamesItsParentOptionAndState(t *testing.T) {
+	decisions := []sdd.Decision{
+		{ID: 1, Spec: "eps", Question: "Which image?", Options: []string{"own", "existing"}, OptionIDs: []int{1, 2}, Recommended: -1, Chosen: -1},
+		{ID: 2, Spec: "eps", Question: "Which base?", Options: []string{"alpine", "debian"}, OptionIDs: []int{1, 2}, Recommended: -1, Chosen: -1, Parent: 1, ParentOption: 2, Locked: true},
+	}
+	docs := []sdd.Document{{DocMeta: sdd.DocMeta{Spec: "eps", Kind: sdd.DocPlan, Version: 1}, Body: "[[decision:2]]\n"}}
+	v := sdd.SpecView{Spec: sdd.Spec{ID: 3, Name: "eps", Title: "Eps", Status: sdd.SpecDraft}, Docs: []sdd.DocMeta{docs[0].DocMeta}}
+	for _, f := range ragpush.Render(ragpush.Input{View: v, Docs: docs, Graph: sdd.Graph{Spec: "eps"}, Decisions: decisions}) {
+		switch f.Path {
+		case "specs/eps/plan.md":
+			if !strings.Contains(f.Body, "**Decision 2 (locked):** Which base?\n\nFollow-up of decision 1 (existing).") {
+				t.Errorf("plan.md lacks the follow-up line:\n%s", f.Body)
+			}
+		case "specs/eps/index.md":
+			if !strings.Contains(f.Body, "- Decision 2 (locked): Which base? (Follow-up of decision 1 (existing))") || strings.Contains(f.Body, "Decision 1 (open): Which image? (Follow") {
+				t.Errorf("index.md follow-up lines wrong:\n%s", f.Body)
+			}
+		}
+	}
+}

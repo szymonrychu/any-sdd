@@ -91,11 +91,10 @@ func (h *handler) outlineDoc(p sdd.Principal, w http.ResponseWriter, r *http.Req
 	if err != nil {
 		return err
 	}
-	byID, err := h.decisionsByID(r, p, spec)
+	env, err := h.bodyEnvFor(r, p, spec)
 	if err != nil {
 		return err
 	}
-	env := bodyEnv{byID, h.o.RAGURL}
 	data := map[string]any{
 		"Title": spec + " " + string(key.Kind) + " document", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind, "Topic": key.Topic,
 		"TopicQuery": url.QueryEscape(key.Topic), "Versions": vp.Metas, "Version": vp.N,
@@ -335,11 +334,10 @@ func (h *handler) outlinePage(p sdd.Principal, w http.ResponseWriter, r *http.Re
 	if err != nil {
 		return err
 	}
-	byID, err := h.decisionsByID(r, p, spec)
+	env, err := h.bodyEnvFor(r, p, spec)
 	if err != nil {
 		return err
 	}
-	env := bodyEnv{byID, h.o.RAGURL}
 	base := specURL(spec) + "/outline/" + string(key.Kind)
 	data := map[string]any{
 		"Title": spec + " " + string(key.Kind) + " outline", "Subject": p.Subject, "Spec": spec, "Kind": key.Kind,
