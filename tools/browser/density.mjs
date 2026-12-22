@@ -178,7 +178,7 @@ try {
     await page.goto(base + path, { waitUntil: "networkidle" });
     const small = await page.evaluate(() => {
       const out = [];
-      for (const el of document.querySelectorAll(".dtree *, .decision *, .decision, .stepcrumbs *, .lockedlist *")) {
+      for (const el of document.querySelectorAll(".dtree *, .decision *, .decision, .stepcrumbs *, .lockedlist *, .steptop *, .dcount, .dretired *")) {
         const own = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "");
         if (own && el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`);
       }
