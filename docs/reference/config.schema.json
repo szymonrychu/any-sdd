@@ -206,7 +206,7 @@
         },
         "spec_url": {
           "type": "string",
-          "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name and a decision link adds #decision-\u003cid\u003e; empty means server.public_url + \"/specs/{spec}\" (decision links go to its /approvals page); no link when both are empty."
+          "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name and a decision link adds #decision-\u003cid\u003e, so the page must render those anchors; empty means server.public_url + \"/specs/{spec}\" with decision links to its /approvals page (relative links when public_url is empty too)."
         }
       },
       "additionalProperties": false,

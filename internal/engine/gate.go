@@ -27,13 +27,13 @@ func (e *Engine) specLink(name string) string {
 
 // decisionLink is the place of decision id of spec name: the notify.spec_url
 // page with #decision-<id>, else the approvals page of the web UI, which renders
-// the decision anchors; "" when no link is configured.
+// the decision anchors, relative when no public URL is configured either.
 func (e *Engine) decisionLink(name string, id int64) string {
 	l := e.specLink(name)
-	if l == "" {
-		return ""
-	}
 	if e.cfg.Notify.SpecURL == "" {
+		if l == "" {
+			l = "/specs/" + url.PathEscape(name)
+		}
 		l += "/approvals"
 	}
 	return l + "#decision-" + strconv.FormatInt(id, 10)
