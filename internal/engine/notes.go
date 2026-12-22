@@ -147,6 +147,15 @@ func parentLink(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, i
 	if in.Replaces == parent.ID {
 		return store.DecisionLink{}, fmt.Errorf("%w: a decision cannot be a follow-up of the one it replaces", sdd.ErrInvalid)
 	}
+	if in.Chosen >= 0 { // an import would be answered inside a locked branch
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return store.DecisionLink{}, err
+		}
+		if p, err := pick(ds, parent.ID); err != nil || p.Locked || p.ChosenID() != in.ParentOption {
+			return store.DecisionLink{}, fmt.Errorf("%w: a follow-up of decision %d option %d is locked until that option is chosen, so it cannot be imported as decided", sdd.ErrConflict, parent.ID, in.ParentOption)
+		}
+	}
 	return store.DecisionLink{Parent: parent.ID, ParentOption: in.ParentOption}, nil
 }
 
@@ -164,12 +173,7 @@ func decisionOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, i
 	if err != nil {
 		return sdd.Decision{}, err
 	}
-	for _, d := range ds {
-		if d.ID == id {
-			return d, nil
-		}
-	}
-	return sdd.Decision{}, sdd.NotFound("decision %d", id)
+	return pick(ds, id)
 }
 
 // Decide chooses an option of an existing decision (choosing again changes

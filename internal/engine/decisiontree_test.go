@@ -188,3 +188,25 @@ func TestAgentCannotAnswerALockedDecision(t *testing.T) {
 	_, err := e.Decide(ctx, agent, child.ID, sdd.DecideInput{Chosen: &zero})
 	wantErr(t, err, sdd.ErrConflict)
 }
+
+func TestImportedFollowUpUnderALockedBranchConflicts(t *testing.T) {
+	e, _ := newEngine(t)
+	newTask(t, e, "s", "t", 0)
+	root := newDecision(t, e, "s", "root?")
+	child := must(addUnder(t, e, "s", root.ID, 1))
+	imported := func(parent int64, option int) error {
+		_, err := e.AddDecision(t.Context(), writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: -1, Chosen: 0, Parent: parent, ParentOption: option})
+		return err
+	}
+	err := imported(root.ID, 1) // the root has nothing chosen
+	wantErr(t, err, sdd.ErrConflict)
+	if !strings.Contains(err.Error(), "decision "+strconv.FormatInt(root.ID, 10)) || !strings.Contains(err.Error(), "option 1") {
+		t.Errorf("error %q does not name the parent decision and option", err)
+	}
+	wantErr(t, imported(child.ID, 1), sdd.ErrConflict) // the parent is locked itself
+	must(choose(t, e, root.ID, 1))
+	wantErr(t, imported(root.ID, 1), sdd.ErrConflict) // the root chose option 2
+	if d := must(e.AddDecision(t.Context(), writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: -1, Chosen: 0, Parent: root.ID, ParentOption: 2})); d.State != "decided" {
+		t.Errorf("import under the chosen option = %+v", d)
+	}
+}
