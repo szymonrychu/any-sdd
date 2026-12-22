@@ -176,26 +176,24 @@ func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64)
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
 }
 
-// AnsweredDecisions returns the ids of the spec's decisions that have an answer
-// event with seq at most upTo. The notifier uses it to tell a changed answer
-// the agent already acted on (it was woken after the earlier answer); it reads
-// the decision events up to upTo only. Trusted worker API, no principal.
-func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64) (out map[int64]bool, err error) {
-	if upTo <= 0 {
-		return nil, nil
-	}
+// AnsweredDecisions returns the ids of the spec's decisions that agent already
+// acted on: an answer event with seq at most upTo (it was woken after it) or an
+// answer agent gave itself. The notifier uses it to tell whether a changed
+// answer wakes the agent; it reads the decision events only. Trusted worker
+// API, no principal.
+func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64, agent string) (out map[int64]bool, err error) {
 	err = e.st.Read(ctx, func(tx *store.Tx) error {
 		s, err := tx.SpecByName(ctx, t, specName)
 		if err != nil {
 			return err
 		}
-		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision, Until: upTo})
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision})
 		if err != nil {
 			return err
 		}
 		out = map[int64]bool{}
 		for _, ev := range evs {
-			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() {
+			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() && (ev.Seq <= upTo || agent != "" && ev.Detail["agent"] == agent) {
 				out[id] = true
 			}
 		}
@@ -219,7 +217,7 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 			return err
 		}
 		out.Link = e.specLink(s.Name)
-		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, After: wokeTo, Until: to})
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision, After: wokeTo, Until: to})
 		if err != nil {
 			return err
 		}
