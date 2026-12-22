@@ -154,8 +154,8 @@ func TestALabelChangedDuringReviewEndsTheOldAgentsReviewSubscription(t *testing.
 	}
 }
 
-func TestAnEndedOrFailedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) {
-	for _, state := range []sdd.SubState{sdd.SubEnded, sdd.SubFailed} {
+func TestAnEndedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) {
+	for _, state := range []sdd.SubState{sdd.SubEnded} {
 		t.Run(string(state), func(t *testing.T) {
 			e := wakeEngine(t, "kagent/implementor")
 			draftWith(t, e)
@@ -253,5 +253,19 @@ func TestAMalformedStoredWakeLabelDoesNotBlockATitleEdit(t *testing.T) {
 	title := "New title"
 	if s, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Title: &title}); err != nil || s.Title != title {
 		t.Fatalf("title edit = %+v, %v", s, err)
+	}
+}
+
+func TestAFailedSubscriptionOfTheAgentRestartsAsTheWakeSubscription(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	draftWith(t, e)
+	own := must(e.Subscribe(t.Context(), agentOf("kagent/implementor", "s1"), sdd.SubscribeInput{Spec: "s", Level: sdd.LevelWatch}))
+	if err := e.FailSubscription(t.Context(), tenantA, own.ID, "boom"); err != nil {
+		t.Fatal(err)
+	}
+	must(e.UpdateSpec(t.Context(), writer, "s", status(sdd.SpecReview)))
+	got := subscribers(t, e)["kagent/implementor"]
+	if got.State != sdd.SubActive || got.Origin != sdd.OriginReview || got.Level != sdd.LevelWork {
+		t.Fatalf("subscription = %+v, want the active level 2 review subscription", got)
 	}
 }
