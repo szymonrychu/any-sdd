@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -174,6 +175,18 @@ func TestAnEndedOrFailedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) 
 	}
 }
 
+func TestAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	draftWith(t, e)
+	bad := []string{"wake:Bad Name"}
+	if _, err := e.UpdateSpec(t.Context(), writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("update err = %v, want invalid", err)
+	}
+	if _, err := e.CreateSpec(t.Context(), writer, sdd.SpecInput{Name: "t", Title: "T", Labels: bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("create err = %v, want invalid", err)
+	}
+}
+
 func TestASubscriptionEndedOnPurposeIsNotRestartedButASupersededOneIs(t *testing.T) {
 	e := wakeEngine(t, "kagent/implementor")
 	ctx := t.Context()
@@ -222,5 +235,23 @@ func TestAnAgentEndingItsReviewSubscriptionIsNotRestarted(t *testing.T) {
 	must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
 	if got := subscribers(t, e)["kagent/implementor"]; got.State != sdd.SubEnded {
 		t.Fatalf("subscription = %+v, want it left ended", got)
+	}
+}
+
+func TestAMalformedStoredWakeLabelDoesNotBlockATitleEdit(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	ctx := t.Context()
+	draftWith(t, e)
+	// a label stored before the rule existed
+	if err := engine.StoreLabels(ctx, e, "s", []string{"wake:Bad Name"}); err != nil {
+		t.Fatal(err)
+	}
+	title := "New title"
+	if s, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Title: &title}); err != nil || s.Title != title {
+		t.Fatalf("title edit = %+v, %v", s, err)
+	}
+	bad := []string{"wake:Bad Name"}
+	if _, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("labels err = %v, want invalid", err)
 	}
 }
