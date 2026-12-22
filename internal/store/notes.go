@@ -74,6 +74,13 @@ func scanDecision(r scanner) (sdd.Decision, error) {
 		&d.Answer, &d.InfoRequest, &d.ReplacedBy, &withdrawn, &d.DecidedBy, nullTS{&d.DecidedAt}, &d.CreatedBy, ts{&d.CreatedAt})
 	d.Task = taskRef(task)
 	d.Withdrawn = withdrawn != 0
+	if len(d.OptionIDs) == 0 {
+		// A row written by a binary older than 00011 has no ids: number it 1..n
+		// as the migration does.
+		for i := range d.Options {
+			d.OptionIDs = append(d.OptionIDs, i+1)
+		}
+	}
 	return d, err
 }
 

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Schema for decision trees (S-88): decisions carry stable `option_ids` (1..n, parallel to `options`; existing rows are numbered by migration 00011) and `parent`/`parent_option` columns. Behaviour is unchanged; the values are stored, read and backed up.
+- Schema for decision trees (S-88): decisions carry stable `option_ids` (1..n, parallel to `options`; existing rows are numbered by migration 00011) and `parent_id`/`parent_option` columns. Decisions now return `option_ids`, and `parent` and `parent_option` when set; nothing else changes.
 
 ## v0.27.1 - 2026-12-21
 

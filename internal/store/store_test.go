@@ -191,3 +191,37 @@ func TestBackupCoversEverySchemaColumn(t *testing.T) {
 			WHERE table_schema = 'public' AND table_name NOT IN ('goose_db_version', 'ui_sessions')`)
 	})
 }
+
+// TestDecisionFromAnOlderBinaryReadsNumberedOptions stores a decision the way
+// a binary older than migration 00011 does (option_ids not named, so '[]'):
+// it reads with the ids 1..n, as a migrated row does.
+func TestDecisionFromAnOlderBinaryReadsNumberedOptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.db")
+	s := open(t, config.Database{Driver: "sqlite", URL: "file:" + path})
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	for _, q := range []string{
+		`INSERT INTO specs (tenant_id, name, title, created_by) VALUES ('t', 's', 'S', 'u')`,
+		`INSERT INTO decisions (tenant_id, spec_id, question, options, created_by) VALUES ('t', 1, 'q', '["a","b"]', 'u')`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = s.Tx(t.Context(), func(tx *store.Tx) error {
+		got, err := tx.ListDecisions(t.Context(), "t", 1)
+		if err != nil {
+			return err
+		}
+		if len(got) != 1 || len(got[0].OptionIDs) != 2 || got[0].OptionIDs[0] != 1 || got[0].OptionIDs[1] != 2 {
+			t.Errorf("decisions = %+v, want one with option_ids [1 2]", got)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
