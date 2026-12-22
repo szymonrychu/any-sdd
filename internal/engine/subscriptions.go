@@ -174,12 +174,13 @@ func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64)
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
 }
 
-// AnsweredDecisions returns the ids of the spec's decisions that agent already
-// acted on: an answer event with seq at most upTo (it was woken after it) or an
-// answer agent gave itself. The notifier uses it to tell whether a changed
-// answer wakes the agent; it reads the decision events only. Trusted worker
-// API, no principal.
-func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64, agent string) (out map[int64]bool, err error) {
+// AnsweredDecisions returns, per decision of the spec that agent already acted
+// on, the seq it acted at: the first answer event with seq at most upTo (it
+// was woken after it) or the first answer agent gave itself, whichever is
+// lower. A changed answer wakes the agent only when its seq is above that, so
+// an agent answer after the change does not make the change wake it. It reads
+// the decision events only. Trusted worker API, no principal.
+func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64, agent string) (out map[int64]int64, err error) {
 	err = e.st.Read(ctx, func(tx *store.Tx) error {
 		s, err := tx.SpecByName(ctx, t, specName)
 		if err != nil {
@@ -189,10 +190,14 @@ func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName
 		if err != nil {
 			return err
 		}
-		out = map[int64]bool{}
+		out = map[int64]int64{}
 		for _, ev := range evs {
-			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() && (ev.Seq <= upTo || agent != "" && ev.Detail["agent"] == agent) {
-				out[id] = true
+			id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
+			if err != nil || !ev.IsAnswer() || ev.Seq > upTo && (agent == "" || ev.Detail["agent"] != agent) {
+				continue
+			}
+			if at, ok := out[id]; !ok || ev.Seq < at {
+				out[id] = ev.Seq
 			}
 		}
 		return nil
