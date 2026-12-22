@@ -99,9 +99,6 @@ func (in SpecInput) Validate() error {
 	if err := validLabels(in.Labels); err != nil {
 		return err
 	}
-	if err := validWakeLabels(in.Labels); err != nil {
-		return err
-	}
 	return validExternalRef(in.ExternalRef)
 }
 
@@ -118,9 +115,11 @@ func validLabels(labels []string) error {
 	return nil
 }
 
-// validWakeLabels allows a wake: label only as wake:none or wake:<agent> with a
+// ValidWakeLabels allows a wake: label only as wake:none or wake:<agent> with a
 // valid agent name, so the owner's choice is never replaced by the default.
-func validWakeLabels(labels []string) error {
+// Run it only where labels are set (create, a labels patch): a stored malformed
+// label must not block other edits; WakeAgentOf treats it as none.
+func ValidWakeLabels(labels []string) error {
 	for _, l := range labels {
 		if name, ok := strings.CutPrefix(l, WakeLabel); ok && name != "none" && !ValidAgent(name) {
 			return invalid("label %q: wake: takes none or an agent name such as namespace/name", l)

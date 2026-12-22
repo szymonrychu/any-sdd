@@ -186,3 +186,72 @@ func TestAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
 		t.Fatalf("create err = %v, want invalid", err)
 	}
 }
+
+func TestASubscriptionEndedOnPurposeIsNotRestartedButASupersededOneIs(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	ctx := t.Context()
+	draftWith(t, e, "wake:acme/old")
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
+	old := subscribers(t, e)["acme/old"]
+	if old.Origin != sdd.OriginReview || old.State != sdd.SubActive {
+		t.Fatalf("old = %+v", old)
+	}
+	// the label moves to the configured agent: old is superseded, keeping its origin
+	none := []string{}
+	must(e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Labels: &none}))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecDraft)))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
+	if got := subscribers(t, e)["acme/old"]; got.State != sdd.SubEnded || got.Origin != sdd.OriginReview {
+		t.Fatalf("superseded = %+v, want ended with origin review", got)
+	}
+	// the label switches back: the superseded subscription restarts
+	back := []string{"wake:acme/old"}
+	must(e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Labels: &back}))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecDraft)))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
+	if got := subscribers(t, e)["acme/old"]; got.State != sdd.SubActive || got.Origin != sdd.OriginReview {
+		t.Fatalf("after switching back = %+v, want active", got)
+	}
+	// a person ends it on purpose: no restart
+	ended := must(e.EndSubscription(ctx, approver, old.ID))
+	if ended.State != sdd.SubEnded || ended.Origin != "" {
+		t.Fatalf("ended = %+v, want origin cleared", ended)
+	}
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecDraft)))
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
+	must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	if got := subscribers(t, e)["acme/old"]; got.State != sdd.SubEnded || got.Origin != "" {
+		t.Fatalf("after an end on purpose = %+v, want it left ended", got)
+	}
+}
+
+func TestAnAgentEndingItsReviewSubscriptionIsNotRestarted(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	ctx := t.Context()
+	draftWith(t, e)
+	must(e.UpdateSpec(ctx, writer, "s", status(sdd.SpecReview)))
+	u := subscribers(t, e)["kagent/implementor"]
+	must(e.EndSubscription(ctx, agentOf("kagent/implementor", "s1"), u.ID))
+	must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	if got := subscribers(t, e)["kagent/implementor"]; got.State != sdd.SubEnded {
+		t.Fatalf("subscription = %+v, want it left ended", got)
+	}
+}
+
+func TestAMalformedStoredWakeLabelDoesNotBlockATitleEdit(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	ctx := t.Context()
+	draftWith(t, e)
+	// a label stored before the rule existed
+	if err := engine.StoreLabels(ctx, e, "s", []string{"wake:Bad Name"}); err != nil {
+		t.Fatal(err)
+	}
+	title := "New title"
+	if s, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Title: &title}); err != nil || s.Title != title {
+		t.Fatalf("title edit = %+v, %v", s, err)
+	}
+	bad := []string{"wake:Bad Name"}
+	if _, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("labels err = %v, want invalid", err)
+	}
+}

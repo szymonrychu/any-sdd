@@ -80,6 +80,7 @@ func (e *Engine) ListSubscriptions(ctx context.Context, p sdd.Principal, ref str
 }
 
 // EndSubscription ends a subscription: its own agent may, and so may an approver.
+// It clears the origin, so subscribeWakeAgent does not restart it.
 func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64) (u sdd.Subscription, err error) {
 	err = e.st.Tx(ctx, func(tx *store.Tx) error {
 		if u, err = tx.GetSubscription(ctx, p.TenantID, id); err != nil {
@@ -97,10 +98,10 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 				return err
 			}
 		}
-		if err = tx.EndSubscription(ctx, p.TenantID, id); err != nil {
+		if err = tx.EndSubscriptionForGood(ctx, p.TenantID, id); err != nil {
 			return err
 		}
-		u.State = sdd.SubEnded
+		u.State, u.Origin = sdd.SubEnded, ""
 		return nil
 	})
 	return u, err

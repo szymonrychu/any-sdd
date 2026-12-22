@@ -32,7 +32,7 @@ func TestWakeAgentOf(t *testing.T) {
 	}
 }
 
-func TestSpecInputRefusesAWakeLabelThatIsNotNoneOrAnAgent(t *testing.T) {
+func TestValidWakeLabelsRefusesAWakeLabelThatIsNotNoneOrAnAgent(t *testing.T) {
 	for _, tc := range []struct {
 		label string
 		ok    bool
@@ -46,7 +46,7 @@ func TestSpecInputRefusesAWakeLabelThatIsNotNoneOrAnAgent(t *testing.T) {
 		{"wakes:whatever", true},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
-			err := sdd.SpecInput{Name: "s", Title: "t", Labels: []string{"x", tc.label}}.Validate()
+			err := sdd.ValidWakeLabels([]string{"x", tc.label})
 			if tc.ok && err != nil || !tc.ok && !errors.Is(err, sdd.ErrInvalid) {
 				t.Fatalf("err = %v, ok = %v", err, tc.ok)
 			}
