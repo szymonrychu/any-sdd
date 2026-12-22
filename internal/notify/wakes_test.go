@@ -45,6 +45,7 @@ func TestWakes(t *testing.T) {
 		{"changed answer of a decision the agent did not act on is only listed", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, false, nil},
 		{"changed answer of another decision is only listed", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, false, map[int64]int64{8: 5}},
 		{"changed answer the agent answered after the change is only listed", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, false, map[int64]int64{7: 11}},
+		{"changed answer the agent answered just before the change wakes", "", sdd.SpecInProgress, []sdd.Event{changed}, 1, true, map[int64]int64{7: 9}},
 		{"a comment still wakes on in_progress", "", sdd.SpecInProgress, []sdd.Event{plain, comment}, 2, true, nil},
 		{"task status wakes on approved", "", sdd.SpecApproved, []sdd.Event{status}, 1, true, nil},
 		{"review-origin in review: approve wakes", sdd.OriginReview, sdd.SpecReview, []sdd.Event{plain, approval("approve")}, 2, true, nil},
@@ -101,14 +102,5 @@ func withSeq(ev sdd.Event, seq int64) sdd.Event {
 func TestReasonOfALevelOneWakeNamesAChangedAnswer(t *testing.T) {
 	if got := reason(sdd.LevelWatch, []sdd.Event{changed}, nil); got != "answer changed" {
 		t.Fatalf("reason = %q", got)
-	}
-}
-
-func TestAnAgentAnswerAfterTheChangeDoesNotMakeTheChangeTrigger(t *testing.T) {
-	if ownerTrigger(changed, map[int64]int64{7: 11}) {
-		t.Fatal("an answer of the agent after the changed answer made it wake")
-	}
-	if !ownerTrigger(changed, map[int64]int64{7: 9}) {
-		t.Fatal("an answer of the agent before the changed answer did not make it wake")
 	}
 }
