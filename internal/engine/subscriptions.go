@@ -30,7 +30,7 @@ func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sd
 	if err != nil {
 		return sdd.Subscription{}, err
 	}
-	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, level, cursor, p.Subject)
+	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, "", level, cursor, p.Subject)
 }
 
 // Subscribe creates or reuses the subscription of an agent on a spec; it
