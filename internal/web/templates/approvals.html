@@ -4,7 +4,7 @@
 <h2>Documents</h2>
 <ul>{{range .Docs}}<li><a href="{{docURL $.Spec.Name .}}">{{.Kind}}{{with .Topic}}: {{.}}{{end}} v{{.Version}}</a></li>{{else}}<li class="muted">none published yet</li>{{end}}</ul>
 <h2>Decisions</h2>
-<p class="muted dcount">{{.Open}} open decision{{if ne .Open 1}}s{{end}}; open decisions do not block approval.</p>
+<p class="muted dcount">{{.Open}} open decision{{if ne .Open 1}}s{{end}}; approving is refused while one is open.</p>
 {{if .Open}}<p class="stepin"><a class="btn primary" href="{{specURL .Spec.Name}}/decisions/step">Step through ({{.Open}} open)</a></p>{{end}}
 {{template "dtree" ctx $ .Roots}}
 {{if .RetiredDecisions}}<h3>Replaced and withdrawn</h3>

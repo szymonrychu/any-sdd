@@ -368,7 +368,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return sdd.Document{}, sdd.NotFound("research topic %q in spec %s", in.Topic, in.Spec)
 	})
-	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group). Do it on the user's go-ahead (in the conversation or a standing instruction), or when you own the spec's work (you started one of its tasks)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
+	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group). Do it on the user's go-ahead (in the conversation or a standing instruction), or when you own the spec's work (you started one of its tasks). Approve is refused while the spec has open decisions: the error lists them with links; answer or withdraw them first (reject is not gated)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
 		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
 	})
 	add(s, t, rw("task_create", "Create a task or blocker in a spec."), func(ctx context.Context, p sdd.Principal, in taskCreateIn) (sdd.Task, error) {

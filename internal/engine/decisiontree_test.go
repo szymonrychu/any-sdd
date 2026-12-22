@@ -154,11 +154,11 @@ func TestAnswersAreFrozenAfterApproval(t *testing.T) {
 	inReview(t, e, "s")
 	picked := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
 	answered := must(e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q2", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
-	late := newDecision(t, e, "s", "late?")
 	must(choose(t, e, picked.ID, 0))
 	must(e.Decide(ctx, writer, answered.ID, sdd.DecideInput{Answer: "own"}))
 	must(choose(t, e, picked.ID, 1)) // review allows a re-pick
 	must(e.Approve(ctx, approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	late := newDecision(t, e, "s", "late?")
 
 	_, err := choose(t, e, picked.ID, 0)
 	wantErr(t, err, sdd.ErrConflict)

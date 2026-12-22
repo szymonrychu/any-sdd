@@ -286,6 +286,19 @@ func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sd
 		if s.Status != sdd.SpecReview {
 			return fmt.Errorf("%w: spec %s is %s, not review", sdd.ErrConflict, s.Name, s.Status)
 		}
+		if to == sdd.SpecApproved {
+			// under the spec lock, so an answer cannot slip in between
+			if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+				return err
+			}
+			ds, err := decisionsOf(ctx, tx, p.TenantID, s)
+			if err != nil {
+				return err
+			}
+			if err := e.openError(s, ds); err != nil {
+				return err
+			}
+		}
 		if err := setStatus(ctx, tx, p, s, to); err != nil {
 			return err
 		}

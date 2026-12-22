@@ -78,11 +78,18 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := writable(s); err != nil {
 			return err
 		}
-		if in.Replaces != 0 || in.Parent != 0 {
-			// before reading the decision it replaces or follows; see Decide
-			if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
-				return err
-			}
+		// before reading the decision it replaces or follows, so the ready
+		// count is serialized and a new open decision cannot slip past the
+		// approval gate; see Decide
+		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+			return err
+		}
+		if s, err = lockedSpec(ctx, tx, p.TenantID, s); err != nil {
+			return err
+		}
+		before, err := decisionsOf(ctx, tx, p.TenantID, s)
+		if err != nil {
+			return err
 		}
 		var card sdd.Card
 		if in.Card != 0 {
@@ -128,8 +135,14 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 				return err
 			}
 		}
-		d, err = decisionOf(ctx, tx, p.TenantID, s, d.ID)
-		return err
+		after, err := decisionsOf(ctx, tx, p.TenantID, s)
+		if err != nil {
+			return err
+		}
+		if d, err = pick(after, d.ID); err != nil {
+			return err
+		}
+		return recordReady(ctx, tx, p, s, d.ID, openDecisions(before), after)
 	})
 	return d, err
 }
@@ -174,15 +187,6 @@ func decisionsOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) 
 	return ds, err
 }
 
-// decisionOf returns decision id of spec s with State and Locked filled in.
-func decisionOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, id int64) (sdd.Decision, error) {
-	ds, err := decisionsOf(ctx, tx, t, s)
-	if err != nil {
-		return sdd.Decision{}, err
-	}
-	return pick(ds, id)
-}
-
 // Decide chooses an option of an existing decision (choosing again changes
 // it), records an own answer, marks it replaced by a newer decision of its
 // spec, or withdraws it. Ask stores a request for more information and only an
@@ -208,6 +212,9 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 		// other's targets unretired), so two replacements, or A and B replacing
 		// each other, could both succeed.
 		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+			return err
+		}
+		if s, err = lockedSpec(ctx, tx, p.TenantID, s); err != nil {
 			return err
 		}
 		ds, err := decisionsOf(ctx, tx, p.TenantID, s)
@@ -286,10 +293,22 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 		}
-		if d, err = decisionOf(ctx, tx, p.TenantID, s, id); err != nil {
+		old := d
+		after, err := decisionsOf(ctx, tx, p.TenantID, s)
+		if err != nil {
 			return err
 		}
-		return record(ctx, tx, p, s.ID, decisionEntity(s, d), sdd.EvDecision, decisionDetail(d, op))
+		if d, err = pick(after, id); err != nil {
+			return err
+		}
+		detail := decisionDetail(d, op)
+		if op == "decided" || op == "answered" {
+			detail = withPrevious(detail, old, d)
+		}
+		if err := record(ctx, tx, p, s.ID, decisionEntity(s, d), sdd.EvDecision, detail); err != nil {
+			return err
+		}
+		return recordReady(ctx, tx, p, s, id, openDecisions(ds), after)
 	})
 	return d, err
 }

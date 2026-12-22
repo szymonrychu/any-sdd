@@ -203,6 +203,10 @@
             }
           ],
           "description": "Pause between dispatcher passes, at least 1s."
+        },
+        "spec_url": {
+          "type": "string",
+          "description": "Link template of a spec page in approval errors, {spec} is replaced by the spec name and a decision link adds #decision-\u003cid\u003e, so the page must render those anchors; empty means server.public_url + \"/specs/{spec}\" with decision links to its /approvals page (relative links when public_url is empty too)."
         }
       },
       "additionalProperties": false,
