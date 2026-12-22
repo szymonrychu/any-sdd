@@ -177,7 +177,32 @@ func TestAnswersAreFrozenAfterApproval(t *testing.T) {
 	if d := must(choose(t, e, late.ID, 0)); d.State != "decided" {           // a first answer is allowed
 		t.Errorf("first answer after approval = %+v", d)
 	}
-	must(e.Decide(ctx, writer, picked.ID, sdd.DecideInput{Withdraw: true}))
+	// retiring a decided decision changes its answer too
+	_, err = e.Decide(ctx, writer, picked.ID, sdd.DecideInput{Withdraw: true})
+	wantErr(t, err, sdd.ErrConflict)
+	_, err = e.Decide(ctx, writer, picked.ID, sdd.DecideInput{ReplacedBy: late.ID})
+	wantErr(t, err, sdd.ErrConflict)
+	_, err = e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "again?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1, Replaces: answered.ID})
+	wantErr(t, err, sdd.ErrConflict)
+	open := newDecision(t, e, "s", "still open?")
+	must(e.Decide(ctx, writer, open.ID, sdd.DecideInput{Withdraw: true})) // an open one can still be withdrawn
+}
+
+func TestRetiringCannotLockABranchForGood(t *testing.T) {
+	e, _ := newEngine(t)
+	ctx := t.Context()
+	newTask(t, e, "s", "t", 0)
+	root := newDecision(t, e, "s", "root?")
+	must(choose(t, e, root.ID, 0))
+	child := must(addUnder(t, e, "s", root.ID, 1))
+	grand := must(addUnder(t, e, "s", child.ID, 1))
+	_, err := e.Decide(ctx, writer, root.ID, sdd.DecideInput{ReplacedBy: grand.ID})
+	wantErr(t, err, sdd.ErrInvalid)
+	_, err = e.AddDecision(ctx, writer, "s", sdd.DecisionInput{Question: "q", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1, Parent: child.ID, ParentOption: 1, Replaces: root.ID})
+	wantErr(t, err, sdd.ErrInvalid)
+	if got := byID(t, e)[root.ID]; got.Retired() {
+		t.Errorf("root retired by a refused call: %+v", got)
+	}
 }
 
 func edit(t *testing.T, e *engine.Engine, id int64, opts ...sdd.OptionEdit) (sdd.Decision, error) {
@@ -288,6 +313,21 @@ func TestAgentOptionEditsFollowTheAgentRules(t *testing.T) {
 	_, err = e.Decide(ctx, agent, decided.ID, sdd.DecideInput{Options: two})
 	wantErr(t, err, sdd.ErrConflict)
 	must(e.Decide(ctx, agent, open.ID, sdd.DecideInput{Options: two}))
+	locked := must(addUnder(t, e, "s", open.ID, 1)) // never decided, so an owner may edit it
+	must(e.Decide(ctx, agent, locked.ID, sdd.DecideInput{Options: two}))
+}
+
+func TestOptionEditKeepsTheNoteSentWithIt(t *testing.T) {
+	e, _ := newEngine(t)
+	newTask(t, e, "s", "t", 0)
+	d := newDecision(t, e, "s", "q?")
+	two := []sdd.OptionEdit{{ID: 1, Text: "a2"}, {ID: 2, Text: "b"}}
+	if got := must(e.Decide(t.Context(), writer, d.ID, sdd.DecideInput{Options: two, Note: "why"})); got.Note != "why" {
+		t.Errorf("note after an edit with a note = %q", got.Note)
+	}
+	if got := must(e.Decide(t.Context(), writer, d.ID, sdd.DecideInput{Options: two})); got.Note != "why" {
+		t.Errorf("note after an edit without one = %q", got.Note)
+	}
 }
 
 func TestOptionIDsAreNeverReusedWhileReferenced(t *testing.T) {

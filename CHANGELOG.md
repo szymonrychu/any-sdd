@@ -11,7 +11,7 @@
 ### Changed
 
 - A locked decision is not open: `decision_list` with `open=true` and the open counts on the pages skip it, and choosing, answering or asking on it is a conflict.
-- Answers are frozen once the spec is approved: changing a decided choice or answer is a conflict unless the spec is draft or review (a first answer, the same choice again, replace and withdraw stay allowed).
+- Answers are frozen once the spec is approved: changing a decided choice or answer is a conflict unless the spec is draft or review (a first answer, the same choice again and retiring an open decision stay allowed; replacing or withdrawing a decided one is frozen too).
 
 ## v0.27.1 - 2026-12-21
 

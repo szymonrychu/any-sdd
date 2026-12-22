@@ -98,6 +98,9 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 			if err = replaceable(old, s); err != nil {
 				return err
 			}
+			if err = frozen(s, old, sdd.DecideInput{Withdraw: true}); err != nil {
+				return err
+			}
 		}
 		var link store.DecisionLink
 		if in.Parent != 0 {
@@ -145,14 +148,17 @@ func parentLink(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, i
 	if parent.OptionIndex(in.ParentOption) < 0 {
 		return store.DecisionLink{}, fmt.Errorf("%w: decision %d has no option id %d (option_ids %v)", sdd.ErrInvalid, parent.ID, in.ParentOption, parent.OptionIDs)
 	}
-	if in.Replaces == parent.ID {
-		return store.DecisionLink{}, fmt.Errorf("%w: a decision cannot be a follow-up of the one it replaces", sdd.ErrInvalid)
+	if in.Replaces == 0 && in.Chosen < 0 {
+		return store.DecisionLink{Parent: parent.ID, ParentOption: in.ParentOption}, nil
+	}
+	ds, err := decisionsOf(ctx, tx, t, s)
+	if err != nil {
+		return store.DecisionLink{}, err
+	}
+	if in.Replaces != 0 && inBranch(ds, in.Replaces, parent.ID) {
+		return store.DecisionLink{}, fmt.Errorf("%w: a decision cannot be a follow-up inside the branch of the one it replaces", sdd.ErrInvalid)
 	}
 	if in.Chosen >= 0 { // an import would be answered inside a locked branch
-		ds, err := decisionsOf(ctx, tx, t, s)
-		if err != nil {
-			return store.DecisionLink{}, err
-		}
 		if p, err := pick(ds, parent.ID); err != nil || p.Locked || p.ChosenID() != in.ParentOption {
 			return store.DecisionLink{}, fmt.Errorf("%w: a follow-up of decision %d option %d is locked until that option is chosen, so it cannot be imported as decided", sdd.ErrConflict, parent.ID, in.ParentOption)
 		}
@@ -226,7 +232,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			parent, _ := pick(ds, d.Parent)
 			return fmt.Errorf("%w: decision %d is locked until decision %d has option %d chosen", sdd.ErrConflict, id, parent.ID, d.ParentOption)
 		}
-		if agentAnswer && !d.Open() {
+		if agentAnswer && (d.Chosen >= 0 || d.Answer != "") {
 			return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
 		}
 		if err := frozen(s, d, in); err != nil {
@@ -248,7 +254,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			}
 		case len(in.Options) > 0:
 			op = "options_edited"
-			if err := editOptions(ctx, tx, p.TenantID, ds, d, in.Options); err != nil {
+			if err := editOptions(ctx, tx, p.TenantID, ds, d, in.Options, in.Note); err != nil {
 				return err
 			}
 		case in.Ask != "":
@@ -260,8 +266,8 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 		case in.ReplacedBy != 0:
-			if in.ReplacedBy == id {
-				return fmt.Errorf("%w: a decision cannot replace itself", sdd.ErrInvalid)
+			if inBranch(ds, id, in.ReplacedBy) {
+				return fmt.Errorf("%w: a decision cannot be replaced by itself or one of its follow-ups", sdd.ErrInvalid)
 			}
 			target, err := tx.GetDecision(ctx, p.TenantID, in.ReplacedBy)
 			if err != nil {
@@ -288,6 +294,22 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 	return d, err
 }
 
+// inBranch reports whether decision id is root or one of its follow-ups at any
+// depth; retiring root would lock such a decision for good.
+func inBranch(ds []sdd.Decision, root, id int64) bool {
+	for hops := 0; id != 0 && hops <= len(ds); hops++ {
+		if id == root {
+			return true
+		}
+		d, err := pick(ds, id)
+		if err != nil {
+			return false
+		}
+		id = d.Parent
+	}
+	return false
+}
+
 // pick returns the decision with id from ds.
 func pick(ds []sdd.Decision, id int64) (sdd.Decision, error) {
 	for _, d := range ds {
@@ -299,13 +321,15 @@ func pick(ds []sdd.Decision, id int64) (sdd.Decision, error) {
 }
 
 // frozen refuses with sdd.ErrConflict an action that changes the answer of a
-// decided decision (or edits the options of one) unless the spec is a draft or in
-// review. A first answer, the same choice again, and cleanup are allowed.
+// decided decision unless the spec is a draft or in review; retiring a decided
+// decision (replaced_by, withdraw, or replaces on decision_add) or editing its
+// options changes it too. A first answer, the same choice again, and retiring
+// an open decision are allowed.
 func frozen(s sdd.Spec, d sdd.Decision, in sdd.DecideInput) error {
 	if d.Chosen < 0 && d.Answer == "" || s.Status == sdd.SpecDraft || s.Status == sdd.SpecReview {
 		return nil
 	}
-	if (in.Chosen != nil && *in.Chosen != d.Chosen) || (in.Answer != "" && in.Answer != d.Answer) || len(in.Options) > 0 {
+	if (in.Chosen != nil && *in.Chosen != d.Chosen) || (in.Answer != "" && in.Answer != d.Answer) || in.ReplacedBy != 0 || in.Withdraw || len(in.Options) > 0 {
 		return fmt.Errorf("%w: answers are frozen once the spec is approved (decision %d is decided)", sdd.ErrConflict, d.ID)
 	}
 	return nil
@@ -314,7 +338,7 @@ func frozen(s sdd.Spec, d sdd.Decision, in sdd.DecideInput) error {
 // editOptions replaces the option list of d by edits (kept ids, new ids above
 // every id in use or referenced) and remaps recommended and chosen by option id. It refuses with
 // sdd.ErrConflict to drop the chosen option or one a live follow-up of ds hangs on.
-func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Decision, d sdd.Decision, edits []sdd.OptionEdit) error {
+func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Decision, d sdd.Decision, edits []sdd.OptionEdit, note string) error {
 	// A new id is above every id the decision has and every parent_option that
 	// points at it, retired follow-ups included, so an id is never reused while
 	// something still refers to it.
@@ -355,7 +379,7 @@ func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Dec
 		}
 		return slices.Index(ids, d.OptionIDs[i])
 	}
-	return tx.SetDecisionOptions(ctx, t, d.ID, texts, ids, index(d.Recommended), index(d.Chosen))
+	return tx.SetDecisionOptions(ctx, t, d.ID, texts, ids, index(d.Recommended), index(d.Chosen), note)
 }
 
 func retiredState(d sdd.Decision) string {

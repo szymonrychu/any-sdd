@@ -151,9 +151,9 @@ func (tx *Tx) setDecided(ctx context.Context, t sdd.TenantID, id int64, chosen i
 
 // SetDecisionOptions rewrites the options, their ids and the recommended and
 // chosen indexes of decision id in one statement.
-func (tx *Tx) SetDecisionOptions(ctx context.Context, t sdd.TenantID, id int64, options []string, ids []int, recommended, chosen int) error {
-	n, err := tx.exec(ctx, `UPDATE decisions SET options = ?, option_ids = ?, recommended = ?, chosen = ? WHERE tenant_id = ? AND id = ?`,
-		strList{&options}, intList{&ids}, recommended, chosen, t, id)
+func (tx *Tx) SetDecisionOptions(ctx context.Context, t sdd.TenantID, id int64, options []string, ids []int, recommended, chosen int, note string) error {
+	n, err := tx.exec(ctx, `UPDATE decisions SET options = ?, option_ids = ?, recommended = ?, chosen = ?, note = CASE WHEN ? = '' THEN note ELSE ? END
+		WHERE tenant_id = ? AND id = ?`, strList{&options}, intList{&ids}, recommended, chosen, note, note, t, id)
 	if err == nil && n == 0 {
 		return sdd.NotFound("decision %d", id)
 	}

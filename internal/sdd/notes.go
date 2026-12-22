@@ -147,13 +147,8 @@ func (in DecisionInput) Validate() error {
 	if err := runesBetween("question", in.Question, 1, 500); err != nil {
 		return err
 	}
-	if len(in.Options) < 2 || len(in.Options) > 10 {
-		return invalid("a decision has 2 to 10 options")
-	}
-	for _, o := range in.Options {
-		if err := runesBetween("option", o, 1, 500); err != nil {
-			return err
-		}
+	if err := validOptionTexts(in.Options); err != nil {
+		return err
 	}
 	if err := validChoice("recommended", in.Recommended, len(in.Options)); err != nil {
 		return err
@@ -170,16 +165,30 @@ func (in DecisionInput) Validate() error {
 	return runesBetween("note", in.Note, 0, 8000)
 }
 
-// validOptionEdits checks 2 to 10 options with text and no id used twice.
-func validOptionEdits(opts []OptionEdit) error {
-	if len(opts) < 2 || len(opts) > 10 {
+// validOptionTexts checks 2 to 10 options of 1 to 500 runes each.
+func validOptionTexts(texts []string) error {
+	if len(texts) < 2 || len(texts) > 10 {
 		return invalid("a decision has 2 to 10 options")
+	}
+	for _, o := range texts {
+		if err := runesBetween("option", o, 1, 500); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validOptionEdits checks the option texts and that no id is used twice.
+func validOptionEdits(opts []OptionEdit) error {
+	texts := make([]string, len(opts))
+	for i, o := range opts {
+		texts[i] = o.Text
+	}
+	if err := validOptionTexts(texts); err != nil {
+		return err
 	}
 	seen := map[int]bool{}
 	for _, o := range opts {
-		if err := runesBetween("option", o.Text, 1, 500); err != nil {
-			return err
-		}
 		if o.ID < 0 || seen[o.ID] {
 			return invalid("option ids must be positive and used once")
 		}
