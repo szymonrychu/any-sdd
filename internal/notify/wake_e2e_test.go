@@ -173,3 +173,28 @@ func TestAChangedAnswerWakesOnlyWhenTheAgentActedOnTheEarlierOne(t *testing.T) {
 		t.Fatalf("a change of an answer the agent acted on did not wake: %v", texts)
 	}
 }
+
+func TestAChangeOfTheAgentsOwnAnswerWakesIt(t *testing.T) {
+	r := wakeRig(t)
+	ctx := t.Context()
+	r.spec("alpha")
+	r.toReview("alpha")
+	task := must(r.e.CreateTask(ctx, owner, sdd.TaskInput{Spec: "alpha", Title: "build it"}))
+	progress := sdd.TaskInProgress
+	me := agent(implementor, "s1")
+	must(r.e.UpdateTask(ctx, me, task.ID, sdd.TaskPatch{Status: &progress}))
+	r.pass()
+	base := len(r.wakeTexts())
+	ask := func(q string) sdd.Decision {
+		return must(r.e.AddDecision(ctx, owner, "alpha", sdd.DecisionInput{Question: q, Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}))
+	}
+	a := ask("a?")
+	ask("b?")
+	must(r.e.Decide(ctx, me, a.ID, sdd.DecideInput{Answer: "mine"}))
+	must(r.e.Decide(ctx, owner, a.ID, sdd.DecideInput{Answer: "the owner's"})) // B is still open
+	r.pass()
+	texts := r.wakeTexts()
+	if len(texts) != base+1 || !strings.Contains(texts[base], "answer changed") {
+		t.Fatalf("a change of the agent's own answer did not wake it once: %v", texts[base:])
+	}
+}
