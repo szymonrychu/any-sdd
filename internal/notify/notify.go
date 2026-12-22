@@ -122,7 +122,11 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 		for len(events) > 0 && events[len(events)-1].Seq > u.PendingTo {
 			events = events[:len(events)-1]
 		}
-		return n.deliver(ctx, t, u, u.PendingFrom, u.PendingTo, matching(u.Level, u.Agent, events), archives(events))
+		acted, err := n.acted(ctx, t, u, events)
+		if err != nil {
+			return err
+		}
+		return n.deliver(ctx, t, u, u.PendingFrom, u.PendingTo, matching(u.Level, u.Agent, events), acted, archives(events))
 	}
 	events, status, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.Cursor, batchLimit)
 	if err != nil || len(events) == 0 {
@@ -130,11 +134,9 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	}
 	to := events[len(events)-1].Seq
 	archived := archives(events)
-	var acted map[int64]bool
-	if u.Level == sdd.LevelWork && slices.ContainsFunc(events, sdd.Event.IsChangedAnswer) {
-		if acted, err = n.Src.AnsweredDecisions(ctx, t, u.Spec, u.WokeTo, u.Agent); err != nil {
-			return err
-		}
+	acted, err := n.acted(ctx, t, u, events)
+	if err != nil {
+		return err
 	}
 	m, wake := wakes(u.Level, u.Agent, u.Origin, status, events, acted)
 	if archived && u.Level != sdd.LevelWatch {
@@ -150,7 +152,16 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	if err != nil || !started {
 		return err
 	}
-	return n.deliver(ctx, t, u, u.Cursor+1, to, m, archived)
+	return n.deliver(ctx, t, u, u.Cursor+1, to, m, acted, archived)
+}
+
+// acted reads the decisions the agent already acted on when the batch holds a
+// changed answer; a retry computes it the same way, so it renders the same reason.
+func (n *Notifier) acted(ctx context.Context, t sdd.TenantID, u sdd.Subscription, events []sdd.Event) (map[int64]bool, error) {
+	if u.Level != sdd.LevelWork || !slices.ContainsFunc(events, sdd.Event.IsChangedAnswer) {
+		return nil, nil
+	}
+	return n.Src.AnsweredDecisions(ctx, t, u.Spec, u.WokeTo, u.Agent)
 }
 
 func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscription, archived bool) error {
@@ -160,7 +171,7 @@ func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	return n.Src.StopSubscription(ctx, t, u.ID)
 }
 
-func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, archived bool) error {
+func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, acted map[int64]bool, archived bool) error {
 	wc, err := n.Src.WakeContext(ctx, t, u.Spec, u.WokeTo, to)
 	if err != nil {
 		return err
@@ -168,7 +179,7 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 	req := wakeRequest{
 		Tenant: string(t), Agent: u.Agent, Session: u.Session,
 		Group:          fmt.Sprintf("sdd:%s/S-%d/%s", t, u.SpecID, u.Agent),
-		Text:           render(t, u, events, wc),
+		Text:           render(t, u, events, wc, acted),
 		IdempotencyKey: fmt.Sprintf("sdd:%s:%d:%d-%d", t, u.ID, from, to),
 	}
 	status, retryAfter, answer, err := n.post(ctx, req)

@@ -81,3 +81,13 @@ func TestLevelOneStillWakesOnAnAnswer(t *testing.T) {
 		t.Fatal("level 1 did not wake")
 	}
 }
+
+func TestReasonCountsOnlyTriggeringEvents(t *testing.T) {
+	batch := []sdd.Event{changed, info}
+	if got := reason(batch, nil); got != "information requested" {
+		t.Fatalf("reason with a changed answer not acted on = %q", got)
+	}
+	if got := reason(batch, actedOn); got != "answer changed" {
+		t.Fatalf("reason with a changed answer acted on = %q", got)
+	}
+}
