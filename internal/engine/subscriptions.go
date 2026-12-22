@@ -268,9 +268,9 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 // subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
 // the agent of a wake:<agent> label; none when the config is empty or the
 // label is wake:none) at level 2 with origin review, starting after the
-// spec's last event. A subscription of that agent that has no origin (made by
-// the agent or an approver), whatever its state, is left as it is; so is an
-// active one with origin review.
+// spec's last event. An active or ended subscription of that agent that has
+// no origin (made by the agent or an approver) is left as it is, and so is an
+// active one with origin review; a failed one restarts with origin review.
 // Active origin-review subscriptions of any other agent, left by an earlier
 // label, are ended; subscriptions without that origin are never touched.
 func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
