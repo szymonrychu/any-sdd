@@ -122,3 +122,15 @@ func TestRenderShowsTheOwnAnswer(t *testing.T) {
 		}
 	}
 }
+
+func TestDecisionIndexShowsALockedDecisionAsLocked(t *testing.T) {
+	spec := sdd.Spec{ID: 3, Name: "delta", Title: "Delta", Status: sdd.SpecDraft}
+	ds := []sdd.Decision{{ID: 3, Spec: "delta", Question: "Follow-up?", Options: []string{"a", "b"}, Chosen: -1, Parent: 1, ParentOption: 2, Locked: true}}
+	var index string
+	for _, f := range ragpush.Render(ragpush.Input{View: sdd.SpecView{Spec: spec}, Graph: sdd.Graph{Spec: "delta"}, Decisions: ds}) {
+		index += f.Body
+	}
+	if !strings.Contains(index, "Decision 3 (locked): Follow-up?") {
+		t.Errorf("index = %q", index)
+	}
+}

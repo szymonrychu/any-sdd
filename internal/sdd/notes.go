@@ -15,7 +15,10 @@ type Comment struct {
 // Decision is a question with options on a spec or one of its tasks.
 // Recommended and Chosen index Options; -1 means none. A decision is open
 // while no option is chosen and no own Answer is given. InfoRequest is the
-// owner's open request for more information. ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
+// owner's open request for more information. Parent and ParentOption (an id
+// from the parent's OptionIDs) make it a follow-up that stays Locked until that
+// option is chosen on the parent; State is open, decided, locked or retired.
+// ReplacedBy (another decision of the spec, 0 for none) and Withdrawn retire
 // a question without an answer.
 type Decision struct {
 	ID           int64      `json:"id"`
@@ -28,6 +31,8 @@ type Decision struct {
 	ParentOption int        `json:"parent_option,omitempty"`
 	Recommended  int        `json:"recommended"`
 	Chosen       int        `json:"chosen"`
+	State        string     `json:"state"`
+	Locked       bool       `json:"locked,omitempty"`
 	Answer       string     `json:"answer,omitempty"`
 	InfoRequest  string     `json:"info_request,omitempty"`
 	Note         string     `json:"note,omitempty"`
@@ -40,8 +45,9 @@ type Decision struct {
 }
 
 // Open reports whether the question waits for an answer: no option is chosen,
-// no own answer is given and it is neither replaced nor withdrawn.
-func (d Decision) Open() bool { return d.Chosen < 0 && d.Answer == "" && !d.Retired() }
+// no own answer is given, it is neither replaced nor withdrawn and it is not
+// locked. State and Locked are derived by MarkLocked (the engine fills them).
+func (d Decision) Open() bool { return d.Chosen < 0 && d.Answer == "" && !d.Retired() && !d.Locked }
 
 // Retired reports whether the question was replaced or withdrawn.
 func (d Decision) Retired() bool { return d.ReplacedBy != 0 || d.Withdrawn }
@@ -59,6 +65,11 @@ type DecisionInput struct {
 	Note        string   `json:"note"`
 	Card        int      `json:"card,omitempty"`
 	Replaces    int64    `json:"replaces,omitempty"`
+	// Parent is a decision of the same spec this one is a follow-up of, and
+	// ParentOption the id (not the index) of that decision's option it belongs
+	// under; both are set or both are 0.
+	Parent       int64 `json:"parent,omitempty"`
+	ParentOption int   `json:"parent_option,omitempty"`
 }
 
 // DecideInput is one action on a decision: choose an option (Chosen), mark it
@@ -137,6 +148,9 @@ func (in DecisionInput) Validate() error {
 	}
 	if in.Card < 0 || in.Replaces < 0 {
 		return invalid("card and replaces must not be negative")
+	}
+	if in.Parent < 0 || in.ParentOption < 0 || (in.Parent == 0) != (in.ParentOption == 0) {
+		return invalid("parent and parent_option are both set (positive) or both absent")
 	}
 	return runesBetween("note", in.Note, 0, 8000)
 }

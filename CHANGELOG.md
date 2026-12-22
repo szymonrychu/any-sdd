@@ -4,7 +4,13 @@
 
 ### Added
 
+- Decision trees (S-88): `decision_add` takes `parent` and `parent_option` (an option id of the parent decision) to make a follow-up that stays locked until that option is chosen; decisions return `state` (`open`, `decided`, `locked`, `retired`) and `locked`. Answers inside a locked branch are kept and show again when the parent switches back.
 - Schema for decision trees (S-88): decisions carry stable `option_ids` (1..n, parallel to `options`; existing rows are numbered by migration 00011) and `parent_id`/`parent_option` columns. Decisions now return `option_ids`, and `parent` and `parent_option` when set; nothing else changes.
+
+### Changed
+
+- A locked decision is not open: `decision_list` with `open=true` and the open counts on the pages skip it, and choosing, answering or asking on it is a conflict.
+- Answers are frozen once the spec is approved: changing a decided choice or answer is a conflict unless the spec is draft or review (a first answer, the same choice again and retiring an open decision stay allowed; replacing or withdrawing a decided one is frozen too).
 
 ## v0.27.1 - 2026-12-21
 

@@ -77,11 +77,18 @@ func scanDecision(r scanner) (sdd.Decision, error) {
 	if len(d.OptionIDs) == 0 {
 		// A row written by a binary older than 00011 has no ids: number it 1..n
 		// as the migration does.
-		for i := range d.Options {
-			d.OptionIDs = append(d.OptionIDs, i+1)
-		}
+		d.OptionIDs = numbered(len(d.Options))
 	}
 	return d, err
+}
+
+// numbered returns the option ids 1..n.
+func numbered(n int) []int {
+	ids := make([]int, n)
+	for i := range ids {
+		ids[i] = i + 1
+	}
+	return ids
 }
 
 // DecisionLink places a decision under one option of a parent decision of its
@@ -104,10 +111,7 @@ func (tx *Tx) InsertDecisionUnder(ctx context.Context, t sdd.TenantID, spec sdd.
 	if in.Chosen >= 0 {
 		decidedBy, decidedAt = by, "{now}"
 	}
-	ids := make([]int, len(in.Options))
-	for i := range ids {
-		ids[i] = i + 1
-	}
+	ids := numbered(len(in.Options))
 	var id int64
 	err := tx.row(ctx, `INSERT INTO decisions (tenant_id, spec_id, task_id, question, options, option_ids, parent_id, parent_option, recommended, chosen, note, decided_by, decided_at, created_by)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+decidedAt+`, ?) RETURNING id`,

@@ -49,6 +49,8 @@ func decisionState(d sdd.Decision) string {
 		return "withdrawn"
 	case d.ReplacedBy != 0:
 		return "replaced by decision " + strconv.FormatInt(d.ReplacedBy, 10)
+	case d.Locked:
+		return "locked"
 	case d.Open():
 		return "open"
 	}

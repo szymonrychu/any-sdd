@@ -424,6 +424,9 @@ func (s *Service) AddDecision(ctx context.Context, _ sdd.Principal, target strin
 	if in.Replaces != 0 {
 		body["replaces"] = in.Replaces
 	}
+	if in.Parent != 0 {
+		body["parent"], body["parent_option"] = in.Parent, in.ParentOption
+	}
 	return v, s.call(ctx, http.MethodPost, "/decisions", nil, body, &v)
 }
 

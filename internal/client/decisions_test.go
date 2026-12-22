@@ -111,3 +111,48 @@ func TestDecideSendsOnlyTheGivenAction(t *testing.T) {
 		t.Errorf("ask body = %s, err %v", body, err)
 	}
 }
+
+func TestDecisionTreeFieldsAreSentOnlyWhenSet(t *testing.T) {
+	var body string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		body = string(b)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"id":4}`))
+	}))
+	t.Cleanup(ts.Close)
+	c, err := client.New(ts.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	in := sdd.DecisionInput{Question: "Which?", Options: []string{"a", "b"}, Recommended: -1, Chosen: -1}
+	for _, tc := range []struct {
+		name    string
+		call    func() error
+		absent  []string
+		present []string
+	}{
+		{"plain add", func() error { _, err := c.AddDecision(ctx, sdd.Principal{}, "s", in); return err }, []string{"parent", "parent_option"}, nil},
+		{"follow-up", func() error {
+			f := in
+			f.Parent, f.ParentOption = 3, 2
+			_, err := c.AddDecision(ctx, sdd.Principal{}, "s", f)
+			return err
+		}, nil, []string{`"parent":3`, `"parent_option":2`}},
+	} {
+		if err := tc.call(); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range tc.absent {
+			if strings.Contains(body, `"`+k+`"`) {
+				t.Errorf("%s: body carries %s: %s", tc.name, k, body)
+			}
+		}
+		for _, w := range tc.present {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: body %s lacks %s", tc.name, body, w)
+			}
+		}
+	}
+}

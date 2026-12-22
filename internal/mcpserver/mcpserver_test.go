@@ -615,3 +615,12 @@ func TestSpecMoveReordersSpecList(t *testing.T) {
 		t.Fatal("bad position: want a tool error")
 	}
 }
+
+func TestDecisionTreeFieldsPassThrough(t *testing.T) {
+	svc := &decideSvc{}
+	cs := connect(t, svc)
+	call(t, cs, "decision_add", map[string]any{"target": "s", "question": "Which?", "options": []string{"a", "b"}, "parent": 4, "parent_option": 2})
+	if svc.add.Parent != 4 || svc.add.ParentOption != 2 {
+		t.Errorf("input %+v, want parent 4 option 2", svc.add)
+	}
+}

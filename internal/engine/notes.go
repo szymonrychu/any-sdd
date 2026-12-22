@@ -77,8 +77,8 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := writable(s); err != nil {
 			return err
 		}
-		if in.Replaces != 0 {
-			// before reading the decision it replaces; see Decide
+		if in.Replaces != 0 || in.Parent != 0 {
+			// before reading the decision it replaces or follows; see Decide
 			if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
 				return err
 			}
@@ -97,8 +97,17 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 			if err = replaceable(old, s); err != nil {
 				return err
 			}
+			if err = frozen(s, old, sdd.DecideInput{Withdraw: true}); err != nil {
+				return err
+			}
 		}
-		if d, err = tx.InsertDecision(ctx, p.TenantID, s.ID, task, in, p.Subject); err != nil {
+		var link store.DecisionLink
+		if in.Parent != 0 {
+			if link, err = parentLink(ctx, tx, p.TenantID, s, in); err != nil {
+				return err
+			}
+		}
+		if d, err = tx.InsertDecisionUnder(ctx, p.TenantID, s.ID, task, in, link, p.Subject); err != nil {
 			return err
 		}
 		if in.Card != 0 {
@@ -109,16 +118,68 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := record(ctx, tx, p, s.ID, entity, sdd.EvDecision, decisionDetail(d, "added")); err != nil {
 			return err
 		}
-		if in.Replaces == 0 {
-			return nil
+		if in.Replaces != 0 {
+			if err := tx.RetireDecision(ctx, p.TenantID, old.ID, d.ID, ""); err != nil {
+				return err
+			}
+			old.ReplacedBy = d.ID
+			if err := record(ctx, tx, p, s.ID, decisionEntity(s, old), sdd.EvDecision, decisionDetail(old, "replaced")); err != nil {
+				return err
+			}
 		}
-		if err := tx.RetireDecision(ctx, p.TenantID, old.ID, d.ID, ""); err != nil {
-			return err
-		}
-		old.ReplacedBy = d.ID
-		return record(ctx, tx, p, s.ID, decisionEntity(s, old), sdd.EvDecision, decisionDetail(old, "replaced"))
+		d, err = decisionOf(ctx, tx, p.TenantID, s, d.ID)
+		return err
 	})
 	return d, err
+}
+
+// parentLink checks that in.Parent is a live decision of spec s with an option
+// in.ParentOption (an option id) and that the new decision does not replace it.
+// A parent is set only at creation, so the tree has no loops and no depth cap.
+func parentLink(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, in sdd.DecisionInput) (store.DecisionLink, error) {
+	parent, err := tx.GetDecision(ctx, t, in.Parent)
+	if err != nil {
+		return store.DecisionLink{}, err
+	}
+	if err := replaceable(parent, s); err != nil {
+		return store.DecisionLink{}, err
+	}
+	if parent.OptionIndex(in.ParentOption) < 0 {
+		return store.DecisionLink{}, fmt.Errorf("%w: decision %d has no option id %d (option_ids %v)", sdd.ErrInvalid, parent.ID, in.ParentOption, parent.OptionIDs)
+	}
+	if in.Replaces == 0 && in.Chosen < 0 {
+		return store.DecisionLink{Parent: parent.ID, ParentOption: in.ParentOption}, nil
+	}
+	ds, err := decisionsOf(ctx, tx, t, s)
+	if err != nil {
+		return store.DecisionLink{}, err
+	}
+	if in.Replaces != 0 && inBranch(ds, in.Replaces, parent.ID) {
+		return store.DecisionLink{}, fmt.Errorf("%w: a decision cannot be a follow-up inside the branch of the one it replaces", sdd.ErrInvalid)
+	}
+	if in.Chosen >= 0 { // an import would be answered inside a locked branch
+		if p, err := pick(ds, parent.ID); err != nil || p.Locked || p.ChosenID() != in.ParentOption {
+			return store.DecisionLink{}, fmt.Errorf("%w: a follow-up of decision %d option %d is locked until that option is chosen, so it cannot be imported as decided", sdd.ErrConflict, parent.ID, in.ParentOption)
+		}
+	}
+	return store.DecisionLink{Parent: parent.ID, ParentOption: in.ParentOption}, nil
+}
+
+// decisionsOf returns the decisions of spec s (its tasks' too) with State and
+// Locked filled in; every read of decisions in the engine goes through it.
+func decisionsOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) ([]sdd.Decision, error) {
+	ds, err := tx.ListDecisions(ctx, t, s.ID)
+	sdd.MarkLocked(ds)
+	return ds, err
+}
+
+// decisionOf returns decision id of spec s with State and Locked filled in.
+func decisionOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, id int64) (sdd.Decision, error) {
+	ds, err := decisionsOf(ctx, tx, t, s)
+	if err != nil {
+		return sdd.Decision{}, err
+	}
+	return pick(ds, id)
 }
 
 // Decide chooses an option of an existing decision (choosing again changes
@@ -148,20 +209,33 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
 			return err
 		}
-		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
+		ds, err := decisionsOf(ctx, tx, p.TenantID, s)
+		if err != nil {
+			return err
+		}
+		if d, err = pick(ds, id); err != nil {
 			return err
 		}
 		if d.Retired() {
 			return fmt.Errorf("%w: decision %d is %s", sdd.ErrConflict, id, retiredState(d))
 		}
 		op := "decided"
-		if p.Agent != "" && (in.Chosen != nil || in.Answer != "") {
+		agentAnswer := p.Agent != "" && (in.Chosen != nil || in.Answer != "")
+		if agentAnswer {
 			if err := agentOwns(ctx, tx, p, s, "decides"); err != nil {
 				return err
 			}
-			if !d.Open() {
-				return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
-			}
+		}
+		answering := in.Chosen != nil || in.Answer != "" || in.Ask != ""
+		if d.Locked && answering {
+			parent, _ := pick(ds, d.Parent)
+			return fmt.Errorf("%w: decision %d is locked until decision %d has option %d chosen", sdd.ErrConflict, id, parent.ID, d.ParentOption)
+		}
+		if agentAnswer && !d.Open() {
+			return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
+		}
+		if err := frozen(s, d, in); err != nil {
+			return err
 		}
 		switch {
 		case in.Chosen != nil:
@@ -186,8 +260,8 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 		case in.ReplacedBy != 0:
-			if in.ReplacedBy == id {
-				return fmt.Errorf("%w: a decision cannot replace itself", sdd.ErrInvalid)
+			if inBranch(ds, id, in.ReplacedBy) {
+				return fmt.Errorf("%w: a decision cannot be replaced by itself or one of its follow-ups", sdd.ErrInvalid)
 			}
 			target, err := tx.GetDecision(ctx, p.TenantID, in.ReplacedBy)
 			if err != nil {
@@ -206,12 +280,53 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 				return err
 			}
 		}
-		if d, err = tx.GetDecision(ctx, p.TenantID, id); err != nil {
+		if d, err = decisionOf(ctx, tx, p.TenantID, s, id); err != nil {
 			return err
 		}
 		return record(ctx, tx, p, s.ID, decisionEntity(s, d), sdd.EvDecision, decisionDetail(d, op))
 	})
 	return d, err
+}
+
+// inBranch reports whether decision id is root or one of its follow-ups at any
+// depth; retiring root would lock such a decision for good.
+func inBranch(ds []sdd.Decision, root, id int64) bool {
+	for hops := 0; id != 0 && hops <= len(ds); hops++ {
+		if id == root {
+			return true
+		}
+		d, err := pick(ds, id)
+		if err != nil {
+			return false
+		}
+		id = d.Parent
+	}
+	return false
+}
+
+// pick returns the decision with id from ds.
+func pick(ds []sdd.Decision, id int64) (sdd.Decision, error) {
+	for _, d := range ds {
+		if d.ID == id {
+			return d, nil
+		}
+	}
+	return sdd.Decision{}, sdd.NotFound("decision %d", id)
+}
+
+// frozen refuses with sdd.ErrConflict an action that changes the answer of a
+// decided decision unless the spec is a draft or in review; retiring a decided
+// decision (replaced_by, withdraw, or replaces on decision_add) changes it too.
+// A first answer, the same choice again, and retiring an open decision are
+// allowed.
+func frozen(s sdd.Spec, d sdd.Decision, in sdd.DecideInput) error {
+	if d.Chosen < 0 && d.Answer == "" || s.Status == sdd.SpecDraft || s.Status == sdd.SpecReview {
+		return nil
+	}
+	if (in.Chosen != nil && *in.Chosen != d.Chosen) || (in.Answer != "" && in.Answer != d.Answer) || in.ReplacedBy != 0 || in.Withdraw {
+		return fmt.Errorf("%w: answers are frozen once the spec is approved (decision %d is decided)", sdd.ErrConflict, d.ID)
+	}
+	return nil
 }
 
 func retiredState(d sdd.Decision) string {
@@ -265,7 +380,7 @@ func (e *Engine) ListDecisions(ctx context.Context, p sdd.Principal, f sdd.Decis
 		if err != nil {
 			return err
 		}
-		out, err = tx.ListDecisions(ctx, p.TenantID, s.ID)
+		out, err = decisionsOf(ctx, tx, p.TenantID, s)
 		return err
 	})
 	if err != nil || f.Open == nil {
