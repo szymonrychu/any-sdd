@@ -9,7 +9,8 @@ import (
 )
 
 // fillTreeHint sets where a follow-up hangs (the parent option) and, when it
-// is locked, what unlocks it.
+// is locked, what unlocks it: the nearest ancestor that can be answered now
+// (a locked parent waits for one higher up) and its option on the way down.
 func fillTreeHint(v *decisionView, d sdd.Decision, byID map[int64]sdd.Decision) {
 	parent, ok := byID[d.Parent]
 	if d.Parent == 0 || !ok {
@@ -17,14 +18,25 @@ func fillTreeHint(v *decisionView, d sdd.Decision, byID map[int64]sdd.Decision) 
 	}
 	v.ParentOpt = parent.OptionText(d.ParentOption)
 	v.FollowUp = sdd.FollowUpLine(d, byID)
-	switch {
-	case d.Locked && parent.Retired():
-		v.Unlocks = "Stays locked: decision " + strconv.FormatInt(d.Parent, 10) + " was replaced or withdrawn"
-	case d.Locked:
-		v.Unlocks = "Unlocks when decision " + strconv.FormatInt(d.Parent, 10) + " is answered"
-		if v.ParentOpt != "" {
-			v.Unlocks += ": " + v.ParentOpt
+	if !d.Locked {
+		return
+	}
+	below, blocker := d, parent
+	for hops := 0; blocker.Locked && !blocker.Retired() && hops < len(byID); hops++ {
+		up, ok := byID[blocker.Parent]
+		if blocker.Parent == 0 || !ok {
+			break
 		}
+		below, blocker = blocker, up
+	}
+	id := strconv.FormatInt(blocker.ID, 10)
+	if blocker.Retired() {
+		v.Unlocks = "Stays locked: decision " + id + " was replaced or withdrawn"
+		return
+	}
+	v.Unlocks = "Unlocks when decision " + id + " is answered"
+	if o := blocker.OptionText(below.ParentOption); o != "" {
+		v.Unlocks += ": " + o
 	}
 }
 

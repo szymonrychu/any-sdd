@@ -154,3 +154,14 @@ func TestFollowUpOfARetiredParentSaysItStaysLocked(t *testing.T) {
 		t.Errorf("a follow-up of a withdrawn parent promises to unlock:\n%s", body)
 	}
 }
+
+func TestADeepLockedFollowUpNamesTheDecisionThatCanBeAnsweredNow(t *testing.T) {
+	_, body := get(t, start(t, newTreeService(sdd.SpecReview), local())+"/specs/alpha/approvals")
+	// 4 hangs under 2, which is itself locked until 1 is answered with "own"
+	wantAll(t, body, `id="dl-4"><b>Locked.</b> Unlocks when decision 1 is answered: own.`)
+}
+
+func TestATreeItemIsDescribedByItsStateAndLock(t *testing.T) {
+	_, body := get(t, start(t, newTreeService(sdd.SpecReview), local())+"/specs/alpha/approvals")
+	wantAll(t, body, `aria-describedby="ds-1"`, `aria-describedby="ds-2 dl-2"`, `id="ds-2"`, `id="dl-2"`)
+}
