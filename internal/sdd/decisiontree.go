@@ -1,5 +1,7 @@
 package sdd
 
+import "strconv"
+
 // Decision states, the value of Decision.State.
 const (
 	DecisionOpen    = "open"
@@ -85,4 +87,28 @@ func MarkLocked(ds []Decision) {
 			d.State = DecisionOpen
 		}
 	}
+}
+
+// DecisionsByID indexes ds by decision id.
+func DecisionsByID(ds []Decision) map[int64]Decision {
+	m := make(map[int64]Decision, len(ds))
+	for _, d := range ds {
+		m[d.ID] = d
+	}
+	return m
+}
+
+// FollowUpLine says which parent option follow-up d hangs under, e.g.
+// "Follow-up of decision 3 (alpine)", or "" for a root.
+func FollowUpLine(d Decision, byID map[int64]Decision) string {
+	if d.Parent == 0 {
+		return ""
+	}
+	line := "Follow-up of decision " + strconv.FormatInt(d.Parent, 10)
+	if p, ok := byID[d.Parent]; ok {
+		if o := p.OptionText(d.ParentOption); o != "" {
+			line += " (" + o + ")"
+		}
+	}
+	return line
 }

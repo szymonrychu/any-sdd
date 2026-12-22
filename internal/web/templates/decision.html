@@ -16,7 +16,7 @@
 </form>{{end}}{{end}}
 {{define "decision"}}{{$d := .Link}}<section class="panel decision{{if $d.Locked}} locked{{end}}" id="decision-{{$d.ID}}">
 <p><b>Decision {{$d.ID}}</b> <span class="badge {{if or $d.Withdrawn $d.Locked}}blocked{{else if $d.Open}}review{{else}}done{{end}}">{{if $d.Withdrawn}}withdrawn{{else if $d.Locked}}locked{{else if $d.Open}}open{{else}}answered{{end}}</span>{{with $d.Task}} <span class="muted">on {{.}}</span>{{end}}{{with $d.Replaces}} <span class="muted">replaces decision{{if gt (len .) 1}}s{{end}}{{range $i, $id := .}}{{if $i}},{{end}} {{$id}}{{end}}</span>{{end}}</p>
-{{with $d.Parent}}<p class="muted dhint">Follow-up of decision {{.}}{{with $d.ParentOpt}} ({{.}}){{end}}</p>
+{{with $d.FollowUp}}<p class="muted dhint">{{.}}</p>
 {{end}}<p id="dq-{{$d.ID}}">{{$d.Question}}</p>
 {{if $d.Withdrawn}}<p class="muted">This question was withdrawn.</p>
 {{else if $d.Locked}}<p class="muted"><b>Locked.</b> {{$d.Unlocks}}.{{if or $d.Answer $d.ChosenText}} Answer kept from earlier, not in effect: {{$d.ChosenText}}.{{end}}</p>

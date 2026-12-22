@@ -16,6 +16,7 @@ func fillTreeHint(v *decisionView, d sdd.Decision, byID map[int64]sdd.Decision) 
 		return
 	}
 	v.ParentOpt = parent.OptionText(d.ParentOption)
+	v.FollowUp = sdd.FollowUpLine(d, byID)
 	switch {
 	case d.Locked && parent.Retired():
 		v.Unlocks = "Stays locked: decision " + strconv.FormatInt(d.Parent, 10) + " was replaced or withdrawn"
@@ -40,22 +41,18 @@ type decisionForest struct {
 // order, then id), to any depth. A follow-up whose parent is retired or
 // unknown is shown as a root. Retired decisions are kept apart.
 func newForest(ds []sdd.Decision, canChange bool) *decisionForest {
-	byID := make(map[int64]sdd.Decision, len(ds))
-	for _, d := range ds {
-		byID[d.ID] = d
-	}
+	byID := sdd.DecisionsByID(ds)
 	slices.SortFunc(ds, func(a, b sdd.Decision) int { return int(a.ID - b.ID) })
 	f := &decisionForest{}
 	views := map[int64]*decisionView{}
 	kids := map[int64][]sdd.Decision{}
 	for _, d := range ds {
-		v := newDecisionView(d, canChange)
+		v := newDecisionView(d, canChange, byID)
 		if d.Retired() {
 			f.Retired = append(f.Retired, v)
 			continue
 		}
 		_, v.Replaces, _ = sdd.ResolveDecision(byID, d.ID)
-		fillTreeHint(v, d, byID)
 		views[d.ID] = v
 		if p, ok := byID[d.Parent]; ok && d.Parent != 0 && !p.Retired() {
 			kids[d.Parent] = append(kids[d.Parent], d)

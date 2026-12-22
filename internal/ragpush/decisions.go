@@ -62,7 +62,7 @@ func decisionState(d sdd.Decision) string {
 func decisionBlock(d sdd.Decision, replaces []int64, byID map[int64]sdd.Decision) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "**Decision %d (%s):** %s\n\n", d.ID, decisionState(d), d.Question)
-	if line := followUpLine(d, byID); line != "" {
+	if line := sdd.FollowUpLine(d, byID); line != "" {
 		b.WriteString(line + ".\n\n")
 	}
 	if len(replaces) > 0 {
@@ -97,10 +97,7 @@ func decisionBlock(d sdd.Decision, replaces []int64, byID map[int64]sdd.Decision
 // renderDecisionIndex lists every decision of the spec and its tasks, placed
 // in a document or not, so each is searchable.
 func renderDecisionIndex(ds []sdd.Decision) string {
-	byID := make(map[int64]sdd.Decision, len(ds))
-	for _, d := range ds {
-		byID[d.ID] = d
-	}
+	byID := sdd.DecisionsByID(ds)
 	if len(ds) == 0 {
 		return ""
 	}
@@ -112,7 +109,7 @@ func renderDecisionIndex(ds []sdd.Decision) string {
 			fmt.Fprintf(&b, " on %s", d.Task)
 		}
 		fmt.Fprintf(&b, ": %s", d.Question)
-		if line := followUpLine(d, byID); line != "" {
+		if line := sdd.FollowUpLine(d, byID); line != "" {
 			fmt.Fprintf(&b, " (%s)", line)
 		}
 		if d.Chosen >= 0 {
@@ -123,19 +120,4 @@ func renderDecisionIndex(ds []sdd.Decision) string {
 		b.WriteString("\n")
 	}
 	return b.String()
-}
-
-// followUpLine says which parent option a follow-up decision hangs under
-// ("" for a root), so a reader of the text sees the tree.
-func followUpLine(d sdd.Decision, byID map[int64]sdd.Decision) string {
-	if d.Parent == 0 {
-		return ""
-	}
-	line := "Follow-up of decision " + strconv.FormatInt(d.Parent, 10)
-	if p, ok := byID[d.Parent]; ok {
-		if o := p.OptionText(d.ParentOption); o != "" {
-			line += " (" + o + ")"
-		}
-	}
-	return line
 }

@@ -144,11 +144,11 @@ try {
   await tp.keyboard.press("ArrowRight");
   if ((await level()) !== "2") failures.push(`tree: ArrowRight on an expanded item did not move to the first child (level ${await level()})`);
   // Left on an expanded item collapses it first, then moves to the parent (APG treeview)
+  // (the seeded level-2 item always has a child)
   await tp.keyboard.press("ArrowLeft");
-  if ((await level()) === "2") {
-    if ((await tp.evaluate(() => document.activeElement.getAttribute("aria-expanded"))) === "true") failures.push("tree: ArrowLeft on an expanded item did not collapse it");
-    await tp.keyboard.press("ArrowLeft");
-  }
+  const collapsed = await tp.evaluate(() => [document.activeElement.getAttribute("aria-level"), document.activeElement.getAttribute("aria-expanded")].join(" "));
+  if (collapsed !== "2 false") failures.push(`tree: ArrowLeft on an expanded item did not collapse it in place (level, expanded: ${collapsed})`);
+  await tp.keyboard.press("ArrowLeft");
   if ((await level()) !== "1") failures.push("tree: ArrowLeft did not move to the parent");
   await tp.keyboard.press("Enter");
   if ((await tp.locator("[role=treeitem]").first().getAttribute("aria-expanded")) !== "false") failures.push("tree: Enter did not collapse");
@@ -172,6 +172,19 @@ try {
     if (step !== "?theme=epaper") await page.goto(base + "/", { waitUntil: "networkidle" });
     const got = await epaper();
     if (JSON.stringify(got) !== JSON.stringify(want)) failures.push(`e-paper ${step}: got ${JSON.stringify(got)}, want ${JSON.stringify(want)}`);
+  }
+  // decision views on e-paper: no visible text under 16px (S-88)
+  for (const path of [`/specs/${spec}/approvals`, `/specs/${spec}/decisions/step`]) {
+    await page.goto(base + path, { waitUntil: "networkidle" });
+    const small = await page.evaluate(() => {
+      const out = [];
+      for (const el of document.querySelectorAll(".dtree *, .decision *, .decision, .stepcrumbs *, .lockedlist *")) {
+        const own = Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== "");
+        if (own && el.getClientRects().length > 0 && parseFloat(getComputedStyle(el).fontSize) < 16) out.push(`${el.tagName.toLowerCase()}.${el.className} ${getComputedStyle(el).fontSize}`);
+      }
+      return out.slice(0, 5);
+    });
+    if (small.length) failures.push(`e-paper ${path}: text under 16px: ${small.join(", ")}`);
   }
   await ctx.close();
   const more = await browser.newContext({ viewport: { width: 1280, height: 800 }, contrast: "more" });

@@ -65,7 +65,15 @@ func TestChangeAnswerOnlyWhileDraftOrReview(t *testing.T) {
 		if got := strings.Contains(body, "Change answer"); got != want {
 			t.Errorf("status %s: Change answer shown = %v, want %v", status, got, want)
 		}
-		wantAll(t, body, `action="/specs/alpha/decisions/1"`, "Answer: <b>x</b>") // the open one keeps its form
+	}
+}
+
+func TestAnOpenDecisionKeepsItsFormInEveryStatus(t *testing.T) {
+	for _, status := range []sdd.SpecStatus{sdd.SpecDraft, sdd.SpecReview, sdd.SpecApproved, sdd.SpecInProgress, sdd.SpecDone} {
+		_, body := get(t, start(t, newTreeService(status), local())+"/specs/alpha/approvals")
+		if !strings.Contains(body, `action="/specs/alpha/decisions/1"`) {
+			t.Errorf("status %s: the open decision has no form", status)
+		}
 	}
 }
 
@@ -99,12 +107,15 @@ func TestStepAfterAnsweringMovesToTheUnlockedFollowUp(t *testing.T) {
 	wantAll(t, body, "Decision 2", "Which base?", "Follow-up of decision 1 (own)")
 }
 
-func TestStepWithNothingOpenAndUnknownDecision(t *testing.T) {
+func TestStepWithNothingOpenSaysSo(t *testing.T) {
 	f := newTreeService(sdd.SpecReview)
 	f.decisions = f.decisions[4:]
-	base := start(t, f, local())
-	_, body := get(t, base+"/specs/alpha/decisions/step")
+	_, body := get(t, start(t, f, local())+"/specs/alpha/decisions/step")
 	wantAll(t, body, "No open decisions", "Whole tree")
+}
+
+func TestStepUnknownDecisionIsNotFound(t *testing.T) {
+	base := start(t, newTreeService(sdd.SpecReview), local())
 	if resp, _ := get(t, base+"/specs/alpha/decisions/step?d=99"); resp.StatusCode != http.StatusNotFound {
 		t.Errorf("unknown decision: status %d", resp.StatusCode)
 	}

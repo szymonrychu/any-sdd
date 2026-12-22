@@ -34,6 +34,7 @@ type decisionView struct {
 	Locked      bool
 	Parent      int64
 	ParentOpt   string // text of the parent option this one hangs under
+	FollowUp    string // "Follow-up of decision N (option)", "" for a root
 	Unlocks     string // for a locked decision: what unlocks it
 	CanChange   bool   // an answered decision may change: the spec is draft or review
 	Level       int
@@ -49,7 +50,9 @@ type decisionView struct {
 	DecidedAt   *time.Time
 }
 
-func newDecisionView(d sdd.Decision, canChange bool) *decisionView {
+// newDecisionView builds the view of d; byID (the decisions of its spec) gives
+// its place in the tree.
+func newDecisionView(d sdd.Decision, canChange bool, byID map[int64]sdd.Decision) *decisionView {
 	v := &decisionView{ID: d.ID, Spec: d.Spec, Task: d.Task, Question: d.Question, Open: d.Open(), Locked: d.Locked, Parent: d.Parent, CanChange: canChange, Withdrawn: d.Withdrawn, ReplacedBy: d.ReplacedBy,
 		Answer: d.Answer, InfoRequest: d.InfoRequest, ChosenText: d.Answer, Note: d.Note, DecidedBy: d.DecidedBy, DecidedAt: d.DecidedAt}
 	for i, o := range d.Options {
@@ -58,6 +61,7 @@ func newDecisionView(d sdd.Decision, canChange bool) *decisionView {
 			v.ChosenText = o
 		}
 	}
+	fillTreeHint(v, d, byID)
 	return v
 }
 
@@ -107,8 +111,7 @@ func bodyParts(body string, env bodyEnv) []bodyPart {
 			text += part.Text
 		case ok:
 			flush()
-			v := newDecisionView(d, env.canChange)
-			fillTreeHint(v, d, env.decisions)
+			v := newDecisionView(d, env.canChange, env.decisions)
 			v.Replaces = replaces
 			out = append(out, bodyPart{Decision: v})
 		default:
@@ -125,11 +128,7 @@ func (h *handler) decisionsByID(r *http.Request, p sdd.Principal, spec string) (
 	if err != nil {
 		return nil, err
 	}
-	m := make(map[int64]sdd.Decision, len(ds))
-	for _, d := range ds {
-		m[d.ID] = d
-	}
-	return m, nil
+	return sdd.DecisionsByID(ds), nil
 }
 
 // decisionAnswer records the chosen option, an own answer or a request for
