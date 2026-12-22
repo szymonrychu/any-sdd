@@ -175,15 +175,19 @@ func TestAnEndedOrFailedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) 
 	}
 }
 
-func TestAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
+func TestACreateWithAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	if _, err := e.CreateSpec(t.Context(), writer, sdd.SpecInput{Name: "t", Title: "T", Labels: []string{"wake:Bad Name"}}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("create err = %v, want invalid", err)
+	}
+}
+
+func TestALabelsPatchWithAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
 	e := wakeEngine(t, "kagent/implementor")
 	draftWith(t, e)
 	bad := []string{"wake:Bad Name"}
 	if _, err := e.UpdateSpec(t.Context(), writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
 		t.Fatalf("update err = %v, want invalid", err)
-	}
-	if _, err := e.CreateSpec(t.Context(), writer, sdd.SpecInput{Name: "t", Title: "T", Labels: bad}); !errors.Is(err, sdd.ErrInvalid) {
-		t.Fatalf("create err = %v, want invalid", err)
 	}
 }
 
@@ -249,9 +253,5 @@ func TestAMalformedStoredWakeLabelDoesNotBlockATitleEdit(t *testing.T) {
 	title := "New title"
 	if s, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Title: &title}); err != nil || s.Title != title {
 		t.Fatalf("title edit = %+v, %v", s, err)
-	}
-	bad := []string{"wake:Bad Name"}
-	if _, err := e.UpdateSpec(ctx, writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
-		t.Fatalf("labels err = %v, want invalid", err)
 	}
 }

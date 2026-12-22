@@ -121,7 +121,7 @@ func validLabels(labels []string) error {
 // label must not block other edits; WakeAgentOf treats it as none.
 func ValidWakeLabels(labels []string) error {
 	for _, l := range labels {
-		if name, ok := strings.CutPrefix(l, WakeLabel); ok && name != "none" && !ValidAgent(name) {
+		if _, isWake, ok := parseWakeLabel(l); isWake && !ok {
 			return invalid("label %q: wake: takes none or an agent name such as namespace/name", l)
 		}
 	}
