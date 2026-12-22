@@ -11,7 +11,7 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/store"
 )
 
-// specLink is the page of spec name for wake messages and approval errors:
+// specLink is the page of spec name for approval errors:
 // notify.spec_url with {spec} replaced, else server.public_url + /specs/<name>,
 // else "" (no link).
 func (e *Engine) specLink(name string) string {

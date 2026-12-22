@@ -148,15 +148,19 @@ func TestReadyIsRecordedOnceWhenTheLastOpenDecisionIsAnswered(t *testing.T) {
 	}
 }
 
-func TestReadyCarriesTheDecisionAndTheAgent(t *testing.T) {
+func TestReadyNamesTheDecisionOnTheSpec(t *testing.T) {
 	e, _ := newEngine(t)
 	inProgress(t, e)
 	a := newDecision(t, e, "s", "a?")
 	must(choose(t, e, a.ID, 0))
+	var ready []sdd.Event
 	for _, ev := range must(e.History(t.Context(), approver, sdd.HistoryFilter{Spec: "s", Limit: 1000})) {
-		if ev.Detail["op"] == "ready" && (ev.Detail["decision"] != strconv.FormatInt(a.ID, 10) || ev.Entity.Type != sdd.NodeSpec) {
-			t.Errorf("ready event = %+v", ev)
+		if ev.Kind == sdd.EvDecision && ev.Detail["op"] == "ready" {
+			ready = append(ready, ev)
 		}
+	}
+	if len(ready) != 1 || ready[0].Detail["decision"] != strconv.FormatInt(a.ID, 10) || ready[0].Entity.Type != sdd.NodeSpec {
+		t.Errorf("ready events = %+v, want one on the spec naming decision %d", ready, a.ID)
 	}
 }
 
