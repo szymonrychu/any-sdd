@@ -6,13 +6,13 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-const subscriptionSelect = `SELECT u.id, u.spec_id, s.name, u.agent, u.session, u.origin, u.level, u.state, u.cursor, u.pending_from, u.pending_to,
+const subscriptionSelect = `SELECT u.id, u.spec_id, s.name, u.agent, u.session, u.origin, u.level, u.state, u.cursor, u.woke_to, u.pending_from, u.pending_to,
 	u.attempts, u.last_delivered_at, u.last_error, u.created_by, u.created_at
 	FROM subscriptions u JOIN specs s ON s.tenant_id = u.tenant_id AND s.id = u.spec_id WHERE u.tenant_id = ?`
 
 func scanSubscription(r scanner) (sdd.Subscription, error) {
 	var u sdd.Subscription
-	err := r.Scan(&u.ID, &u.SpecID, &u.Spec, &u.Agent, &u.Session, &u.Origin, &u.Level, &u.State, &u.Cursor, &u.PendingFrom, &u.PendingTo,
+	err := r.Scan(&u.ID, &u.SpecID, &u.Spec, &u.Agent, &u.Session, &u.Origin, &u.Level, &u.State, &u.Cursor, &u.WokeTo, &u.PendingFrom, &u.PendingTo,
 		&u.Attempts, nullTS{&u.LastDeliveredAt}, &u.LastError, &u.CreatedBy, ts{&u.CreatedAt})
 	return u, err
 }
@@ -28,7 +28,7 @@ func (tx *Tx) SpecLastSeq(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) 
 // reuses it: the session, level and origin are replaced, the state is active
 // again, the error and the backoff are cleared, and the cursor and any pending
 // batch stay unless the subscription had ended, which starts it afresh at
-// cursor. An origin of sdd.OriginReview is create-if-absent: an active
+// cursor with woke_to 0. An origin of sdd.OriginReview is create-if-absent: an active
 // subscription of that agent is returned unchanged (session, level, origin,
 // cursor and all); an ended or failed one is restarted with that origin.
 func (tx *Tx) UpsertSubscription(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, agent, session, origin string, level int, cursor int64, by string) (sdd.Subscription, error) {
@@ -40,6 +40,7 @@ func (tx *Tx) UpsertSubscription(ctx context.Context, t sdd.TenantID, spec sdd.S
 		origin = CASE WHEN `+keep+` THEN subscriptions.origin ELSE excluded.origin END,
 		level = CASE WHEN `+keep+` THEN subscriptions.level ELSE excluded.level END,
 		cursor = CASE WHEN subscriptions.state = 'ended' THEN excluded.cursor ELSE subscriptions.cursor END,
+		woke_to = CASE WHEN subscriptions.state = 'ended' THEN 0 ELSE subscriptions.woke_to END,
 		pending_from = CASE WHEN subscriptions.state = 'ended' THEN 0 ELSE subscriptions.pending_from END,
 		pending_to = CASE WHEN subscriptions.state = 'ended' THEN 0 ELSE subscriptions.pending_to END,
 		state = 'active',
@@ -107,13 +108,13 @@ func (tx *Tx) StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64)
 	return n == 1, err
 }
 
-// FinishBatch moves the cursor to to and clears the batch and the backoff when
+// FinishBatch moves the cursor and woke_to to to and clears the batch and the backoff when
 // the pending batch still ends at to. The session becomes newSession only when
 // the row still holds readSession, so a later subscribe keeps its session.
 func (tx *Tx) FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string) (bool, error) {
-	n, err := tx.exec(ctx, `UPDATE subscriptions SET cursor = ?, pending_from = 0, pending_to = 0, attempts = 0, next_attempt_at = 0,
+	n, err := tx.exec(ctx, `UPDATE subscriptions SET cursor = ?, woke_to = ?, pending_from = 0, pending_to = 0, attempts = 0, next_attempt_at = 0,
 		last_error = '', last_delivered_at = {now}, updated_at = {now}, session = CASE WHEN session = ? THEN ? ELSE session END
-		WHERE tenant_id = ? AND id = ? AND pending_to = ?`, to, readSession, newSession, t, id, to)
+		WHERE tenant_id = ? AND id = ? AND pending_to = ?`, to, to, readSession, newSession, t, id, to)
 	return n == 1, err
 }
 

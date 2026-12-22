@@ -145,3 +145,69 @@ func subscriptionOrigin(t *testing.T, s *store.Store) {
 		t.Errorf("review upsert on a failed subscription = %+v", u)
 	}
 }
+
+func subscriptionWokeTo(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "woketo")
+	var u sdd.Subscription
+	write(t, s, func(tx *store.Tx) (err error) {
+		u, err = tx.UpsertSubscription(ctx, tenantA, sp.ID, "kagent/x", "s1", "", sdd.LevelWork, 2, "alice")
+		return err
+	})
+	if u.WokeTo != 0 {
+		t.Fatalf("new subscription woke_to = %d", u.WokeTo)
+	}
+	// A skipped batch moves the cursor only.
+	write(t, s, func(tx *store.Tx) error {
+		ok, err := tx.AdvanceCursor(ctx, tenantA, u.ID, 2, 5)
+		if err != nil || !ok {
+			t.Fatalf("advance = %v, %v", ok, err)
+		}
+		return nil
+	})
+	finish := func(from, to int64) sdd.Subscription {
+		t.Helper()
+		var got sdd.Subscription
+		write(t, s, func(tx *store.Tx) error {
+			if ok, err := tx.StartBatch(ctx, tenantA, u.ID, from, to); err != nil || !ok {
+				t.Fatalf("start = %v, %v", ok, err)
+			}
+			if ok, err := tx.FinishBatch(ctx, tenantA, u.ID, to, "s1", "s1"); err != nil || !ok {
+				t.Fatalf("finish = %v, %v", ok, err)
+			}
+			var err error
+			got, err = tx.GetSubscription(ctx, tenantA, u.ID)
+			return err
+		})
+		return got
+	}
+	if got := finish(5, 9); got.WokeTo != 9 || got.Cursor != 9 {
+		t.Errorf("after a delivered batch = %+v", got)
+	}
+	write(t, s, func(tx *store.Tx) error {
+		if ok, err := tx.AdvanceCursor(ctx, tenantA, u.ID, 9, 12); err != nil || !ok {
+			t.Fatalf("advance = %v, %v", ok, err)
+		}
+		got, err := tx.GetSubscription(ctx, tenantA, u.ID)
+		if err == nil && (got.WokeTo != 9 || got.Cursor != 12) {
+			t.Errorf("a skipped batch changed woke_to: %+v", got)
+		}
+		return err
+	})
+	write(t, s, func(tx *store.Tx) error { return tx.FailSubscription(ctx, tenantA, u.ID, "boom") })
+	write(t, s, func(tx *store.Tx) error {
+		got, err := tx.UpsertSubscription(ctx, tenantA, sp.ID, "kagent/x", "s2", "", sdd.LevelWork, 20, "alice")
+		if err == nil && got.WokeTo != 9 {
+			t.Errorf("restart of a failed subscription lost woke_to: %+v", got)
+		}
+		return err
+	})
+	write(t, s, func(tx *store.Tx) error { return tx.EndSubscription(ctx, tenantA, u.ID) })
+	write(t, s, func(tx *store.Tx) error {
+		got, err := tx.UpsertSubscription(ctx, tenantA, sp.ID, "kagent/x", "s3", "", sdd.LevelWork, 20, "alice")
+		if err == nil && (got.WokeTo != 0 || got.Cursor != 20) {
+			t.Errorf("restart of an ended subscription = %+v", got)
+		}
+		return err
+	})
+}

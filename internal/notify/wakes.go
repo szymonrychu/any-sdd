@@ -8,37 +8,17 @@ import (
 
 func isLink(k sdd.EventKind) bool { return k == sdd.EvEdgeAdded || k == sdd.EvEdgeRemoved }
 
-// answerOp reports whether ev records an answer to a decision.
-func answerOp(ev sdd.Event) bool {
-	return ev.Kind == sdd.EvDecision && (ev.Detail["op"] == "decided" || ev.Detail["op"] == "answered")
-}
-
 // ownerAnswer is owner input the agent may wait on; it is listed at level 2
 // whatever the spec's status.
 func ownerAnswer(ev sdd.Event) bool {
-	if ev.Kind == sdd.EvApproval {
-		return true
-	}
-	if ev.Kind != sdd.EvDecision {
-		return false
-	}
-	switch ev.Detail["op"] {
-	case "decided", "answered", "info_requested", "ready":
-		return true
-	}
-	return false
+	return ev.Kind == sdd.EvApproval || ev.IsAnswer() || ev.IsReady() || ev.Kind == sdd.EvDecision && ev.Detail["op"] == "info_requested"
 }
 
 // ownerTrigger is the part of ownerAnswer that wakes: a plain answer is only
 // listed (the ready event wakes once the last open decision is answered), a
 // changed answer wakes.
 func ownerTrigger(ev sdd.Event) bool {
-	return ownerAnswer(ev) && (!answerOp(ev) || ev.Detail["changed"] == "true")
-}
-
-// approves reports whether ev is the verdict approve.
-func approves(ev sdd.Event) bool {
-	return ev.Kind == sdd.EvApproval && ev.Detail["verdict"] == string(sdd.VerdictApprove)
+	return ownerAnswer(ev) && (!ev.IsAnswer() || ev.Detail["changed"] == "true")
 }
 
 func levelTwo(ev sdd.Event) bool {
@@ -100,11 +80,11 @@ func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.E
 		return listed, true
 	}
 	if origin == sdd.OriginReview && (status == sdd.SpecDraft || status == sdd.SpecReview) {
-		return listed, slices.ContainsFunc(listed, approves)
+		return listed, slices.ContainsFunc(listed, sdd.Event.IsApproval)
 	}
 	actionable := status == sdd.SpecApproved || status == sdd.SpecInProgress
 	for _, ev := range listed {
-		if ownerTrigger(ev) || actionable && !answerOp(ev) {
+		if ownerTrigger(ev) || actionable && !ev.IsAnswer() {
 			return listed, true
 		}
 	}

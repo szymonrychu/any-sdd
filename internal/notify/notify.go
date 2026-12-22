@@ -35,7 +35,7 @@ type Source interface {
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
-	WakeContext(ctx context.Context, t sdd.TenantID, spec string, from, to int64) (sdd.WakeContext, error)
+	WakeContext(ctx context.Context, t sdd.TenantID, spec string, wokeTo, to int64) (sdd.WakeContext, error)
 }
 
 // Notifier sends the wakes of every tenant's subscriptions to the any-agents
@@ -153,7 +153,7 @@ func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 }
 
 func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, archived bool) error {
-	wc, err := n.Src.WakeContext(ctx, t, u.Spec, from, to)
+	wc, err := n.Src.WakeContext(ctx, t, u.Spec, u.WokeTo, to)
 	if err != nil {
 		return err
 	}

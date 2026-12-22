@@ -39,6 +39,7 @@ type Subscription struct {
 	Level           int        `json:"level"`
 	State           SubState   `json:"state"`
 	Cursor          int64      `json:"cursor"`
+	WokeTo          int64      `json:"woke_to,omitempty"`
 	PendingFrom     int64      `json:"pending_from,omitempty"`
 	PendingTo       int64      `json:"pending_to,omitempty"`
 	Attempts        int        `json:"attempts,omitempty"`
