@@ -6,13 +6,13 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
 
-const subscriptionSelect = `SELECT u.id, u.spec_id, s.name, u.agent, u.session, u.level, u.state, u.cursor, u.pending_from, u.pending_to,
+const subscriptionSelect = `SELECT u.id, u.spec_id, s.name, u.agent, u.session, u.origin, u.level, u.state, u.cursor, u.pending_from, u.pending_to,
 	u.attempts, u.last_delivered_at, u.last_error, u.created_by, u.created_at
 	FROM subscriptions u JOIN specs s ON s.tenant_id = u.tenant_id AND s.id = u.spec_id WHERE u.tenant_id = ?`
 
 func scanSubscription(r scanner) (sdd.Subscription, error) {
 	var u sdd.Subscription
-	err := r.Scan(&u.ID, &u.SpecID, &u.Spec, &u.Agent, &u.Session, &u.Level, &u.State, &u.Cursor, &u.PendingFrom, &u.PendingTo,
+	err := r.Scan(&u.ID, &u.SpecID, &u.Spec, &u.Agent, &u.Session, &u.Origin, &u.Level, &u.State, &u.Cursor, &u.PendingFrom, &u.PendingTo,
 		&u.Attempts, nullTS{&u.LastDeliveredAt}, &u.LastError, &u.CreatedBy, ts{&u.CreatedAt})
 	return u, err
 }
@@ -25,18 +25,29 @@ func (tx *Tx) SpecLastSeq(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) 
 }
 
 // UpsertSubscription creates the subscription of (spec, agent) at cursor, or
-// reuses it: the session and level are replaced, the state is active again, the
-// error and the backoff are cleared, and the cursor and any pending batch stay
-// unless the subscription had ended, which starts it afresh at cursor.
-func (tx *Tx) UpsertSubscription(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, agent, session string, level int, cursor int64, by string) (sdd.Subscription, error) {
+// reuses it: the session, level and origin are replaced, the state is active
+// again, the error and the backoff are cleared, and the cursor and any pending
+// batch stay unless the subscription had ended, which starts it afresh at
+// cursor. An origin of sdd.OriginReview is create-if-absent: an active
+// subscription of that agent is returned unchanged (session, level, origin,
+// cursor and all); an ended or failed one is restarted with that origin.
+func (tx *Tx) UpsertSubscription(ctx context.Context, t sdd.TenantID, spec sdd.SpecID, agent, session, origin string, level int, cursor int64, by string) (sdd.Subscription, error) {
+	keep := `(excluded.origin = '` + sdd.OriginReview + `' AND subscriptions.state = 'active')`
 	var id int64
-	err := tx.row(ctx, `INSERT INTO subscriptions (tenant_id, spec_id, agent, session, level, cursor, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)
-		ON CONFLICT (tenant_id, spec_id, agent) DO UPDATE SET session = excluded.session, level = excluded.level,
+	err := tx.row(ctx, `INSERT INTO subscriptions (tenant_id, spec_id, agent, session, origin, level, cursor, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (tenant_id, spec_id, agent) DO UPDATE SET
+		session = CASE WHEN `+keep+` THEN subscriptions.session ELSE excluded.session END,
+		origin = CASE WHEN `+keep+` THEN subscriptions.origin ELSE excluded.origin END,
+		level = CASE WHEN `+keep+` THEN subscriptions.level ELSE excluded.level END,
 		cursor = CASE WHEN subscriptions.state = 'ended' THEN excluded.cursor ELSE subscriptions.cursor END,
 		pending_from = CASE WHEN subscriptions.state = 'ended' THEN 0 ELSE subscriptions.pending_from END,
 		pending_to = CASE WHEN subscriptions.state = 'ended' THEN 0 ELSE subscriptions.pending_to END,
-		state = 'active', last_error = '', attempts = 0, next_attempt_at = 0, updated_at = {now} RETURNING id`,
-		t, spec, agent, session, level, cursor, by).Scan(&id)
+		state = 'active',
+		last_error = CASE WHEN `+keep+` THEN subscriptions.last_error ELSE '' END,
+		attempts = CASE WHEN `+keep+` THEN subscriptions.attempts ELSE 0 END,
+		next_attempt_at = CASE WHEN `+keep+` THEN subscriptions.next_attempt_at ELSE 0 END,
+		updated_at = CASE WHEN `+keep+` THEN subscriptions.updated_at ELSE {now} END RETURNING id`,
+		t, spec, agent, session, origin, level, cursor, by).Scan(&id)
 	if err != nil {
 		return sdd.Subscription{}, err
 	}

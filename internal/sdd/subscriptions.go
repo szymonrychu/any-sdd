@@ -20,6 +20,11 @@ const (
 	SubFailed SubState = "failed"
 )
 
+// OriginReview marks the subscription any-sdd creates for a spec's wake agent
+// when the spec moves to review (S-89); a subscription an agent or approver
+// made has the empty origin.
+const OriginReview = "review"
+
 // Subscription asks any-sdd to wake an agent about a spec.
 type Subscription struct {
 	ID              int64      `json:"id"`
@@ -27,6 +32,7 @@ type Subscription struct {
 	Spec            string     `json:"spec"`
 	Agent           string     `json:"agent"`
 	Session         string     `json:"session,omitempty"`
+	Origin          string     `json:"origin,omitempty"`
 	Level           int        `json:"level"`
 	State           SubState   `json:"state"`
 	Cursor          int64      `json:"cursor"`

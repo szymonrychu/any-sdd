@@ -85,7 +85,7 @@ func Fill(t *testing.T, s *store.Store) {
 			if _, err := tx.AppendEvent(ctx, tenant, sp.ID, sdd.Event{Entity: sp.Ref(), Kind: "spec_created", Actor: "alice", Detail: map[string]string{"k": "v"}}); err != nil {
 				return err
 			}
-			if _, err := tx.UpsertSubscription(ctx, tenant, sp.ID, "kagent/x", "s1", sdd.LevelWork, 1, "alice"); err != nil {
+			if _, err := tx.UpsertSubscription(ctx, tenant, sp.ID, "kagent/x", "s1", sdd.OriginReview, sdd.LevelWork, 1, "alice"); err != nil {
 				return err
 			}
 			return tx.SetRAGCursor(ctx, tenant, 1)

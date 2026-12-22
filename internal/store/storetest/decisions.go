@@ -99,3 +99,49 @@ func decisionSetOptions(t *testing.T, s *store.Store) {
 		t.Errorf("decision = %+v", got)
 	}
 }
+
+func subscriptionOrigin(t *testing.T, s *store.Store) {
+	ctx := t.Context()
+	sp := mkSpec(t, s, tenantA, "origin")
+	up := func(session, origin string, level int, cursor int64) sdd.Subscription {
+		t.Helper()
+		var u sdd.Subscription
+		write(t, s, func(tx *store.Tx) (err error) {
+			u, err = tx.UpsertSubscription(ctx, tenantA, sp.ID, "kagent/x", session, origin, level, cursor, "alice")
+			return err
+		})
+		return u
+	}
+	if u := up("s1", sdd.OriginReview, sdd.LevelWatch, 3); u.Origin != sdd.OriginReview || u.Session != "s1" || u.Cursor != 3 {
+		t.Fatalf("review insert = %+v", u)
+	}
+	if u := up("s2", sdd.OriginReview, sdd.LevelDelivery, 9); u.Origin != sdd.OriginReview || u.Session != "s1" || u.Level != sdd.LevelWatch || u.Cursor != 3 {
+		t.Errorf("review upsert on an active subscription changed it: %+v", u)
+	}
+	if u := up("s3", "", sdd.LevelWork, 9); u.Origin != "" || u.Session != "s3" || u.Level != sdd.LevelWork || u.Cursor != 3 {
+		t.Errorf("real subscribe after review = %+v", u)
+	}
+	if u := up("s4", sdd.OriginReview, sdd.LevelWatch, 9); u.Origin != "" || u.Session != "s3" || u.Level != sdd.LevelWork {
+		t.Errorf("review upsert over a real subscription = %+v", u)
+	}
+	write(t, s, func(tx *store.Tx) error {
+		u, err := tx.SubscriptionOf(ctx, tenantA, sp.ID, "kagent/x")
+		if err != nil {
+			return err
+		}
+		return tx.EndSubscription(ctx, tenantA, u.ID)
+	})
+	if u := up("s5", sdd.OriginReview, sdd.LevelWatch, 9); u.Origin != sdd.OriginReview || u.State != sdd.SubActive || u.Session != "s5" || u.Level != sdd.LevelWatch || u.Cursor != 9 {
+		t.Errorf("review upsert on an ended subscription = %+v", u)
+	}
+	write(t, s, func(tx *store.Tx) error {
+		u, err := tx.SubscriptionOf(ctx, tenantA, sp.ID, "kagent/x")
+		if err != nil {
+			return err
+		}
+		return tx.FailSubscription(ctx, tenantA, u.ID, "boom")
+	})
+	if u := up("s6", sdd.OriginReview, sdd.LevelWork, 12); u.State != sdd.SubActive || u.LastError != "" || u.Session != "s6" || u.Cursor != 9 {
+		t.Errorf("review upsert on a failed subscription = %+v", u)
+	}
+}
