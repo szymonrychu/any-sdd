@@ -203,6 +203,10 @@
             }
           ],
           "description": "Pause between dispatcher passes, at least 1s."
+        },
+        "spec_url": {
+          "type": "string",
+          "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name; empty means server.public_url + \"/specs/{spec}\"; no link when both are empty."
         }
       },
       "additionalProperties": false,

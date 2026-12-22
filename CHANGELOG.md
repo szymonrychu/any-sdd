@@ -4,6 +4,8 @@
 
 ### Added
 
+- Approval gate (S-89): `approve` with the verdict approve is refused (conflict) while the spec has open decisions, for persons and agents alike; the error names each open decision with its question and a link (`notify.spec_url`, default `server.public_url` + `/specs/{spec}`). Locked, replaced and withdrawn decisions do not count; reject is not gated.
+- Ready event (S-89): when the last open decision of an approved or in_progress spec is answered or retired, the spec gets one `decision` event with `op` `ready`, recorded in the same transaction; a decision event that changes an earlier answer carries `changed` and `previous`.
 - Schema for the approval gate (S-89): subscriptions carry an `origin` (migration 00012, `review` or empty) and subscriptions return it when set. A `review` origin marks the subscription any-sdd creates for the spec's wake agent when the spec moves to review; the store creates it only if absent and a real subscribe resets it. Nothing else changes yet.
 
 ## v0.28.0 - 2026-12-22
