@@ -187,15 +187,6 @@ func decisionsOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) 
 	return ds, err
 }
 
-// decisionOf returns decision id of spec s with State and Locked filled in.
-func decisionOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, id int64) (sdd.Decision, error) {
-	ds, err := decisionsOf(ctx, tx, t, s)
-	if err != nil {
-		return sdd.Decision{}, err
-	}
-	return pick(ds, id)
-}
-
 // Decide chooses an option of an existing decision (choosing again changes
 // it), records an own answer, marks it replaced by a newer decision of its
 // spec, or withdraws it. Ask stores a request for more information and only an
