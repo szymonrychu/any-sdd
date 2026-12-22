@@ -1,6 +1,7 @@
 package engine_test
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -150,5 +151,38 @@ func TestALabelChangedDuringReviewEndsTheOldAgentsReviewSubscription(t *testing.
 				t.Errorf("subscriptions = %+v, want %s active", subs, tc.want)
 			}
 		})
+	}
+}
+
+func TestAnEndedOrFailedSubscriptionWithoutOriginIsNeverRestarted(t *testing.T) {
+	for _, state := range []sdd.SubState{sdd.SubEnded, sdd.SubFailed} {
+		t.Run(string(state), func(t *testing.T) {
+			e := wakeEngine(t, "kagent/implementor")
+			draftWith(t, e)
+			own := must(e.Subscribe(t.Context(), agentOf("kagent/implementor", "s1"), sdd.SubscribeInput{Spec: "s", Level: sdd.LevelWatch}))
+			if state == sdd.SubEnded {
+				must(e.EndSubscription(t.Context(), agentOf("kagent/implementor", "s1"), own.ID))
+			} else if err := e.FailSubscription(t.Context(), tenantA, own.ID, "boom"); err != nil {
+				t.Fatal(err)
+			}
+			want := subscribers(t, e)["kagent/implementor"]
+			must(e.UpdateSpec(t.Context(), writer, "s", status(sdd.SpecReview)))
+			must(e.Approve(t.Context(), approver, "s", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+			if got := subscribers(t, e)["kagent/implementor"]; got != want || got.State != state {
+				t.Fatalf("subscription = %+v, want it unchanged %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestAWakeLabelThatIsNotNoneOrAnAgentIsRefused(t *testing.T) {
+	e := wakeEngine(t, "kagent/implementor")
+	draftWith(t, e)
+	bad := []string{"wake:Bad Name"}
+	if _, err := e.UpdateSpec(t.Context(), writer, "s", sdd.SpecPatch{Labels: &bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("update err = %v, want invalid", err)
+	}
+	if _, err := e.CreateSpec(t.Context(), writer, sdd.SpecInput{Name: "t", Title: "T", Labels: bad}); !errors.Is(err, sdd.ErrInvalid) {
+		t.Fatalf("create err = %v, want invalid", err)
 	}
 }

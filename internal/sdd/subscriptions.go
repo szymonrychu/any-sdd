@@ -84,16 +84,16 @@ func (in SubscribeInput) WakeLevel() int {
 const WakeLabel = "wake:"
 
 // WakeAgentOf resolves the agent any-sdd subscribes to a spec at review time:
-// the agent of the first valid wake:<agent> label, "" for wake:none, else def.
+// the agent of the first wake: label, "" for wake:none, else def. SpecInput
+// refuses any other wake: label, so a label is always none or a valid agent;
+// a stored one that is not (older data) counts as none.
 func WakeAgentOf(labels []string, def string) string {
 	for _, l := range labels {
-		name, ok := strings.CutPrefix(l, WakeLabel)
-		switch {
-		case !ok:
-		case name == "none":
+		if name, ok := strings.CutPrefix(l, WakeLabel); ok {
+			if ValidAgent(name) {
+				return name
+			}
 			return ""
-		case ValidAgent(name):
-			return name
 		}
 	}
 	return def

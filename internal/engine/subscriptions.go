@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -235,7 +236,9 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 // subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
 // the agent of a wake:<agent> label; none when the config is empty or the
 // label is wake:none) at level 2 with origin review, starting after the
-// spec's last event. An active subscription of that agent is left as it is.
+// spec's last event. A subscription of that agent that has no origin (made by
+// the agent or an approver), whatever its state, is left as it is; so is an
+// active one with origin review.
 // Active origin-review subscriptions of any other agent, left by an earlier
 // label, are ended; subscriptions without that origin are never touched.
 func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
@@ -256,6 +259,11 @@ func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Pri
 	}
 	if agent == "" {
 		return nil
+	}
+	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" {
+		return nil // the agent's or an approver's own subscription, in any state
+	} else if err != nil && !errors.Is(err, sdd.ErrNotFound) {
+		return err
 	}
 	_, err = upsertSubscription(ctx, tx, p, s, agent, "", sdd.OriginReview, sdd.LevelWork)
 	return err
