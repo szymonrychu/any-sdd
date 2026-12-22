@@ -77,16 +77,43 @@ func TestAnOpenDecisionKeepsItsFormInEveryStatus(t *testing.T) {
 	}
 }
 
-func TestStepShowsFirstOpenDecisionWithBreadcrumbAndWholeTreeLink(t *testing.T) {
+// stepAfterRoot is the step page once root 1 has its first option chosen:
+// follow-up 2 is the first open decision, 3 and 4 stay locked.
+func stepAfterRoot(t *testing.T) string {
+	t.Helper()
 	f := newTreeService(sdd.SpecReview)
 	f.decisions[0].Chosen, f.decisions[0].State = 0, "decided"
 	f.decisions[2].Locked, f.decisions[2].State = false, "open"
 	_, body := get(t, start(t, f, local())+"/specs/alpha/decisions/step")
-	wantAll(t, body, "Decision 2", "Which base?", `class="stepcrumbs"`, "Which image?", "<b>own</b>", `action="/specs/alpha/decisions/2"`,
-		`href="/specs/alpha/approvals#decision-2"`, "Whole tree", ">Back<", "2 locked questions", `value="/specs/alpha/decisions/step?after=2"`,
+	return body
+}
+
+func TestStepShowsTheFirstOpenDecision(t *testing.T) {
+	wantAll(t, stepAfterRoot(t), "Decision 2", "Which base?", `action="/specs/alpha/decisions/2"`)
+}
+
+func TestStepShowsTheParentAnswersAsABreadcrumb(t *testing.T) {
+	wantAll(t, stepAfterRoot(t), `class="stepcrumbs"`, "Which image?", "<b>own</b>")
+}
+
+func TestStepLinksTheWholeTree(t *testing.T) {
+	wantAll(t, stepAfterRoot(t), `href="/specs/alpha/approvals#decision-2"`, "Whole tree")
+}
+
+func TestStepAnswerComesBackToTheStepPage(t *testing.T) {
+	wantAll(t, stepAfterRoot(t), ">Back<", `value="/specs/alpha/decisions/step?after=2"`)
+}
+
+func TestStepListsTheLockedQuestionsOpenly(t *testing.T) {
+	body := stepAfterRoot(t)
+	wantAll(t, body, `<section class="lockedlist"`, "2 locked questions",
 		`<a href="/specs/alpha/approvals#decision-3">Decision 3</a>`, `<a href="/specs/alpha/approvals#decision-4">Decision 4</a>`)
-	if !strings.Contains(body, `<section class="lockedlist"`) {
-		t.Errorf("the locked questions are folded away:\n%s", body)
+}
+
+func TestStepOfARootHasNoBreadcrumb(t *testing.T) {
+	_, body := get(t, start(t, newTreeService(sdd.SpecReview), local())+"/specs/alpha/decisions/step")
+	if strings.Contains(body, "stepcrumbs") {
+		t.Errorf("a root has a breadcrumb:\n%s", body)
 	}
 }
 
@@ -95,9 +122,6 @@ func TestStepAfterAnsweringMovesToTheUnlockedFollowUp(t *testing.T) {
 	base := start(t, f, local())
 	_, body := get(t, base+"/specs/alpha/decisions/step")
 	wantAll(t, body, "Decision 1", "Which image?", `value="/specs/alpha/decisions/step?after=1"`)
-	if strings.Contains(body, "stepcrumbs") {
-		t.Errorf("a root has a breadcrumb:\n%s", body)
-	}
 	resp, _ := post(t, base+"/specs/alpha/decisions/1", url.Values{"chosen": {"0"}, "back": {"/specs/alpha/decisions/step?after=1"}}, "tok")
 	loc := resp.Header.Get("Location")
 	if resp.StatusCode != http.StatusSeeOther || !strings.HasPrefix(loc, "/specs/alpha/decisions/step?after=1") {
