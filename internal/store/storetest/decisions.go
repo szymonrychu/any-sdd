@@ -85,10 +85,10 @@ func decisionSetOptions(t *testing.T, s *store.Store) {
 	})
 	var got sdd.Decision
 	write(t, s, func(tx *store.Tx) error {
-		if err := tx.SetDecisionOptions(ctx, tenantA, d.ID, []string{"z", "y"}, []int{3, 2}, -1, 1); err != nil {
+		if err := tx.SetDecisionOptions(ctx, tenantA, d.ID, []string{"z", "y"}, []int{3, 2}, -1, 1, ""); err != nil {
 			return err
 		}
-		if err := tx.SetDecisionOptions(ctx, tenantB, d.ID, []string{"a", "b"}, []int{1, 2}, 0, 0); !errors.Is(err, sdd.ErrNotFound) {
+		if err := tx.SetDecisionOptions(ctx, tenantB, d.ID, []string{"a", "b"}, []int{1, 2}, 0, 0, ""); !errors.Is(err, sdd.ErrNotFound) {
 			t.Errorf("another tenant's decision: %v", err)
 		}
 		var err error

@@ -232,7 +232,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			parent, _ := pick(ds, d.Parent)
 			return fmt.Errorf("%w: decision %d is locked until decision %d has option %d chosen", sdd.ErrConflict, id, parent.ID, d.ParentOption)
 		}
-		if agentAnswer && !d.Open() {
+		if agentAnswer && (d.Chosen >= 0 || d.Answer != "") {
 			return fmt.Errorf("%w: decision %d is already decided", sdd.ErrConflict, id)
 		}
 		if err := frozen(s, d, in); err != nil {
@@ -254,7 +254,7 @@ func (e *Engine) Decide(ctx context.Context, p sdd.Principal, id int64, in sdd.D
 			}
 		case len(in.Options) > 0:
 			op = "options_edited"
-			if err := editOptions(ctx, tx, p.TenantID, ds, d, in.Options); err != nil {
+			if err := editOptions(ctx, tx, p.TenantID, ds, d, in.Options, in.Note); err != nil {
 				return err
 			}
 		case in.Ask != "":
@@ -338,7 +338,7 @@ func frozen(s sdd.Spec, d sdd.Decision, in sdd.DecideInput) error {
 // editOptions replaces the option list of d by edits (kept ids, new ids above
 // every id in use or referenced) and remaps recommended and chosen by option id. It refuses with
 // sdd.ErrConflict to drop the chosen option or one a live follow-up of ds hangs on.
-func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Decision, d sdd.Decision, edits []sdd.OptionEdit) error {
+func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Decision, d sdd.Decision, edits []sdd.OptionEdit, note string) error {
 	// A new id is above every id the decision has and every parent_option that
 	// points at it, retired follow-ups included, so an id is never reused while
 	// something still refers to it.
@@ -379,7 +379,7 @@ func editOptions(ctx context.Context, tx *store.Tx, t sdd.TenantID, ds []sdd.Dec
 		}
 		return slices.Index(ids, d.OptionIDs[i])
 	}
-	return tx.SetDecisionOptions(ctx, t, d.ID, texts, ids, index(d.Recommended), index(d.Chosen))
+	return tx.SetDecisionOptions(ctx, t, d.ID, texts, ids, index(d.Recommended), index(d.Chosen), note)
 }
 
 func retiredState(d sdd.Decision) string {

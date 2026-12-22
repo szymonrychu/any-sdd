@@ -313,6 +313,21 @@ func TestAgentOptionEditsFollowTheAgentRules(t *testing.T) {
 	_, err = e.Decide(ctx, agent, decided.ID, sdd.DecideInput{Options: two})
 	wantErr(t, err, sdd.ErrConflict)
 	must(e.Decide(ctx, agent, open.ID, sdd.DecideInput{Options: two}))
+	locked := must(addUnder(t, e, "s", open.ID, 1)) // never decided, so an owner may edit it
+	must(e.Decide(ctx, agent, locked.ID, sdd.DecideInput{Options: two}))
+}
+
+func TestOptionEditKeepsTheNoteSentWithIt(t *testing.T) {
+	e, _ := newEngine(t)
+	newTask(t, e, "s", "t", 0)
+	d := newDecision(t, e, "s", "q?")
+	two := []sdd.OptionEdit{{ID: 1, Text: "a2"}, {ID: 2, Text: "b"}}
+	if got := must(e.Decide(t.Context(), writer, d.ID, sdd.DecideInput{Options: two, Note: "why"})); got.Note != "why" {
+		t.Errorf("note after an edit with a note = %q", got.Note)
+	}
+	if got := must(e.Decide(t.Context(), writer, d.ID, sdd.DecideInput{Options: two})); got.Note != "why" {
+		t.Errorf("note after an edit without one = %q", got.Note)
+	}
 }
 
 func TestOptionIDsAreNeverReusedWhileReferenced(t *testing.T) {
