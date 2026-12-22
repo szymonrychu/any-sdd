@@ -16,6 +16,7 @@ func TestWakeAgentOf(t *testing.T) {
 		{"label names another agent", []string{"x", "wake:acme/builder"}, "acme/builder"},
 		{"first wake label wins", []string{"wake:none", "wake:acme/builder"}, ""},
 		{"none means nobody", []string{"wake:none"}, ""},
+		{"a malformed first wake label resolves to nobody", []string{"wake:Bad", "wake:acme/builder"}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := sdd.WakeAgentOf(tc.labels, "kagent/implementor"); got != tc.want {
