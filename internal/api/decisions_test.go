@@ -83,4 +83,10 @@ func TestDecisionTreeFieldsPassThrough(t *testing.T) {
 	if svc.got.Parent != 4 || svc.got.ParentOption != 2 {
 		t.Errorf("input = %+v, want parent 4 option 2", svc.got)
 	}
+	if code, out, _ := do(t, http.MethodPost, ts.URL+"/api/v1/decisions/4/decide", `{"options":[{"id":1,"text":"a"},{"text":"c"}]}`); code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, out)
+	}
+	if len(svc.decide.Options) != 2 || svc.decide.Options[0].ID != 1 || svc.decide.Options[1].Text != "c" {
+		t.Errorf("options = %+v", svc.decide.Options)
+	}
 }

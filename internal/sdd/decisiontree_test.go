@@ -73,3 +73,29 @@ func TestDecisionInputParentValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestDecideInputOptionsValidation(t *testing.T) {
+	two := []sdd.OptionEdit{{ID: 1, Text: "a"}, {Text: "b"}}
+	eleven := make([]sdd.OptionEdit, 11)
+	for i := range eleven {
+		eleven[i].Text = "x"
+	}
+	zero := 0
+	for _, tc := range []struct {
+		name string
+		in   sdd.DecideInput
+		ok   bool
+	}{
+		{"keep one add one", sdd.DecideInput{Options: two}, true},
+		{"one option", sdd.DecideInput{Options: two[:1]}, false},
+		{"eleven options", sdd.DecideInput{Options: eleven}, false},
+		{"empty text", sdd.DecideInput{Options: []sdd.OptionEdit{{ID: 1, Text: "a"}, {ID: 2}}}, false},
+		{"duplicate id", sdd.DecideInput{Options: []sdd.OptionEdit{{ID: 1, Text: "a"}, {ID: 1, Text: "b"}}}, false},
+		{"negative id", sdd.DecideInput{Options: []sdd.OptionEdit{{ID: -1, Text: "a"}, {Text: "b"}}}, false},
+		{"with another action", sdd.DecideInput{Options: two, Chosen: &zero}, false},
+	} {
+		if err := tc.in.Validate(); (err == nil) != tc.ok || (err != nil && !errors.Is(err, sdd.ErrInvalid)) {
+			t.Errorf("%s: err = %v", tc.name, err)
+		}
+	}
+}

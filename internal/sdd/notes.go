@@ -74,8 +74,8 @@ type DecisionInput struct {
 
 // DecideInput is one action on a decision: choose an option (Chosen), mark it
 // replaced by another decision of the spec (ReplacedBy), withdraw it, give an
-// own Answer, or Ask for more information. Exactly one of the five is set.
-// Note, when not empty, replaces the stored note.
+// own Answer, Ask for more information, or give the full new list of Options.
+// Exactly one of the six is set. Note, when not empty, replaces the stored note.
 type DecideInput struct {
 	Chosen     *int   `json:"chosen,omitempty"`
 	Answer     string `json:"answer,omitempty"`
@@ -83,6 +83,15 @@ type DecideInput struct {
 	Note       string `json:"note,omitempty"`
 	ReplacedBy int64  `json:"replaced_by,omitempty"`
 	Withdraw   bool   `json:"withdraw,omitempty"`
+	// Options is the whole new option list in order; an entry with an ID keeps
+	// that option, ID 0 adds one.
+	Options []OptionEdit `json:"options,omitempty"`
+}
+
+// OptionEdit is one option in a new option list.
+type OptionEdit struct {
+	ID   int    `json:"id,omitempty"`
+	Text string `json:"text"`
 }
 
 // Validate checks that exactly one action is given and the note fits.
@@ -115,8 +124,14 @@ func (in DecideInput) Validate() error {
 			return err
 		}
 	}
+	if len(in.Options) > 0 {
+		n++
+		if err := validOptionEdits(in.Options); err != nil {
+			return err
+		}
+	}
 	if n != 1 {
-		return invalid("give exactly one of chosen, replaced_by, withdraw, answer and ask")
+		return invalid("give exactly one of chosen, replaced_by, withdraw, answer, ask and options")
 	}
 	return runesBetween("note", in.Note, 0, 8000)
 }
@@ -132,13 +147,8 @@ func (in DecisionInput) Validate() error {
 	if err := runesBetween("question", in.Question, 1, 500); err != nil {
 		return err
 	}
-	if len(in.Options) < 2 || len(in.Options) > 10 {
-		return invalid("a decision has 2 to 10 options")
-	}
-	for _, o := range in.Options {
-		if err := runesBetween("option", o, 1, 500); err != nil {
-			return err
-		}
+	if err := validOptionTexts(in.Options); err != nil {
+		return err
 	}
 	if err := validChoice("recommended", in.Recommended, len(in.Options)); err != nil {
 		return err
@@ -153,6 +163,38 @@ func (in DecisionInput) Validate() error {
 		return invalid("parent and parent_option are both set (positive) or both absent")
 	}
 	return runesBetween("note", in.Note, 0, 8000)
+}
+
+// validOptionTexts checks 2 to 10 options of 1 to 500 runes each.
+func validOptionTexts(texts []string) error {
+	if len(texts) < 2 || len(texts) > 10 {
+		return invalid("a decision has 2 to 10 options")
+	}
+	for _, o := range texts {
+		if err := runesBetween("option", o, 1, 500); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validOptionEdits checks the option texts and that no id is used twice.
+func validOptionEdits(opts []OptionEdit) error {
+	texts := make([]string, len(opts))
+	for i, o := range opts {
+		texts[i] = o.Text
+	}
+	if err := validOptionTexts(texts); err != nil {
+		return err
+	}
+	seen := map[int]bool{}
+	for _, o := range opts {
+		if o.ID < 0 || seen[o.ID] {
+			return invalid("option ids must be positive and used once")
+		}
+		seen[o.ID] = o.ID != 0
+	}
+	return nil
 }
 
 // validChoice allows -1 (none) or an index into n options.
