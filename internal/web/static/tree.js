@@ -52,6 +52,7 @@
     b.tabIndex = -1;
     b.textContent = "Collapse";
     b.addEventListener("click", function () {
+      setCurrent(item); // a click does not focus a button in every browser
       setOpen(item, g.hidden);
     });
     item.insertBefore(b, item.firstChild);

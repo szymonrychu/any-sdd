@@ -1066,7 +1066,8 @@ figure.mermaid { overflow: auto; max-width: 100%; margin: var(--app-space-4) 0; 
 .dtree [role=group][hidden] { display: none; }
 .dtree li { min-width: 0; }
 .dtree li:focus-visible { outline: var(--app-focus-ring-width) solid var(--accent); outline-offset: var(--app-focus-ring-offset); }
-.dtree .decision { margin: var(--app-space-2) 0; overflow-wrap: anywhere; }
+.decision { overflow-wrap: anywhere; min-width: 0; }
+.dtree .decision { margin: var(--app-space-2) 0; }
 .decision.locked { border-style: dashed; color: var(--muted); background: var(--sunk); }
 .dhint { margin: 0; }
 .dtoggle { margin: 0 0 var(--app-space-1); }

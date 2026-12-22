@@ -143,7 +143,12 @@ try {
   await tp.locator("[role=treeitem]").first().focus();
   await tp.keyboard.press("ArrowRight");
   if ((await level()) !== "2") failures.push(`tree: ArrowRight on an expanded item did not move to the first child (level ${await level()})`);
+  // Left on an expanded item collapses it first, then moves to the parent (APG treeview)
   await tp.keyboard.press("ArrowLeft");
+  if ((await level()) === "2") {
+    if ((await tp.evaluate(() => document.activeElement.getAttribute("aria-expanded"))) === "true") failures.push("tree: ArrowLeft on an expanded item did not collapse it");
+    await tp.keyboard.press("ArrowLeft");
+  }
   if ((await level()) !== "1") failures.push("tree: ArrowLeft did not move to the parent");
   await tp.keyboard.press("Enter");
   if ((await tp.locator("[role=treeitem]").first().getAttribute("aria-expanded")) !== "false") failures.push("tree: Enter did not collapse");
