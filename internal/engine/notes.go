@@ -78,12 +78,11 @@ func (e *Engine) AddDecision(ctx context.Context, p sdd.Principal, ref string, i
 		if err := writable(s); err != nil {
 			return err
 		}
-		if in.Replaces != 0 || in.Parent != 0 || s.Status == sdd.SpecApproved || s.Status == sdd.SpecInProgress {
-			// before reading the decision it replaces or follows, and so the
-			// ready count is serialized; see Decide
-			if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
-				return err
-			}
+		// before reading the decision it replaces or follows, so the ready
+		// count is serialized and a new open decision cannot slip past the
+		// approval gate; see Decide
+		if err := tx.LockSpec(ctx, p.TenantID, s.ID); err != nil {
+			return err
 		}
 		before, err := decisionsOf(ctx, tx, p.TenantID, s)
 		if err != nil {
