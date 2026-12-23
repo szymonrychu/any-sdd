@@ -141,7 +141,7 @@ func (e *Engine) CreateTaskTree(ctx context.Context, p sdd.Principal, ref string
 				return err
 			}
 		}
-		out, err = withBlocked(ctx, tx, p.TenantID, out)
+		out, err = withBlocked(ctx, tx, p.TenantID, out, nil) // new tasks have no decisions
 		return err
 	})
 	if err != nil {
@@ -165,7 +165,15 @@ func getTask(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, id sdd.Task
 	if err != nil {
 		return t, err
 	}
-	ts, err := withBlocked(ctx, tx, tenant, []sdd.Task{t})
+	s, err := tx.SpecByName(ctx, tenant, t.Spec)
+	if err != nil {
+		return t, err
+	}
+	ds, err := decisionsOf(ctx, tx, tenant, s)
+	if err != nil {
+		return t, err
+	}
+	ts, err := withBlocked(ctx, tx, tenant, []sdd.Task{t}, ds)
 	return ts[0], err
 }
 
@@ -265,7 +273,11 @@ func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilte
 		if out, err = tx.ListTasks(ctx, p.TenantID, q); err != nil {
 			return err
 		}
-		out, err = withBlocked(ctx, tx, p.TenantID, out)
+		ds, err := decisionsOfTasks(ctx, tx, p.TenantID, out)
+		if err != nil {
+			return err
+		}
+		out, err = withBlocked(ctx, tx, p.TenantID, out, ds)
 		return err
 	})
 	if err != nil || f.Blocked == nil {
@@ -278,4 +290,27 @@ func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilte
 		}
 	}
 	return kept, nil
+}
+
+// decisionsOfTasks returns the decisions of the specs the tasks belong to,
+// loaded once per spec, so a short task list reads only the decisions it needs.
+func decisionsOfTasks(ctx context.Context, tx *store.Tx, t sdd.TenantID, tasks []sdd.Task) ([]sdd.Decision, error) {
+	var out []sdd.Decision
+	seen := map[string]bool{}
+	for _, k := range tasks {
+		if seen[k.Spec] {
+			continue
+		}
+		seen[k.Spec] = true
+		s, err := tx.SpecByName(ctx, t, k.Spec)
+		if err != nil {
+			return nil, err
+		}
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ds...)
+	}
+	return out, nil
 }

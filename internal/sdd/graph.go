@@ -31,7 +31,7 @@ func BlockedBy(edges []Edge, status map[Ref]string) map[Ref][]Ref {
 
 // Rollup counts leaves (tasks with no part_of child) for the whole spec and
 // for the subtree of every task. A leaf counts itself; dropped leaves are
-// excluded from Total.
+// excluded from Total. A task is blocked when Blocked is set or blocked names it.
 func Rollup(tasks []Task, edges []Edge, blocked map[Ref][]Ref) (Progress, map[TaskID]Progress) {
 	byID := make(map[TaskID]Task, len(tasks))
 	for _, t := range tasks {
@@ -62,7 +62,7 @@ func Rollup(tasks []Task, edges []Edge, blocked map[Ref][]Ref) (Progress, map[Ta
 			seen[id] = true
 			t := byID[id]
 			p.ByStatus[t.Status]++
-			if len(blocked[t.Ref()]) > 0 {
+			if t.Blocked || len(blocked[t.Ref()]) > 0 {
 				p.Blocked = append(p.Blocked, t.Ref())
 			}
 			if len(children[id]) == 0 && t.Status != TaskDropped {

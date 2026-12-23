@@ -390,9 +390,11 @@ type Task struct {
 	PartOf      *Ref       `json:"part_of,omitempty"`      // parent task, derived on read
 	DependsOn   []Ref      `json:"depends_on,omitempty"`   // depends_on targets, derived on read
 	BlockedBy   []Ref      `json:"blocked_by,omitempty"`   // targets not yet done, derived on read
-	CreatedBy   string     `json:"created_by"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	// BlockedByDecisions are the open decisions scoped to the task; Blocked is true while there are any.
+	BlockedByDecisions []int64   `json:"blocked_by_decisions,omitempty"`
+	CreatedBy          string    `json:"created_by"`
+	CreatedAt          time.Time `json:"created_at"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // Ref returns the reference of the task.

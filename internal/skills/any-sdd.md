@@ -41,7 +41,7 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`, or a custom
 
 - A blocker is a task of kind `blocker`: something outside the work that must resolve first.
 - `edge_add` relation `depends_on` links any spec or task to any other; the source is blocked until the target is done, dropped (task) or done, archived (spec). Blocked is derived, never set. Cycles are refused. `edge_remove` undoes an edge.
-- `task_list` with `blocked` true shows what cannot start.
+- `task_list` with `blocked` true shows what cannot start. A task with an open decision scoped to it (`decision_add` on `T-<id>`) is blocked, listed in `blocked_by_decisions`, until the decision is answered or retired; work the other tasks and stop when every remaining task is blocked. A decision on the spec itself blocks no task.
 
 ## Priority
 

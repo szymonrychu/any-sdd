@@ -27,8 +27,31 @@ func blockers(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, refs []sdd
 	return edges, sdd.BlockedBy(edges, status), nil
 }
 
-// withBlocked sets Blocked, BlockedBy, PartOf and DependsOn on each task.
-func withBlocked(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, ts []sdd.Task) ([]sdd.Task, error) {
+// openByTask returns, per task, the ids of the open decisions scoped to it
+// (ds carry State and Locked); a decision of the spec itself blocks no task.
+func openByTask(ds []sdd.Decision) map[sdd.Ref][]int64 {
+	out := map[sdd.Ref][]int64{}
+	for _, d := range ds {
+		if d.Task != nil && d.Open() {
+			out[*d.Task] = append(out[*d.Task], d.ID)
+		}
+	}
+	return out
+}
+
+// markDecisionBlocked sets Blocked on the tasks that an open decision is scoped to.
+func markDecisionBlocked(ts []sdd.Task, ds []sdd.Decision) {
+	by := openByTask(ds)
+	for i, t := range ts {
+		ts[i].Blocked = len(by[t.Ref()]) > 0
+	}
+}
+
+// withBlocked sets Blocked, BlockedBy, BlockedByDecisions, PartOf and DependsOn
+// on each task; ds are the decisions of the tasks' specs, and an open one scoped
+// to a task blocks it.
+func withBlocked(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, ts []sdd.Task, ds []sdd.Decision) ([]sdd.Task, error) {
+	byDecision := openByTask(ds)
 	refs := make([]sdd.Ref, len(ts))
 	for i, t := range ts {
 		refs[i] = t.Ref()
@@ -36,8 +59,9 @@ func withBlocked(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, ts []sd
 	edges, blocked, err := blockers(ctx, tx, tenant, refs)
 	for i := range ts {
 		r := ts[i].Ref()
-		ts[i].Blocked = len(blocked[r]) > 0
 		ts[i].BlockedBy = blocked[r]
+		ts[i].BlockedByDecisions = byDecision[r]
+		ts[i].Blocked = len(blocked[r]) > 0 || len(byDecision[r]) > 0
 		ts[i].PartOf, ts[i].DependsOn = nil, nil
 		for _, e := range edges {
 			switch {
@@ -69,7 +93,11 @@ func loadTree(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, s sdd.Spec
 	for _, t := range tr.tasks {
 		refs = append(refs, t.Ref())
 	}
-	tr.edges, tr.blocked, err = blockers(ctx, tx, tenant, refs)
+	if tr.edges, tr.blocked, err = blockers(ctx, tx, tenant, refs); err != nil {
+		return tr, err
+	}
+	ds, err := decisionsOf(ctx, tx, tenant, s)
+	markDecisionBlocked(tr.tasks, ds)
 	return tr, err
 }
 
@@ -95,7 +123,7 @@ func (e *Engine) Graph(ctx context.Context, p sdd.Principal, ref string) (g sdd.
 			own[t.Ref()] = true
 			g.Nodes = append(g.Nodes, sdd.Node{
 				Ref: t.Ref(), Title: t.Title, Status: string(t.Status), Kind: t.Kind,
-				Blocked: len(tr.blocked[t.Ref()]) > 0, Done: per[t.ID].Done, Total: per[t.ID].Total,
+				Blocked: t.Blocked || len(tr.blocked[t.Ref()]) > 0, Done: per[t.ID].Done, Total: per[t.ID].Total,
 			})
 		}
 		var ext []sdd.Ref

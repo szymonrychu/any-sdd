@@ -383,7 +383,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.CreateTask(ctx, p, ti)
 	})
-	add(s, t, ro("task_get", "Get a task with its derived blocked flag."), func(ctx context.Context, p sdd.Principal, in taskIn) (sdd.Task, error) {
+	add(s, t, ro("task_get", "Get a task with its derived blocked flag (blocked_by for depends_on, blocked_by_decisions for open decisions scoped to it)."), func(ctx context.Context, p sdd.Principal, in taskIn) (sdd.Task, error) {
 		id, err := taskID(in.Task)
 		if err != nil {
 			return sdd.Task{}, err
@@ -397,7 +397,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.UpdateTask(ctx, p, id, in.TaskPatch)
 	})
-	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on and blocked_by. brief omits bodies."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
+	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on, blocked_by and blocked_by_decisions. brief omits bodies."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
 		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter{Spec: in.Spec, Status: in.Status, Assignee: in.Assignee, Blocked: in.Blocked, Label: in.Label})
 		if in.Brief {
 			for i := range v {

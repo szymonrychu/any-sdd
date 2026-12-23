@@ -184,6 +184,11 @@ func (tx *Tx) RetireDecision(ctx context.Context, t sdd.TenantID, id, replacedBy
 	return err
 }
 
+// ListTenantDecisions returns the decisions of every spec of the tenant, oldest first.
+func (tx *Tx) ListTenantDecisions(ctx context.Context, t sdd.TenantID) ([]sdd.Decision, error) {
+	return collect(ctx, tx, scanDecision, decisionSelect+` ORDER BY d.id`, t)
+}
+
 // ListDecisions returns the decisions of spec and its tasks, oldest first.
 func (tx *Tx) ListDecisions(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) ([]sdd.Decision, error) {
 	return collect(ctx, tx, scanDecision, decisionSelect+` AND d.spec_id = ? ORDER BY d.id`, t, spec)

@@ -129,6 +129,11 @@ func withProgress(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, specs 
 		return err
 	}
 	blocked := sdd.BlockedBy(dependsOn, status)
+	ds, err := tenantDecisions(ctx, tx, tenant)
+	if err != nil {
+		return err
+	}
+	markDecisionBlocked(tasks, ds)
 	tasksOf, edgesOf, specOf := map[string][]sdd.Task{}, map[string][]sdd.Edge{}, map[int64]string{}
 	for _, t := range tasks {
 		tasksOf[t.Spec] = append(tasksOf[t.Spec], t)

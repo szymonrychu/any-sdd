@@ -235,9 +235,10 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		if err != nil {
 			return err
 		}
-		ds = slices.DeleteFunc(ds, func(d sdd.Decision) bool { return d.State != sdd.DecisionDecided || answeredAt[d.ID] == 0 })
-		slices.SortFunc(ds, func(a, b sdd.Decision) int { return cmp.Compare(answeredAt[a.ID], answeredAt[b.ID]) })
-		for _, d := range ds {
+		// the answered ones are a filtered copy: the open tasks below need every decision
+		answered := slices.DeleteFunc(slices.Clone(ds), func(d sdd.Decision) bool { return d.State != sdd.DecisionDecided || answeredAt[d.ID] == 0 })
+		slices.SortFunc(answered, func(a, b sdd.Decision) int { return cmp.Compare(answeredAt[a.ID], answeredAt[b.ID]) })
+		for _, d := range answered {
 			wd := sdd.WakeDecision{ID: d.ID, Question: d.Question, Answer: d.Answer}
 			if d.Chosen >= 0 && d.Chosen < len(d.Options) {
 				wd.Answer = d.Options[d.Chosen]
@@ -251,7 +252,7 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		if err != nil {
 			return err
 		}
-		if ts, err = withBlocked(ctx, tx, t, ts); err != nil {
+		if ts, err = withBlocked(ctx, tx, t, ts, ds); err != nil {
 			return err
 		}
 		for _, k := range ts {

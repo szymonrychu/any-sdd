@@ -44,7 +44,7 @@
 
 **Edges.** `part_of` links a task to a parent task of the same spec and forms the deliverable tree. `depends_on` links any spec or task to any other. An edge that would close a cycle is refused.
 
-**Blocked** is derived and never stored: a node is blocked while a `depends_on` target is not satisfied (task done or dropped, spec done or archived). `task list --blocked` lists them and `graph` marks them.
+**Blocked** is derived and never stored: a node is blocked while a `depends_on` target is not satisfied (task done or dropped, spec done or archived). `task list --blocked` lists them and `graph` marks them. A task is also blocked while a decision scoped to it is open (`blocked_by_decisions`); answering or retiring the decision unblocks it. A locked or spec-level decision blocks no task. The spec progress `blocked` list includes such tasks.
 
 **Progress.** Leaves are tasks without `part_of` children. A spec or a task subtree shows `done leaves / non-dropped leaves`, in `spec get` and `graph`.
 
