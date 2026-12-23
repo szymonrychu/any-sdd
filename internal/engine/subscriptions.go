@@ -97,7 +97,7 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 				return err
 			}
 		}
-		if err = tx.EndSubscriptionForGood(ctx, p.TenantID, id); err != nil {
+		if err = tx.EndSubscriptionClearingOrigin(ctx, p.TenantID, id); err != nil {
 			return err
 		}
 		u.State, u.Origin = sdd.SubEnded, ""
