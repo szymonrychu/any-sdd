@@ -263,20 +263,18 @@ func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilter) (out []sdd.Task, err error) {
 	err = e.read(ctx, p, sdd.RoleRead, func(tx *store.Tx) error {
 		q := store.TaskQuery{Status: f.Status, Assignee: f.Assignee, Label: f.Label}
-		var ds []sdd.Decision
 		if f.Spec != "" {
 			s, err := spec(ctx, tx, p.TenantID, f.Spec)
 			if err != nil {
 				return err
 			}
 			q.SpecID = s.ID
-			if ds, err = decisionsOf(ctx, tx, p.TenantID, s); err != nil {
-				return err
-			}
-		} else if ds, err = tenantDecisions(ctx, tx, p.TenantID); err != nil {
-			return err
 		}
 		if out, err = tx.ListTasks(ctx, p.TenantID, q); err != nil {
+			return err
+		}
+		ds, err := decisionsOfTasks(ctx, tx, p.TenantID, out)
+		if err != nil {
 			return err
 		}
 		out, err = withBlocked(ctx, tx, p.TenantID, out, ds)
@@ -292,4 +290,27 @@ func (e *Engine) ListTasks(ctx context.Context, p sdd.Principal, f sdd.TaskFilte
 		}
 	}
 	return kept, nil
+}
+
+// decisionsOfTasks returns the decisions of the specs the tasks belong to,
+// loaded once per spec, so a short task list reads only the decisions it needs.
+func decisionsOfTasks(ctx context.Context, tx *store.Tx, t sdd.TenantID, tasks []sdd.Task) ([]sdd.Decision, error) {
+	var out []sdd.Decision
+	seen := map[string]bool{}
+	for _, k := range tasks {
+		if seen[k.Spec] {
+			continue
+		}
+		seen[k.Spec] = true
+		s, err := tx.SpecByName(ctx, t, k.Spec)
+		if err != nil {
+			return nil, err
+		}
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ds...)
+	}
+	return out, nil
 }
