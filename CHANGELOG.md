@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.29.1 - 2026-12-23
+
+### Fixed
+
+- Re-release of v0.29.0 (S-89): the v0.29.0 release published the binaries, images and the GitHub release, but pushing its Helm chart to ghcr failed, so no `any-sdd` chart 0.29.0 exists. v0.29.1 ships the same code with its chart.
+
 ## v0.29.0 - 2026-12-23
 
 ### Added
