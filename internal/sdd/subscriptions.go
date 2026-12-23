@@ -83,16 +83,31 @@ func (in SubscribeInput) WakeLevel() int {
 // is approved; "wake:none" means nobody.
 const WakeLabel = "wake:"
 
+// parseWakeLabel reads one label: isWake tells it has the wake: prefix, ok that
+// it is wake:none or wake:<agent> with a valid agent, and agent is that agent
+// ("" for none and for a malformed one).
+func parseWakeLabel(l string) (agent string, isWake, ok bool) {
+	name, isWake := strings.CutPrefix(l, WakeLabel)
+	switch {
+	case !isWake:
+		return "", false, false
+	case name == "none":
+		return "", true, true
+	case ValidAgent(name):
+		return name, true, true
+	}
+	return "", true, false
+}
+
 // WakeAgentOf resolves the agent any-sdd subscribes to a spec at review time:
-// the agent of the first wake: label, "" for wake:none, else def. A wake: label
-// that is not none or a valid agent name counts as none.
+// the agent of the first wake: label, "" for wake:none, else def. The engine
+// refuses a malformed wake: label (ValidWakeLabels) when a spec is created and
+// when its labels are patched; SpecInput.Validate does not. A stored one that
+// is not none or a valid agent (older data) counts as none.
 func WakeAgentOf(labels []string, def string) string {
 	for _, l := range labels {
-		if name, ok := strings.CutPrefix(l, WakeLabel); ok {
-			if ValidAgent(name) {
-				return name
-			}
-			return ""
+		if agent, isWake, _ := parseWakeLabel(l); isWake {
+			return agent
 		}
 	}
 	return def
