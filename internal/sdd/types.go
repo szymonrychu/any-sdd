@@ -575,6 +575,13 @@ func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
 }
 
+// DecisionID returns the decision a decision event is about, false when it
+// names none.
+func (ev Event) DecisionID() (int64, bool) {
+	id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
+	return id, err == nil
+}
+
 // IsAnswer reports whether ev records an answer to a decision (first or changed).
 func (ev Event) IsAnswer() bool {
 	return ev.Kind == EvDecision && (ev.Detail["op"] == OpDecided || ev.Detail["op"] == OpAnswered)

@@ -14,7 +14,7 @@
 
 ### Changed
 
-- Level 2 subscriptions no longer wake on every owner answer (S-89): a plain answer is listed in the next wake, while the `ready` event (the last open decision answered, on an approved or in_progress spec) and a changed answer wakes when the agent already acted on the decision (it was woken after the earlier answer, or it gave the earlier answer itself; otherwise the change is only listed like a plain answer). In review or draft a level 2 subscription still wakes on an approval verdict (approve or reject), questions to the agent and such changed answers. A subscription with origin `review` wakes before approval only on the approve verdict.
+- Level 2 subscriptions no longer wake on every owner answer (S-89): a plain answer is listed in the next wake. The `ready` event (the last open decision answered, on an approved or in_progress spec) wakes. A changed answer wakes only when the agent already acted on the decision (it was woken after the earlier answer, or it gave the earlier answer itself); otherwise the change is only listed like a plain answer. In review or draft a level 2 subscription still wakes on an approval verdict (approve or reject), questions to the agent and such changed answers. A subscription with origin `review` wakes before approval only on the approve verdict.
 
 ## v0.28.0 - 2026-12-22
 
