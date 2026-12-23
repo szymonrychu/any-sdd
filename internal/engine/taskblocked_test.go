@@ -54,9 +54,10 @@ func TestWakeContextOpenTaskIsBlockedByItsDecision(t *testing.T) {
 	ctx := t.Context()
 	a := newTask(t, e, "s", "a", 0)
 	must(e.AddDecision(ctx, writer, a.Ref().String(), sdd.DecisionInput{Question: "which?", Options: []string{"x", "y"}, Recommended: -1, Chosen: -1}))
-	ts := must(e.ListTasks(ctx, writer, sdd.TaskFilter{Spec: "s"}))
-	if len(ts) != 1 || !ts[0].Blocked {
-		t.Fatalf("tasks = %+v, want one blocked", ts)
+	evs := must(e.History(ctx, writer, sdd.HistoryFilter{Spec: "s", Limit: 1000}))
+	wc := must(e.WakeContext(ctx, tenantA, "s", 0, evs[len(evs)-1].Seq))
+	if len(wc.Open) != 1 || !wc.Open[0].Blocked {
+		t.Fatalf("open tasks = %+v, want one blocked", wc.Open)
 	}
 }
 
