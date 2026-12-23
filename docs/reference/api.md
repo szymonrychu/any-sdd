@@ -34,9 +34,9 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `GET`, `PATCH /api/v1/tasks/{id}` | read; change `title`, `body`, `assignee`, `status` | 200 |
 | `POST /api/v1/edges` | add `{from,relation,to}` (`S-1`, `T-2`, `part_of`, `depends_on`) | 201 |
 | `DELETE /api/v1/edges?from=&relation=&to=` | remove an edge | 204 |
-| `POST /api/v1/subscriptions` | create or reuse the subscription `{spec,agent,level}` of an agent on a spec (`level` 1 watch, 2 work, the default, 3 delivery); an agent session leaves `agent` out, an approver names it; subscribing again changes the level and resets a failed or ended subscription | 200 |
+| `POST /api/v1/subscriptions` | create or reuse the subscription `{spec,agent,level}` of an agent on a spec (`level` 1 watch, 2 work, the default, 3 delivery); an agent session leaves `agent` out, an approver names it; subscribing again changes the level, clears the `origin` (`review` marks a subscription any-sdd made when the spec moved to review) and resets a failed or ended subscription | 200 |
 | `GET /api/v1/subscriptions?spec=` | the subscriptions of a spec, or of the tenant when `spec` is empty: agent, session, level, state (`active`, `ended`, `failed`), last delivery and last error | 200 |
-| `POST /api/v1/subscriptions/{id}/end` | end the subscription; its own agent or an approver may | 200 |
+| `POST /api/v1/subscriptions/{id}/end` | end the subscription; its own agent or an approver may; it clears the `origin`, so any-sdd never restarts it when the spec moves to review or is approved | 200 |
 | `GET /api/v1/history?spec=&task=&after=&limit=` | events in ascending order | 200 |
 | `/mcp` | MCP streamable HTTP, same principal | |
 

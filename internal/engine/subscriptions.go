@@ -3,6 +3,7 @@ package engine
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -27,12 +28,12 @@ func (e *Engine) subscriber(p sdd.Principal, in sdd.SubscribeInput) (agent, sess
 	return in.Agent, "", e.allow(p, sdd.RoleApprove)
 }
 
-func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session string, level int) (sdd.Subscription, error) {
+func upsertSubscription(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, agent, session, origin string, level int) (sdd.Subscription, error) {
 	cursor, err := tx.SpecLastSeq(ctx, p.TenantID, s.ID)
 	if err != nil {
 		return sdd.Subscription{}, err
 	}
-	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, "", level, cursor, p.Subject)
+	return tx.UpsertSubscription(ctx, p.TenantID, s.ID, agent, session, origin, level, cursor, p.Subject)
 }
 
 // Subscribe creates or reuses the subscription of an agent on a spec; it
@@ -53,7 +54,7 @@ func (e *Engine) Subscribe(ctx context.Context, p sdd.Principal, in sdd.Subscrib
 		if err := writable(s); err != nil {
 			return err
 		}
-		u, err = upsertSubscription(ctx, tx, p, s, agent, session, in.WakeLevel())
+		u, err = upsertSubscription(ctx, tx, p, s, agent, session, "", in.WakeLevel())
 		return err
 	})
 	return u, err
@@ -78,6 +79,7 @@ func (e *Engine) ListSubscriptions(ctx context.Context, p sdd.Principal, ref str
 }
 
 // EndSubscription ends a subscription: its own agent may, and so may an approver.
+// It clears the origin, so subscribeWakeAgent does not restart it.
 func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64) (u sdd.Subscription, err error) {
 	err = e.st.Tx(ctx, func(tx *store.Tx) error {
 		if u, err = tx.GetSubscription(ctx, p.TenantID, id); err != nil {
@@ -95,10 +97,10 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 				return err
 			}
 		}
-		if err = tx.EndSubscription(ctx, p.TenantID, id); err != nil {
+		if err = tx.EndSubscriptionClearingOrigin(ctx, p.TenantID, id); err != nil {
 			return err
 		}
-		u.State = sdd.SubEnded
+		u.State, u.Origin = sdd.SubEnded, ""
 		return nil
 	})
 	return u, err
@@ -260,4 +262,43 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		return nil
 	})
 	return out, err
+}
+
+// subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
+// the agent of a wake:<agent> label; none when the config is empty or the
+// label is wake:none) at level 2 with origin review, starting after the
+// spec's last event. An active or ended subscription of that agent that has
+// no origin (made by the agent or an approver) is left as it is, and so is an
+// active one with origin review; a failed one restarts with origin review.
+// Active origin-review subscriptions of any other agent, left by an earlier
+// label, are ended; subscriptions without that origin are never touched.
+func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
+	if e.cfg.Notify.WakeAgent == "" {
+		return nil
+	}
+	agent := sdd.WakeAgentOf(s.Labels, e.cfg.Notify.WakeAgent)
+	subs, err := tx.ListSubscriptions(ctx, p.TenantID, s.ID)
+	if err != nil {
+		return err
+	}
+	for _, u := range subs {
+		if u.State == sdd.SubActive && u.Origin == sdd.OriginReview && u.Agent != agent {
+			if err := tx.EndSubscription(ctx, p.TenantID, u.ID); err != nil {
+				return err
+			}
+		}
+	}
+	if agent == "" {
+		return nil
+	}
+	// the agent's or an approver's own subscription is left as it is, active or
+	// ended on purpose; a failed one is no choice, so it restarts as the wake
+	// subscription and the approval still wakes the agent
+	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" && u.State != sdd.SubFailed {
+		return nil
+	} else if err != nil && !errors.Is(err, sdd.ErrNotFound) {
+		return err
+	}
+	_, err = upsertSubscription(ctx, tx, p, s, agent, "", sdd.OriginReview, sdd.LevelWork)
+	return err
 }

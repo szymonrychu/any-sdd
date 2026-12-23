@@ -79,6 +79,14 @@ func (tx *Tx) EndSubscription(ctx context.Context, t sdd.TenantID, id int64) err
 	return err
 }
 
+// EndSubscriptionClearingOrigin ends the subscription with id and clears its origin, so
+// a subscription ended on purpose is no longer one any-sdd made and never
+// restarts by itself.
+func (tx *Tx) EndSubscriptionClearingOrigin(ctx context.Context, t sdd.TenantID, id int64) error {
+	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'ended', origin = '', updated_at = {now} WHERE tenant_id = ? AND id = ?`, t, id)
+	return err
+}
+
 // FailSubscription marks the subscription with id failed with msg unless it has ended.
 func (tx *Tx) FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
 	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'failed', last_error = ?, updated_at = {now}

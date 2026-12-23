@@ -238,7 +238,7 @@ func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 		} else if !errors.Is(err, sdd.ErrNotFound) {
 			return err
 		}
-		if _, err := upsertSubscription(ctx, tx, p, s, p.Agent, p.Session, level); err != nil {
+		if _, err := upsertSubscription(ctx, tx, p, s, p.Agent, p.Session, "", level); err != nil {
 			return err
 		}
 	}
