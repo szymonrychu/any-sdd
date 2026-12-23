@@ -180,7 +180,8 @@ func parentLink(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec, i
 }
 
 // decisionsOf returns the decisions of spec s (its tasks' too) with State and
-// Locked filled in; every read of decisions in the engine goes through it.
+// Locked filled in; every read of decisions in the engine goes through it,
+// except tenantDecisions, which marks the tenant-wide list for spec progress.
 func decisionsOf(ctx context.Context, tx *store.Tx, t sdd.TenantID, s sdd.Spec) ([]sdd.Decision, error) {
 	ds, err := tx.ListDecisions(ctx, t, s.ID)
 	sdd.MarkLocked(ds)
