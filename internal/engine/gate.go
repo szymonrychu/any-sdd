@@ -87,7 +87,7 @@ func recordReady(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec,
 	if (s.Status != sdd.SpecApproved && s.Status != sdd.SpecInProgress) || before == 0 || openDecisions(after) != 0 {
 		return nil
 	}
-	return record(ctx, tx, p, s.ID, s.Ref(), sdd.EvDecision, map[string]string{"decision": strconv.FormatInt(id, 10), "op": "ready"})
+	return record(ctx, tx, p, s.ID, s.Ref(), sdd.EvDecision, map[string]string{"decision": strconv.FormatInt(id, 10), "op": sdd.OpReady})
 }
 
 // withPrevious marks a decision event detail changed when decision d, which
@@ -96,7 +96,7 @@ func withPrevious(m map[string]string, old, d sdd.Decision) map[string]string {
 	if old.Chosen < 0 && old.Answer == "" || old.Chosen == d.Chosen && old.Answer == d.Answer {
 		return m
 	}
-	m["changed"] = "true"
+	m[sdd.DetailChanged] = "true"
 	if old.Chosen >= 0 {
 		m["previous"] = old.Options[old.Chosen]
 	} else {

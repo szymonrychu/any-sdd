@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -169,4 +171,93 @@ func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64,
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
 func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
+}
+
+// AnsweredDecisions returns, per decision of the spec that agent already acted
+// on, the seq it acted at: the first answer event with seq at most upTo (it
+// was woken after it) or the first answer agent gave itself, whichever is
+// lower. A changed answer wakes the agent only when its seq is above that, so
+// an agent answer after the change does not make the change wake it. It reads
+// the decision events only. Trusted worker API, no principal.
+func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName string, upTo int64, agent string) (out map[int64]int64, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision})
+		if err != nil {
+			return err
+		}
+		out = map[int64]int64{}
+		for _, ev := range evs {
+			id, ok := ev.DecisionID()
+			if !ok || !ev.IsAnswer() || ev.Seq > upTo && (agent == "" || ev.Detail["agent"] != agent) {
+				continue
+			}
+			if at, ok := out[id]; !ok || ev.Seq < at {
+				out[id] = ev.Seq
+			}
+		}
+		return nil
+	})
+	return out, err
+}
+
+// WakeContext returns the context of a wake message about the spec: its link,
+// the decisions answered in the window (wokeTo, to] and its unfinished tasks.
+// wokeTo is the end of the subscription's last delivered batch (0 before the
+// first), so a wake lists every answer given since the previous wake, those of
+// batches that did not wake included, and the first wake lists them all; an
+// answer that lands after to waits for the next wake. The decisions come in
+// the order of their latest answer in the window, newest last. Trusted worker
+// API, no principal.
+func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName string, wokeTo, to int64) (out sdd.WakeContext, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		s, err := tx.SpecByName(ctx, t, specName)
+		if err != nil {
+			return err
+		}
+		out.Link = e.specLink(s.Name)
+		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision, After: wokeTo, Until: to})
+		if err != nil {
+			return err
+		}
+		answeredAt := map[int64]int64{}
+		for _, ev := range evs {
+			if id, ok := ev.DecisionID(); ok && ev.IsAnswer() {
+				answeredAt[id] = ev.Seq
+			}
+		}
+		ds, err := decisionsOf(ctx, tx, t, s)
+		if err != nil {
+			return err
+		}
+		ds = slices.DeleteFunc(ds, func(d sdd.Decision) bool { return d.State != sdd.DecisionDecided || answeredAt[d.ID] == 0 })
+		slices.SortFunc(ds, func(a, b sdd.Decision) int { return cmp.Compare(answeredAt[a.ID], answeredAt[b.ID]) })
+		for _, d := range ds {
+			wd := sdd.WakeDecision{ID: d.ID, Question: d.Question, Answer: d.Answer}
+			if d.Chosen >= 0 && d.Chosen < len(d.Options) {
+				wd.Answer = d.Options[d.Chosen]
+			}
+			if d.Task != nil {
+				wd.Task = d.Task.String()
+			}
+			out.Answered = append(out.Answered, wd)
+		}
+		ts, err := tx.ListTasks(ctx, t, store.TaskQuery{SpecID: s.ID})
+		if err != nil {
+			return err
+		}
+		if ts, err = withBlocked(ctx, tx, t, ts); err != nil {
+			return err
+		}
+		for _, k := range ts {
+			if k.Status == sdd.TaskTodo || k.Status == sdd.TaskInProgress || k.Status == sdd.TaskReview {
+				out.Open = append(out.Open, sdd.WakeTask{Ref: k.Ref().String(), Title: k.Title, Status: k.Status, Blocked: k.Blocked})
+			}
+		}
+		return nil
+	})
+	return out, err
 }

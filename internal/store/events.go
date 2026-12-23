@@ -26,7 +26,9 @@ type EventQuery struct {
 	SpecID sdd.SpecID
 	Task   sdd.TaskID
 	After  int64 // seq strictly greater
-	Limit  int   // at most this many
+	Until  int64 // seq at most
+	Kind   sdd.EventKind
+	Limit  int // at most this many
 }
 
 // Events returns the tenant's events matching q in ascending seq, with the spec name.
@@ -34,8 +36,9 @@ func (tx *Tx) Events(ctx context.Context, t sdd.TenantID, q EventQuery) ([]sdd.E
 	stmt := `SELECT e.seq, s.name, e.entity_type, e.entity_id, e.kind, e.actor, e.at, e.detail FROM events e
 		JOIN specs s ON s.tenant_id = e.tenant_id AND s.id = e.spec_id
 		WHERE e.tenant_id = ? AND e.seq > ? AND (? = 0 OR e.spec_id = ?)
-		AND (? = 0 OR (e.entity_type = 'task' AND e.entity_id = ?))`
-	args := []any{t, q.After, q.SpecID, q.SpecID, q.Task, q.Task}
+		AND (? = 0 OR (e.entity_type = 'task' AND e.entity_id = ?))
+		AND (? = 0 OR e.seq <= ?) AND (? = '' OR e.kind = ?)`
+	args := []any{t, q.After, q.SpecID, q.SpecID, q.Task, q.Task, q.Until, q.Until, q.Kind, q.Kind}
 	stmt += ` ORDER BY e.seq`
 	if q.Limit > 0 {
 		stmt, args = stmt+` LIMIT ?`, append(args, q.Limit)

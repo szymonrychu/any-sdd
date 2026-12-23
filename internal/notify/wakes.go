@@ -1,21 +1,32 @@
 package notify
 
-import "github.com/szymonrychu/any-sdd/internal/sdd"
+import (
+	"slices"
+
+	"github.com/szymonrychu/any-sdd/internal/sdd"
+)
 
 func isLink(k sdd.EventKind) bool { return k == sdd.EvEdgeAdded || k == sdd.EvEdgeRemoved }
 
+// ownerAnswer is owner input the agent may wait on; it is listed at level 2
+// whatever the spec's status.
 func ownerAnswer(ev sdd.Event) bool {
-	if ev.Kind == sdd.EvApproval {
-		return true
+	return ev.Kind == sdd.EvApproval || ev.IsAnswer() || ev.IsReady() || ev.IsInfoRequest()
+}
+
+// ownerTrigger is the part of ownerAnswer that wakes: a plain answer is only
+// listed (the ready event wakes once the last open decision is answered); a
+// changed answer wakes only when the agent acted on the decision before the
+// change, that is acted holds a lower seq (an answer event at or before the
+// subscription's woke_to, so it was woken after it, or an answer the agent gave
+// itself; one it gave after the change does not count).
+func ownerTrigger(ev sdd.Event, acted map[int64]int64) bool {
+	if !ev.IsAnswer() {
+		return ownerAnswer(ev)
 	}
-	if ev.Kind != sdd.EvDecision {
-		return false
-	}
-	switch ev.Detail["op"] {
-	case "decided", "answered", "info_requested":
-		return true
-	}
-	return false
+	id, named := ev.DecisionID()
+	at, ok := acted[id]
+	return ev.IsChangedAnswer() && named && ok && at < ev.Seq
 }
 
 func levelTwo(ev sdd.Event) bool {
@@ -61,22 +72,30 @@ func archives(batch []sdd.Event) bool {
 }
 
 // wakes returns the events of batch that count for a subscription of agent at
-// level, and whether they wake it. Level 1 wakes on any event about the spec,
-// level 2 on the work allowlist while the spec is actionable (approved or in
-// progress) or an owner answered something the agent waits on, level 3 on the
-// move to done. The agent's own writes and links never count.
-func wakes(level int, agent string, status sdd.SpecStatus, batch []sdd.Event) ([]sdd.Event, bool) {
-	m := matching(level, agent, batch)
-	if len(m) == 0 {
+// level (the ones the message lists), and whether they wake it. Level 1 wakes
+// on any event about the spec, level 3 on the move to done. Level 2 wakes on
+// the work allowlist while the spec is actionable (approved or in progress)
+// and otherwise only on owner input; a plain answer is listed but does not
+// wake, the ready event does, and so does a changed answer the agent already
+// acted on (acted). A subscription any-sdd made
+// at review time (origin review) wakes on the approve verdict alone until the
+// spec is approved. The agent's own writes and links never count.
+func wakes(level int, agent, origin string, status sdd.SpecStatus, batch []sdd.Event, acted map[int64]int64) ([]sdd.Event, bool) {
+	listed := matching(level, agent, batch)
+	if len(listed) == 0 {
 		return nil, false
 	}
-	if level != sdd.LevelWork || status == sdd.SpecApproved || status == sdd.SpecInProgress {
-		return m, true
+	if level != sdd.LevelWork {
+		return listed, true
 	}
-	for _, ev := range m {
-		if ownerAnswer(ev) {
-			return m, true
+	if origin == sdd.OriginReview && (status == sdd.SpecDraft || status == sdd.SpecReview) {
+		return listed, slices.ContainsFunc(listed, sdd.Event.IsApproval)
+	}
+	actionable := status == sdd.SpecApproved || status == sdd.SpecInProgress
+	for _, ev := range listed {
+		if ownerTrigger(ev, acted) || actionable && !ev.IsAnswer() {
+			return listed, true
 		}
 	}
-	return m, false
+	return listed, false
 }
