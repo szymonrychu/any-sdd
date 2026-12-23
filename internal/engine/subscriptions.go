@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
@@ -98,7 +97,7 @@ func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64)
 				return err
 			}
 		}
-		if err = tx.EndSubscriptionForGood(ctx, p.TenantID, id); err != nil {
+		if err = tx.EndSubscriptionClearingOrigin(ctx, p.TenantID, id); err != nil {
 			return err
 		}
 		u.State, u.Origin = sdd.SubEnded, ""
@@ -194,8 +193,8 @@ func (e *Engine) AnsweredDecisions(ctx context.Context, t sdd.TenantID, specName
 		}
 		out = map[int64]int64{}
 		for _, ev := range evs {
-			id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
-			if err != nil || !ev.IsAnswer() || ev.Seq > upTo && (agent == "" || ev.Detail["agent"] != agent) {
+			id, ok := ev.DecisionID()
+			if !ok || !ev.IsAnswer() || ev.Seq > upTo && (agent == "" || ev.Detail["agent"] != agent) {
 				continue
 			}
 			if at, ok := out[id]; !ok || ev.Seq < at {
@@ -228,7 +227,7 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		}
 		answeredAt := map[int64]int64{}
 		for _, ev := range evs {
-			if id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64); err == nil && ev.IsAnswer() {
+			if id, ok := ev.DecisionID(); ok && ev.IsAnswer() {
 				answeredAt[id] = ev.Seq
 			}
 		}

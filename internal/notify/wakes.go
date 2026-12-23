@@ -2,7 +2,6 @@ package notify
 
 import (
 	"slices"
-	"strconv"
 
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -25,9 +24,9 @@ func ownerTrigger(ev sdd.Event, acted map[int64]int64) bool {
 	if !ev.IsAnswer() {
 		return ownerAnswer(ev)
 	}
-	id, err := strconv.ParseInt(ev.Detail["decision"], 10, 64)
+	id, named := ev.DecisionID()
 	at, ok := acted[id]
-	return ev.IsChangedAnswer() && err == nil && ok && at < ev.Seq
+	return ev.IsChangedAnswer() && named && ok && at < ev.Seq
 }
 
 func levelTwo(ev sdd.Event) bool {
