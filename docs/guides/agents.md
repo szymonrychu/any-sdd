@@ -26,7 +26,7 @@ A client that cannot send `X-Any-Sdd-Tenant` (a claude.ai connector) uses `https
 
 ## Skill
 
-`any-sdd skills install` writes `.claude/skills/any-sdd/SKILL.md` (`--dir` picks another skills directory, `skills show` prints it). It always overwrites that one file.
+`any-sdd skills install` writes `.claude/skills/any-sdd/SKILL.md` (`--dir` picks another skills directory, `skills show` prints it). It always overwrites that one file. Over MCP the same text is the resource `any-sdd://skill`; the server instructions are only a short version of it.
 
 ```sh ci
 any-sdd skills install --dir skills

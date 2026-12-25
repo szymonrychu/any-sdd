@@ -1,5 +1,6 @@
-// Package skills holds the agent skill of any-sdd: the text used as MCP server
-// instructions and the SKILL.md file written by `skills install`.
+// Package skills holds the agent skill of any-sdd: the full text (the SKILL.md
+// file of `skills install` and an MCP resource) and the short MCP server
+// instructions. Clients cut long instructions after about 2,100 characters.
 package skills
 
 import (
@@ -12,26 +13,39 @@ import (
 //go:embed any-sdd.md
 var body string
 
+//go:embed instructions.md
+var short string
+
 const (
 	// Name is the skill name and the directory it installs into.
 	Name        = "any-sdd"
 	description = "Run spec-driven development with any-sdd: specs, plans, approvals, tasks, blockers and the deliverable graph. Use it to plan, track and review work."
 )
 
-// Instructions is Text plus, when reviewURL (the public base URL of the web UI)
-// is set, the address of the review page where the owner answers a spec's
-// decisions; the owner can approve there or on the spec page.
+// Instructions is what every MCP session gets, plus, when reviewURL (the public
+// base URL of the web UI) is set, the address of the review page.
 func Instructions(reviewURL string) string {
+	out := strings.TrimSpace(short) + "\n"
+	if reviewURL == "" {
+		return out
+	}
+	return out + "\nReview page: " + strings.TrimRight(reviewURL, "/") +
+		"/specs/<spec>/approvals. The owner answers decisions and approves there; give the link whenever you ask for either.\n"
+}
+
+// Text is the full skill body.
+func Text() string { return strings.TrimSpace(body) + "\n" }
+
+// Full is Text plus the review page addresses, when reviewURL is set.
+func Full(reviewURL string) string {
 	if reviewURL == "" {
 		return Text()
 	}
-	return Text() + "\nThe owner answers a spec's decisions on its review page: " + strings.TrimRight(reviewURL, "/") +
+	base := strings.TrimRight(reviewURL, "/")
+	return Text() + "\nThe owner answers a spec's decisions on its review page: " + base +
 		"/specs/<spec>/approvals (the spec name or S-<n> for <spec>); approving works there and on the spec page " +
-		strings.TrimRight(reviewURL, "/") + "/specs/<spec>. Give the review link whenever you ask the owner to answer or approve.\n"
+		base + "/specs/<spec>. Give the review link whenever you ask the owner to answer or approve.\n"
 }
-
-// Text is the skill body, used as the MCP server instructions.
-func Text() string { return strings.TrimSpace(body) + "\n" }
 
 // Install writes <dir>/any-sdd/SKILL.md and returns its path.
 func Install(dir string) (string, error) {

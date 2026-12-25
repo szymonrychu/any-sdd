@@ -26,6 +26,8 @@ const DefaultMaxBody = 8 << 20
 type Options struct {
 	// Instructions is sent to every client in the initialize result; empty sends none.
 	Instructions string
+	// Skill is the full guide, served as the resource SkillURI; empty serves none.
+	Skill string
 	// MaxBody bounds one HTTP request body (DefaultMaxBody when zero).
 	MaxBody int64
 }
@@ -312,6 +314,9 @@ type tools struct {
 	log       *slog.Logger
 }
 
+// SkillURI is the resource that holds the full guide.
+const SkillURI = "any-sdd://skill"
+
 // New builds the MCP server with the tools over svc. principal resolves the
 // caller of each call; log gets only error categories, never tool arguments.
 func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Options) *mcp.Server {
@@ -319,6 +324,12 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		log = slog.Default()
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "any-sdd", Version: version.Version}, &mcp.ServerOptions{Logger: log, Instructions: opts.Instructions})
+	if opts.Skill != "" {
+		s.AddResource(&mcp.Resource{URI: SkillURI, Name: "any-sdd skill", MIMEType: "text/markdown", Description: "The full any-sdd guide."},
+			func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+				return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: SkillURI, MIMEType: "text/markdown", Text: opts.Skill}}}, nil
+			})
+	}
 	t := tools{svc: svc, principal: principal, log: log}
 	rw := func(name, desc string) *mcp.Tool { return &mcp.Tool{Name: name, Description: desc} }
 	ro := func(name, desc string) *mcp.Tool {

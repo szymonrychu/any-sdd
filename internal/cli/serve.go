@@ -143,7 +143,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 				return p, nil
 			}
 			return sdd.Principal{}, &sdd.Unauthenticated{Reason: "no principal"}
-		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL)})
+		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL), Skill: skills.Full(reviewURL)})
 	}
 	if cfg.Server.Has(config.RoleWorker) {
 		principals := func() []sdd.Principal {
