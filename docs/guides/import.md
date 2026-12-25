@@ -47,6 +47,20 @@ One JSON object per spec, one after another (NDJSON). Unknown fields are refused
 - A decision takes `chosen` (an option index) or `answer` (own text), both with `decided`, or neither (open), and `withdrawn`.
 - Ids (`S-n`, `T-n`) are new. `-o json` prints `ids`, the map from `external_ref` for specs and tasks. References to old ids inside texts are not rewritten.
 
+## Try it
+
+One spec with a task and a comment, imported into a scratch database, then imported again:
+
+```sh ci
+export ANY_SDD_DATABASE__URL="file:$PWD/import.db"
+cat > export.ndjson <<'NDJSON'
+{"external_ref":"old:S-1","name":"payments","title":"Payments","origin":{"author":"alice","created_at":"2024-01-02T03:04:05Z"},"tasks":[{"external_ref":"old:T-1","title":"Schema","origin":{"author":"bot","created_at":"2024-01-04T00:00:00Z"}}],"comments":[{"external_ref":"old:C-1","task":"old:T-1","body":"Looks good.","origin":{"author":"alice","created_at":"2024-01-05T00:00:00Z"}}]}
+NDJSON
+any-sdd admin import-origin export.ndjson | grep 'specs *1 created, 0 skipped'
+any-sdd admin import-origin export.ndjson | grep 'specs *0 created, 1 skipped'
+any-sdd spec get payments -o json | grep 'imported:alice'
+```
+
 ## Reruns
 
 Each line is one transaction. An item whose `external_ref` is already in the tenant is skipped and left as it is, also when the source changed since; items added to the source are added. A spec that exists keeps its status and dates, and dependencies are only added for new tasks. A document, comment or decision `external_ref` listed twice in one input stops the run. A failing line stops the run; the lines before it stay, so fix it and run the same file again.
