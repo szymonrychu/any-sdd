@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- go-sdk 1.9.1: integer MCP tool arguments written as `3.0` or `1e2` are accepted again.
+- go-sdk 1.9.1: integer MCP tool arguments written as `3.0` or `1e2` are accepted.
 
 ## v0.30.0 - 2026-12-25
 
