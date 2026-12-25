@@ -3,7 +3,7 @@ Use any-sdd for spec-driven development: every change starts as a spec, is appro
 Lifecycle:
 
 1. `spec_create` (draft), write the plan as a card tree (kind `plan`, one thought per card), `outline_publish`, move the spec to `review`.
-2. `approve` is the only way to `approved`, and open decisions block it. Approve when the user has approved the spec, or when you own its work (you started one of its tasks); you need the approvers group.
+2. `approve` is the only way to `approved`, and open decisions block it. Approve only on the user's go-ahead (in the conversation or a standing instruction); you need the approvers group.
 3. Write the `impl_plan` the same way, then cut all tasks with `task_tree_create`.
 4. Starting a task moves the spec to `in_progress` and makes you its owner: deliver it end to end, answer decisions within the agreed scope (say why in `note`), set it `done`, write the retro, archive it. If something blocks you, record a blocker task or an open decision, stop and tell the user.
 
