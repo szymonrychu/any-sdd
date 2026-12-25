@@ -39,6 +39,7 @@ Served by `any-sdd serve` under `/api/v1`, JSON in and out. Without `auth.oidc.i
 | `POST /api/v1/subscriptions/{id}/end` | end the subscription; its own agent or an approver may; it clears the `origin`, so any-sdd never restarts it when the spec moves to review or is approved | 200 |
 | `GET /api/v1/history?spec=&task=&after=&limit=` | events in ascending order | 200 |
 | `/mcp` | MCP streamable HTTP, same principal | |
+| `/t/{tenant}/mcp` | `/mcp` for one tenant, for clients that cannot send the tenant header | |
 
 Errors are `{"error": "<message>"}` with 400 invalid input, 401 unauthenticated, 403 forbidden, 404 not found, 409 conflict or already exists, 413 body too large.
 

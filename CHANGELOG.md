@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- MCP at `/t/<tenant>/mcp`: the tenant in the address works like the `X-Any-Sdd-Tenant` header, for clients that cannot send one (claude.ai connectors).
+
 ## v0.29.1 - 2026-12-23
 
 ### Fixed
