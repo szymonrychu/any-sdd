@@ -24,23 +24,29 @@ func (e *Engine) PutDoc(ctx context.Context, p sdd.Principal, ref string, in sdd
 		if err != nil {
 			return err
 		}
-		key := sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
-		root, err := parseTree(s, key, in.Body, "", in.SplitLevel)
-		if err != nil {
-			return err
-		}
-		if _, err := replaceTree(ctx, tx, p, s, key, root, true); err != nil {
-			return err
-		}
-		cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
-		if err != nil {
-			return err
-		}
-		in.Body = Compile(nest(cards, 0))
-		d, err = putDoc(ctx, tx, p, s, in)
+		d, err = putDocTree(ctx, tx, p, s, in)
 		return err
 	})
 	return d, err
+}
+
+// putDocTree rebuilds the card tree of a validated document from its body and
+// stores the compiled tree as the next version.
+func putDocTree(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in sdd.DocInput) (sdd.Document, error) {
+	key := sdd.CardKey{Kind: in.Kind, Topic: in.Topic}
+	root, err := parseTree(s, key, in.Body, "", in.SplitLevel)
+	if err != nil {
+		return sdd.Document{}, err
+	}
+	if _, err := replaceTree(ctx, tx, p, s, key, root, true); err != nil {
+		return sdd.Document{}, err
+	}
+	cards, err := tx.ListCards(ctx, p.TenantID, s.ID, key)
+	if err != nil {
+		return sdd.Document{}, err
+	}
+	in.Body = Compile(nest(cards, 0))
+	return putDoc(ctx, tx, p, s, in)
 }
 
 // putDoc stores the next version of a validated document and records doc_put.

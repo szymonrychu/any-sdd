@@ -22,6 +22,8 @@ The client starts `any-sdd mcp`; `--config` points at the config file (see [`exa
 | any-sdd | `https://sdd.example.com/mcp` |
 | any-rag | `https://rag.example.com/mcp` |
 
+A client that cannot send `X-Any-Sdd-Tenant` (a claude.ai connector) uses `https://sdd.example.com/t/<tenant>/mcp`: it works as `/mcp` with that header (same grant check, 403 when the tenant is not granted or a header names another one), with its own metadata at `/.well-known/oauth-protected-resource/t/<tenant>/mcp`.
+
 ## Skill
 
 `any-sdd skills install` writes `.claude/skills/any-sdd/SKILL.md` (`--dir` picks another skills directory, `skills show` prints it). It always overwrites that one file.
