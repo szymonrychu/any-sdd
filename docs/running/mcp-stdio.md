@@ -12,4 +12,4 @@ printf '%s\n' \
 any-sdd skills show >/dev/null
 ```
 
-`any-sdd skills install [--dir .claude/skills]` writes the skill the server also sends as its instructions.
+`any-sdd skills install [--dir .claude/skills]` writes the full skill, which the server also serves as the MCP resource `any-sdd://skill`. The server instructions are a short version (clients cut long ones).

@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.30.2 - 2026-12-25
+
+### Fixed
+
+- The MCP server instructions were 11,442 characters and clients cut them after about 2,100. They are now a short text under 1,900 characters (lifecycle, who approves, the review page); the full skill is the new MCP resource `any-sdd://skill`, and `skills install` and `skills show` give it as before.
+- The skill and the `approve` tool description no longer let an agent approve just because it owns the spec's work: it approves only on the user's go-ahead for that spec.
+
 ## v0.30.1 - 2026-12-25
 
 ### Fixed

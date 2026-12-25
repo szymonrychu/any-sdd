@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/szymonrychu/any-sdd/internal/auth/authtest"
 	"github.com/szymonrychu/any-sdd/internal/cli"
 	"github.com/szymonrychu/any-sdd/internal/skills"
@@ -274,5 +275,20 @@ func TestServeMCPInstructionsNameTheReviewAddress(t *testing.T) {
 	base = startServe(t, "server: {roles: [api, mcp, ui]}\n")
 	if got := mcpInstructions(t, base); strings.Contains(got, "/approvals") || !strings.Contains(got, "decision_add") {
 		t.Errorf("instructions without public_url = %q", got)
+	}
+}
+
+func TestServeMCPSkillResourceHoldsTheFullGuide(t *testing.T) {
+	base := startServe(t, "server: {roles: [api, mcp, ui], public_url: \"https://sdd.example.com/\"}\n")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cs, err := mcp.NewClient(&mcp.Implementation{Name: "t", Version: "0"}, nil).Connect(ctx, &mcp.StreamableClientTransport{Endpoint: base + "/mcp", DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = cs.Close() }()
+	res, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "any-sdd://skill"})
+	if err != nil || len(res.Contents) != 1 || res.Contents[0].Text != skills.Full("https://sdd.example.com/") {
+		t.Fatalf("resource %+v (%v)", res, err)
 	}
 }

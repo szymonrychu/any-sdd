@@ -26,6 +26,8 @@ const DefaultMaxBody = 8 << 20
 type Options struct {
 	// Instructions is sent to every client in the initialize result; empty sends none.
 	Instructions string
+	// Skill is the full guide, served as the resource SkillURI; empty serves none.
+	Skill string
 	// MaxBody bounds one HTTP request body (DefaultMaxBody when zero).
 	MaxBody int64
 }
@@ -312,6 +314,9 @@ type tools struct {
 	log       *slog.Logger
 }
 
+// SkillURI is the resource that holds the full guide.
+const SkillURI = "any-sdd://skill"
+
 // New builds the MCP server with the tools over svc. principal resolves the
 // caller of each call; log gets only error categories, never tool arguments.
 func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Options) *mcp.Server {
@@ -319,6 +324,12 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		log = slog.Default()
 	}
 	s := mcp.NewServer(&mcp.Implementation{Name: "any-sdd", Version: version.Version}, &mcp.ServerOptions{Logger: log, Instructions: opts.Instructions})
+	if opts.Skill != "" {
+		s.AddResource(&mcp.Resource{URI: SkillURI, Name: "any-sdd skill", MIMEType: "text/markdown", Description: "The full any-sdd guide."},
+			func(context.Context, *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
+				return &mcp.ReadResourceResult{Contents: []*mcp.ResourceContents{{URI: SkillURI, MIMEType: "text/markdown", Text: opts.Skill}}}, nil
+			})
+	}
 	t := tools{svc: svc, principal: principal, log: log}
 	rw := func(name, desc string) *mcp.Tool { return &mcp.Tool{Name: name, Description: desc} }
 	ro := func(name, desc string) *mcp.Tool {
@@ -368,7 +379,7 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return sdd.Document{}, sdd.NotFound("research topic %q in spec %s", in.Topic, in.Spec)
 	})
-	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group). Do it on the user's go-ahead (in the conversation or a standing instruction), or when you own the spec's work (you started one of its tasks). Approve is refused while the spec has open decisions: the error lists them with links; answer or withdraw them first (reject is not gated)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
+	add(s, t, rw("approve", "Approve or reject a spec in review (needs the approvers group). Approve only when the user has given their go-ahead for that spec, in the conversation or as a standing instruction. Approve is refused while the spec has open decisions: the error lists them with links; answer or withdraw them first (reject is not gated)."), func(ctx context.Context, p sdd.Principal, in approveIn) (sdd.Approval, error) {
 		return svc.Approve(ctx, p, in.Spec, sdd.ApprovalInput{Verdict: in.Verdict, Note: in.Note})
 	})
 	add(s, t, rw("task_create", "Create a task or blocker in a spec."), func(ctx context.Context, p sdd.Principal, in taskCreateIn) (sdd.Task, error) {
