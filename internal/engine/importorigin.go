@@ -85,6 +85,17 @@ type OriginReport struct {
 	Created map[string]int    `json:"created"`
 	Skipped map[string]int    `json:"skipped"`
 	IDs     map[string]string `json:"ids"`
+	seen    map[string]bool   // documents, comments and decisions of this input
+}
+
+// once refuses a ref the input lists twice: the second item would be skipped as
+// if an earlier run had added it.
+func (r *OriginReport) once(kind, ref string) error {
+	if r.seen[kind+" "+ref] {
+		return fmt.Errorf("%w: the input lists %s external_ref %q twice", sdd.ErrInvalid, kind, ref)
+	}
+	r.seen[kind+" "+ref] = true
+	return nil
 }
 
 func (r *OriginReport) count(kind string, created bool) {
@@ -103,7 +114,7 @@ func (r *OriginReport) count(kind string, created bool) {
 // It is the only path that sets them and it skips the status guards, so it needs
 // an admin principal. Each spec is one transaction; a rerun skips what is there.
 func (e *Engine) AdminImportOrigin(ctx context.Context, p sdd.Principal, r io.Reader) (OriginReport, error) {
-	rep := OriginReport{Tenant: p.TenantID, Created: map[string]int{}, Skipped: map[string]int{}, IDs: map[string]string{}}
+	rep := OriginReport{Tenant: p.TenantID, Created: map[string]int{}, Skipped: map[string]int{}, IDs: map[string]string{}, seen: map[string]bool{}}
 	if !p.Admin {
 		return rep, fmt.Errorf("%w: an origin import needs an admin principal", sdd.ErrForbidden)
 	}
@@ -202,6 +213,9 @@ func importDoc(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, d
 	if err := in.Validate(); err != nil {
 		return fmt.Errorf("document %s: %w", d.ExternalRef, err)
 	}
+	if err := rep.once("document", d.ExternalRef); err != nil {
+		return err
+	}
 	has, err := tx.HasDocRef(ctx, p.TenantID, d.Kind, d.ExternalRef)
 	if err != nil || has {
 		rep.count("documents", false)
@@ -215,10 +229,12 @@ func importDoc(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, d
 	return tx.SetDocOrigin(ctx, p.TenantID, s.ID, doc, d.ExternalRef, o)
 }
 
-// importTasks adds the tasks of s and then their dependencies, and returns the
-// ids of the listed tasks by external_ref.
+// importTasks adds the tasks of s and then the dependencies of the new ones (an
+// earlier run's may have been removed since), and returns the ids of the listed
+// tasks by external_ref.
 func importTasks(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, in []originTask, rep *OriginReport) (map[string]sdd.TaskID, error) {
 	ids := map[string]sdd.TaskID{}
+	added := map[string]bool{}
 	find := func(ref string) (sdd.TaskID, error) {
 		t, err := tx.TaskByExternalRef(ctx, p.TenantID, ref)
 		return t.ID, err
@@ -243,6 +259,7 @@ func importTasks(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec,
 			return nil, err
 		}
 		if created {
+			added[n.ExternalRef] = true
 			if err := tx.SetTaskOrigin(ctx, p.TenantID, t.ID, o); err != nil {
 				return nil, err
 			}
@@ -251,6 +268,9 @@ func importTasks(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec,
 		ids[n.ExternalRef], rep.IDs[n.ExternalRef] = t.ID, t.Ref().String()
 	}
 	for _, n := range in {
+		if !added[n.ExternalRef] {
+			continue
+		}
 		for _, dep := range n.DependsOn {
 			to, err := find(dep)
 			if err != nil {
@@ -288,6 +308,9 @@ func importComment(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spe
 	}
 	if err := sdd.ValidComment(in.Body); err != nil {
 		return fmt.Errorf("comment %s: %w", in.ExternalRef, err)
+	}
+	if err := rep.once("comment", in.ExternalRef); err != nil {
+		return err
 	}
 	has, err := tx.HasCommentRef(ctx, p.TenantID, in.ExternalRef)
 	if err != nil || has {
@@ -339,6 +362,9 @@ func importDecision(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Sp
 		if err := (sdd.DecideInput{Answer: in.Answer}).Validate(); err != nil || in.Chosen != nil {
 			return fmt.Errorf("%w: decision %s takes one of chosen and an answer of at most 2000 characters", sdd.ErrInvalid, in.ExternalRef)
 		}
+	}
+	if err := rep.once("decision", in.ExternalRef); err != nil {
+		return err
 	}
 	has, err := tx.HasDecisionRef(ctx, p.TenantID, in.ExternalRef)
 	if err != nil || has {

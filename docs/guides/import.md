@@ -12,7 +12,7 @@ any-sdd --config config.yaml --tenant default admin import-origin export.ndjson 
 kubectl exec -i deploy/any-sdd -- /any-sdd --config /etc/any-sdd/config.yaml --tenant default admin import-origin - -o json < export.ndjson
 ```
 
-The tenant is `--tenant` (else `tenancy.default_tenant`). It is not checked against `tenancy.tenants`, so spell it as declared.
+The tenant is `--tenant` (else `tenancy.default_tenant`). With `tenancy.tenants` set, a tenant it does not list is refused; for a tenant that comes from the feed pass `--allow-undeclared-tenant`.
 
 ## Input
 
@@ -49,6 +49,6 @@ One JSON object per spec, one after another (NDJSON). Unknown fields are refused
 
 ## Reruns
 
-Each line is one transaction. An item whose `external_ref` is already in the tenant is skipped and left as it is, also when the source changed since; items added to the source are added. A spec that exists keeps its status and dates. A failing line stops the run; the lines before it stay, so fix it and run the same file again.
+Each line is one transaction. An item whose `external_ref` is already in the tenant is skipped and left as it is, also when the source changed since; items added to the source are added. A spec that exists keeps its status and dates, and dependencies are only added for new tasks. A document, comment or decision `external_ref` listed twice in one input stops the run. A failing line stops the run; the lines before it stay, so fix it and run the same file again.
 
 Every import writes history events at the time of the import, so the [any-rag push](rag.md) picks the new specs up.

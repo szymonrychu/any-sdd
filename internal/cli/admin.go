@@ -14,6 +14,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/szymonrychu/any-sdd/internal/config"
 	"github.com/szymonrychu/any-sdd/internal/engine"
 	"github.com/szymonrychu/any-sdd/internal/sdd"
 )
@@ -156,8 +157,26 @@ Admin only. Stop the server first.`,
 	return cmd
 }
 
+// declaredTenant refuses a --tenant that tenancy.tenants does not list, so a
+// typo cannot import into a tenant nobody sees.
+func declaredTenant(cmd *cobra.Command) error {
+	cfg, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	tenant, err := localTenant(cmd)
+	if err != nil {
+		return err
+	}
+	if tenant == "" || tenant == cfg.Tenancy.DefaultTenant || len(cfg.Tenancy.Tenants) == 0 ||
+		slices.ContainsFunc(cfg.Tenancy.Tenants, func(t config.TenantConfig) bool { return t.Name == tenant }) {
+		return nil
+	}
+	return usagef("tenant %q is not in tenancy.tenants; for a tenant of the feed pass --allow-undeclared-tenant", tenant)
+}
+
 func newAdminImportOriginCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:   "import-origin <file.ndjson | ->",
 		Short: "Add specs from another system, keeping their dates, authors and ids",
 		Long: `Add specs with their documents, tasks, comments and decisions to the tenant of
@@ -169,6 +188,11 @@ left as it is, so a rerun adds only what is missing. Admin only; the server may
 keep running on Postgres.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if allow, _ := cmd.Flags().GetBool("allow-undeclared-tenant"); !allow {
+				if err := declaredTenant(cmd); err != nil {
+					return err
+				}
+			}
 			var rep engine.OriginReport
 			err := adminOpen(cmd, func(ctx context.Context, e *engine.Engine, p sdd.Principal) (err error) {
 				in := cmd.InOrStdin()
@@ -197,4 +221,6 @@ keep running on Postgres.`,
 			})
 		},
 	}
+	cmd.Flags().Bool("allow-undeclared-tenant", false, "import into a --tenant that tenancy.tenants does not list (a tenant of the feed)")
+	return cmd
 }

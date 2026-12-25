@@ -73,3 +73,36 @@ func TestAdminImportOriginRefusesNonAdmin(t *testing.T) {
 		t.Fatalf("database exists after a refused run: %v", err)
 	}
 }
+
+func TestAdminImportOriginRefusesRepeatedRefAndUndeclaredTenant(t *testing.T) {
+	s := newSession(t, "tenancy: {tenants: [{name: default, groups: [a]}]}\n")
+	f := filepath.Join(t.TempDir(), "twice.ndjson")
+	comment := `{"external_ref":"lab:C-1","body":"note","origin":{"author":"bot","created_at":"2024-01-05T00:00:00Z"}}`
+	line := `{"external_ref":"lab:S-1","name":"old","title":"Old","origin":{"author":"a","created_at":"2024-01-02T00:00:00Z"},"comments":[` + comment + "," + comment + "]}"
+	if err := os.WriteFile(f, []byte(line), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.run("admin", "import-origin", f); !errors.Is(err, sdd.ErrInvalid) || !strings.Contains(err.Error(), `"lab:C-1" twice`) {
+		t.Errorf("repeated ref: %v", err)
+	}
+	ok := originFile(t)
+	if _, err := s.run("--tenant", "mgt", "admin", "import-origin", ok); err == nil || !strings.Contains(err.Error(), "not in tenancy.tenants") {
+		t.Errorf("undeclared tenant: %v", err)
+	}
+	s.mustRun("--tenant", "mgt", "admin", "import-origin", "--allow-undeclared-tenant", ok)
+}
+
+func TestAdminImportOriginRerunKeepsARemovedDependencyRemoved(t *testing.T) {
+	s := newSession(t, "")
+	f := filepath.Join(t.TempDir(), "done.ndjson")
+	// an archived spec would refuse the edge removal
+	if err := os.WriteFile(f, []byte(strings.Replace(originLine, `"archived"`, `"done"`, 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.mustRun("admin", "import-origin", f)
+	s.mustRun("edge", "rm", "T-2", "depends_on", "T-1")
+	s.mustRun("admin", "import-origin", f)
+	if _, err := s.run("edge", "rm", "T-2", "depends_on", "T-1"); !errors.Is(err, sdd.ErrNotFound) {
+		t.Errorf("the rerun put the edge back: %v", err)
+	}
+}
