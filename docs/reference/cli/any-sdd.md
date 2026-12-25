@@ -16,7 +16,7 @@ Spec-driven development service, CLI and MCP server in a single binary
 
 ### SEE ALSO
 
-* [any-sdd admin](any-sdd_admin.md)	 - Administer the local database (full backup export and import)
+* [any-sdd admin](any-sdd_admin.md)	 - Administer the local database (backup export and import, origin import)
 * [any-sdd approvals](any-sdd_approvals.md)	 - List the approvals of a spec, newest first
 * [any-sdd approve](any-sdd_approve.md)	 - Approve or reject a spec in review
 * [any-sdd card](any-sdd_card.md)	 - Edit the cards of a document tree

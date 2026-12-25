@@ -67,7 +67,7 @@ func join(parts ...[]Column) []Column {
 
 func backupDocTable(name string, extra ...Column) BackupTable {
 	return BackupTable{Name: name, OrderBy: "tenant_id, spec_id, version", Columns: join(cols(Text, "tenant_id"),
-		cols(Int, "spec_id", "version"), cols(Text, "body", "note", "created_by"), cols(Time, "created_at"), extra)}
+		cols(Int, "spec_id", "version"), cols(Text, "body", "note", "created_by", "external_ref"), cols(Time, "created_at"), extra)}
 }
 
 // BackupTables are every table, in restore (foreign key) order.
@@ -79,7 +79,7 @@ var BackupTables = []BackupTable{
 	backupDocTable("research_docs", cols(Text, "topic")...),
 	backupDocTable("impl_plan_docs", cols(Text, "goal", "architecture", "tech_stack", "constraints", "review_focus")...),
 	{Name: "custom_docs", OrderBy: "tenant_id, spec_id, kind, version", Columns: join(cols(Text, "tenant_id"),
-		cols(Int, "spec_id"), cols(Text, "kind"), cols(Int, "version"), cols(Text, "body", "note", "created_by"), cols(Time, "created_at"))},
+		cols(Int, "spec_id"), cols(Text, "kind"), cols(Int, "version"), cols(Text, "body", "note", "created_by", "external_ref"), cols(Time, "created_at"))},
 	{Name: "approvals", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "verdict", "note", "by_subject"), cols(Time, "at"), cols(Text, "versions"))},
 	{Name: "tasks", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
@@ -87,10 +87,10 @@ var BackupTables = []BackupTable{
 	{Name: "cards", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "kind", "topic"), cols(Int, "parent_id", "position"), cols(Text, "title", "body", "created_by"), cols(Time, "created_at", "updated_at"))},
 	{Name: "comments", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
-		cols(Text, "body", "created_by"), cols(Time, "created_at"))},
+		cols(Text, "body", "created_by", "external_ref"), cols(Time, "created_at"))},
 	{Name: "decisions", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),
 		cols(Text, "question", "options", "option_ids"), cols(Int, "recommended", "chosen", "parent_id", "parent_option"), cols(Text, "note", "answer", "info_request", "decided_by"), cols(Int, "replaced_by", "withdrawn"), cols(NullTime, "decided_at"),
-		cols(Text, "created_by"), cols(Time, "created_at"))},
+		cols(Text, "created_by", "external_ref"), cols(Time, "created_at"))},
 	{Name: "edges", OrderBy: "tenant_id, from_type, from_id, relation, to_type, to_id", Columns: join(cols(Text, "tenant_id", "from_type"),
 		cols(Int, "from_id"), cols(Text, "relation", "to_type"), cols(Int, "to_id"), cols(Text, "created_by"), cols(Time, "created_at"))},
 	{Name: "events", OrderBy: "seq", Identity: "seq", Columns: join(cols(Int, "seq"), cols(Text, "tenant_id"), cols(Int, "spec_id"),

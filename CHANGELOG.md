@@ -4,6 +4,7 @@
 
 ### Added
 
+- `admin import-origin`: add specs with documents, tasks, comments and decisions from another system, keeping their dates, author names (`imported:<author>`) and `external_ref`; a rerun skips what is there. Schema 14 adds `external_ref` to documents, comments and decisions, so a backup of an older version is restored with the older binary first. See `docs/guides/import.md`.
 - MCP at `/t/<tenant>/mcp`: the tenant in the address works like the `X-Any-Sdd-Tenant` header, for clients that cannot send one (claude.ai connectors).
 
 ## v0.29.1 - 2026-12-23

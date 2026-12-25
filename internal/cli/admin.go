@@ -21,17 +21,17 @@ import (
 func newAdminCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
-		Short: "Administer the local database (full backup export and import)",
+		Short: "Administer the local database (backup export and import, origin import)",
 		Long: `Commands for the operator of a local database. They open the database directly,
 never a remote, and need a local principal with the admin role in every tenant.`,
 	}
-	cmd.AddCommand(newAdminExportCmd(), newAdminImportCmd())
+	cmd.AddCommand(newAdminExportCmd(), newAdminImportCmd(), newAdminImportOriginCmd())
 	return cmd
 }
 
-// adminRun checks the admin gate from config alone (so a refused run never
+// adminOpen checks the admin gate from config alone (so a refused run never
 // opens or creates the database), opens the local engine and runs f.
-func adminRun(cmd *cobra.Command, f func(ctx context.Context, e *engine.Engine, p sdd.Principal) (engine.BackupReport, error)) (err error) {
+func adminOpen(cmd *cobra.Command, f func(ctx context.Context, e *engine.Engine, p sdd.Principal) error) (err error) {
 	cfg, err := loadConfig(cmd)
 	if err != nil {
 		return err
@@ -60,7 +60,16 @@ func adminRun(cmd *cobra.Command, f func(ctx context.Context, e *engine.Engine, 
 		return err
 	}
 	defer func() { err = errors.Join(err, e.Close()) }()
-	rep, err := f(ctx, e, p)
+	return f(ctx, e, p)
+}
+
+// adminRun is adminOpen for the backup commands: it prints the report of f.
+func adminRun(cmd *cobra.Command, f func(ctx context.Context, e *engine.Engine, p sdd.Principal) (engine.BackupReport, error)) error {
+	var rep engine.BackupReport
+	err := adminOpen(cmd, func(ctx context.Context, e *engine.Engine, p sdd.Principal) (err error) {
+		rep, err = f(ctx, e, p)
+		return err
+	})
 	if errors.Is(err, sdd.ErrExists) {
 		return fmt.Errorf("the database already holds specs: import into an empty database, or pass --replace to wipe it and restore: %w", err)
 	}
@@ -145,4 +154,47 @@ Admin only. Stop the server first.`,
 	}
 	cmd.Flags().Bool("replace", false, "wipe the database (every tenant) before restoring")
 	return cmd
+}
+
+func newAdminImportOriginCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "import-origin <file.ndjson | ->",
+		Short: "Add specs from another system, keeping their dates, authors and ids",
+		Long: `Add specs with their documents, tasks, comments and decisions to the tenant of
+--tenant (else tenancy.default_tenant), keeping created_at, updated_at, the
+author name (shown as "imported:<author>") and external_ref. The input is one
+JSON object per spec (see docs/guides/import.md). Each spec is one
+transaction. An item whose external_ref is already in the tenant is skipped and
+left as it is, so a rerun adds only what is missing. Admin only; the server may
+keep running on Postgres.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			var rep engine.OriginReport
+			err := adminOpen(cmd, func(ctx context.Context, e *engine.Engine, p sdd.Principal) (err error) {
+				in := cmd.InOrStdin()
+				if args[0] != "-" {
+					f, err := os.Open(args[0])
+					if err != nil {
+						return err
+					}
+					defer func() { _ = f.Close() }()
+					in = f
+				}
+				rep, err = e.AdminImportOrigin(ctx, p, in)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			return printResult(cmd, rep, func(w io.Writer) error {
+				for _, k := range slices.Sorted(maps.Keys(rep.Created)) {
+					if _, err := fmt.Fprintf(w, "%-10s %d created, %d skipped\n", k, rep.Created[k], rep.Skipped[k]); err != nil {
+						return err
+					}
+				}
+				_, err := fmt.Fprintf(w, "tenant %s\n", rep.Tenant)
+				return err
+			})
+		},
+	}
 }
