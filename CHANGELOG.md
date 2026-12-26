@@ -5,6 +5,7 @@
 ### Changed
 
 - Documentation: new README and `docs/README.md` with a numbered path from one card to any-rag push; a limits page; `scripts/check-docs.sh` and anchor checks in `check-links.sh`.
+- Documentation: `docs/concepts.md` is split into the Learn pages `docs/learn/way-of-working.md` and `docs/learn/decision-trees.md`; the wake receiver contract moved to the agents guide.
 
 ## v0.32.0 - 2026-12-26
 

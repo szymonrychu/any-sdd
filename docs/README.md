@@ -16,7 +16,7 @@ Read in this order. Each step adds one idea to the one before. Steps 1 to 4 shar
 
 Ideas and limits:
 
-- [Concepts](concepts.md)
+- Learn: [the way of working](learn/way-of-working.md), then [decision trees](learn/decision-trees.md)
 - [Limits](limits.md)
 
 Guides:

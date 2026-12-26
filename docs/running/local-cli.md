@@ -1,6 +1,6 @@
 # Local CLI
 
-One process per command, a SQLite file, no server and no auth: the local user holds every role of the default tenant. The database is `database.url` (env `ANY_SDD_DATABASE__URL`, flag `--database-url`), by default a file under `data_dir`. Config is read from `.any-sdd/config.yaml` and `.any-sdd/*.config.yaml` from `$HOME` down to the working directory, `$ANY_SDD_DIR`, then `--config` or `$ANY_SDD_CONFIG` (see the [config reference](../reference/config.md)).
+One process per command, a SQLite file, no server and no auth: the local user holds every role of the default tenant. The database is `database.url` (env `ANY_SDD_DATABASE__URL`, flag `--database-url`), by default a file under `data_dir`. Config is layered, later wins: defaults, the user file (`any-sdd/any-sdd.yaml` in the user config directory), `.any-sdd/config.yaml` and `.any-sdd/*.config.yaml` from `$HOME` down to the working directory, `$ANY_SDD_DIR`, `--config` or `$ANY_SDD_CONFIG`, then `ANY_SDD_<KEY>` environment variables (`__` between levels, for example `ANY_SDD_DATABASE__URL`) and flags (see the [config reference](../reference/config.md)).
 
 ```sh ci
 export ANY_SDD_DATABASE__URL="file:$PWD/running-local.db"
