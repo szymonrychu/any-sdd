@@ -1,6 +1,6 @@
 {{template "head" .}}
 <div class="ed-head"><h1>Tasks</h1><div class="push"><a class="btn primary" href="/tasks/new{{if .Filter.Spec}}?spec={{.Filter.Spec}}{{end}}">New task</a></div></div>
-<form method="get" action="/tasks" hx-get="/tasks" hx-target="#tasks" hx-push-url="true">
+<form method="get" action="/tasks" hx-get="/tasks" hx-target="#tasks" hx-push-url="true">{{with .InTenant}}<input type="hidden" name="tenant" value="{{.}}">{{end}}
 <label>Spec <input type="text" name="spec" value="{{.Filter.Spec}}"></label>
 <label>Status <select name="status"><option value="">any</option>{{$cur := printf "%s" .Filter.Status}}{{range .Statuses}}<option value="{{.}}"{{if eq (printf "%s" .) $cur}} selected{{end}}>{{.}}</option>{{end}}</select></label>
 <label>Assignee <input type="text" name="assignee" value="{{.Filter.Assignee}}"></label>

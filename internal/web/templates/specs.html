@@ -1,6 +1,6 @@
 {{template "head" .}}
 <div class="ed-head"><h1>Specs</h1><div class="push"><a class="btn primary" href="/specs/new">New spec</a></div></div>
-<form method="get" action="/specs" hx-get="/specs" hx-target="#specs" hx-push-url="true" hx-trigger="change, submit">
+<form method="get" action="/specs" hx-get="/specs" hx-target="#specs" hx-push-url="true" hx-trigger="change, submit">{{with .InTenant}}<input type="hidden" name="tenant" value="{{.}}">{{end}}
 <input type="hidden" name="filtered" value="1">
 <fieldset class="chips"><legend>Status</legend>
 {{range .StatusOpts}}<label class="chip"><input type="checkbox" name="status" value="{{.Value}}"{{if .On}} checked{{end}}>{{statusIcon .Value .Value}}{{.Value}}</label>

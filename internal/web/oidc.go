@@ -117,16 +117,11 @@ func (o *OIDC) origin(r *http.Request) (name, subject, tenant string, ok bool) {
 	if err != nil {
 		return "", "", "", false
 	}
-	var c tenantChoice
-	selected := ""
-	if o.open("tenant", r, tenantCookie, &c) == nil && c.Subject == s.Subject {
-		selected = c.Tenant
-	}
-	if p, err := o.c.Select(s.principal(), selected); err == nil {
+	if p, err := o.c.Select(s.principal(), o.selected(r, s)); err == nil {
 		tenant = string(p.TenantID)
 	}
-	if tenant == "" && len(o.c.Tenants(s.Groups)) > 1 {
-		return "", "", "", false // no tenant chosen: nothing a resend token could match
+	if len(o.c.Tenants(s.Groups)) > 1 && (tenant == "" || !namesTenant(r)) {
+		return "", "", "", false // no tenant of the page: nothing a resend token could match
 	}
 	return s.Subject, s.Subject, tenant, true
 }
@@ -199,10 +194,7 @@ func (o *OIDC) authenticator(bearer api.Authenticator) api.Authenticator {
 		if err != nil {
 			return sdd.Principal{}, err
 		}
-		selected := r.Header.Get(sdd.TenantHeader)
-		if selected == "" {
-			selected = o.chosen(r, s)
-		}
+		selected := o.selected(r, s)
 		if selected == "" && len(o.c.Tenants(s.Groups)) > 1 {
 			return sdd.Principal{}, errChooseTenant
 		}
@@ -235,7 +227,7 @@ func (o *OIDC) header(r *http.Request) *loginHeader {
 	l := &loginHeader{Next: o.nextFor(r)}
 	if granted := o.c.Tenants(s.Groups); len(granted) > 1 {
 		l.Tenants = granted
-		if t := sdd.TenantID(o.chosen(r, s)); slices.Contains(granted, t) {
+		if t := sdd.TenantID(o.selected(r, s)); slices.Contains(granted, t) {
 			l.Tenant = t
 		}
 	}
@@ -366,11 +358,10 @@ func (o *OIDC) choose(w http.ResponseWriter, r *http.Request) error {
 	if !slices.Contains(o.c.Tenants(s.Groups), sdd.TenantID(t)) {
 		return fmt.Errorf("%w: tenant is not granted", sdd.ErrForbidden)
 	}
-	v, err := o.m.Seal("tenant", tenantChoice{Subject: s.Subject, Tenant: t})
-	if err != nil {
+	if err := o.remember(w, s, t); err != nil {
 		return err
 	}
-	o.m.SetCookie(w, tenantCookie, v)
-	http.Redirect(w, r, safeNext(r.PostFormValue("next")), http.StatusSeeOther)
+	// next may name the old tenant.
+	http.Redirect(w, r, sdd.WithTenant(safeNext(r.PostFormValue("next")), sdd.TenantID(t)), http.StatusSeeOther)
 	return nil
 }

@@ -1,6 +1,6 @@
 {{template "head" .}}
 <h1>History</h1>
-<form method="get" action="/history">
+<form method="get" action="/history">{{with .InTenant}}<input type="hidden" name="tenant" value="{{.}}">{{end}}
 <input type="text" name="spec" placeholder="spec" value="{{.Filter.Spec}}">
 <input type="text" name="task" placeholder="task id" value="{{if .Filter.Task}}{{.Filter.Task}}{{end}}">
 <input type="text" name="after" placeholder="after seq" value="{{if .Filter.After}}{{.Filter.After}}{{end}}">

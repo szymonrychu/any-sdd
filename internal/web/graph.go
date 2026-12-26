@@ -132,8 +132,13 @@ func (h *handler) graphData(p sdd.Principal, w http.ResponseWriter, r *http.Requ
 	if err != nil {
 		return err
 	}
+	out := buildGraph(g)
+	t := h.linkTenant(r, p)
+	for i := range out.Nodes {
+		out.Nodes[i].URL = sdd.WithTenant(out.Nodes[i].URL, t)
+	}
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(buildGraph(g))
+	return json.NewEncoder(w).Encode(out)
 }
 
 func (h *handler) historyPage(p sdd.Principal, w http.ResponseWriter, r *http.Request) error {
