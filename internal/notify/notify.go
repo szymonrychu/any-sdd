@@ -1,10 +1,11 @@
-// Package notify delivers subscription wakes to any-agents: for each active
+// Package notify delivers subscription wakes to a receiver: for each active
 // subscription it reads the spec's new events, decides whether they wake the
 // agent and sends one escaped message per batch.
 package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -34,14 +35,15 @@ type Source interface {
 	StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
 	FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (bool, error)
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
+	EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error)
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
 	AnsweredDecisions(ctx context.Context, t sdd.TenantID, spec string, upTo int64, agent string) (map[int64]int64, error)
 	WakeContext(ctx context.Context, t sdd.TenantID, spec string, wokeTo, to int64) (sdd.WakeContext, error)
 }
 
-// Notifier sends the wakes of every tenant's subscriptions to the any-agents
-// deliver listener at URL, with the bearer token read from TokenFile per call.
+// Notifier sends the wakes of every tenant's subscriptions to the receiver at
+// URL, with the bearer token read from TokenFile per call.
 type Notifier struct {
 	Src       Source
 	Tenants   func() []sdd.TenantID
@@ -185,16 +187,19 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 	status, retryAfter, answer, err := n.post(ctx, req)
 	switch {
 	case err == nil && status/100 == 2:
-		_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, answer.SessionID, answer.Disposition == "spawned")
+		_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, cmp.Or(answer.SessionID, u.Session), answer.Disposition == "spawned")
 		if err != nil {
 			return err
 		}
 		return n.stopIf(ctx, t, u, archived)
+	case err == nil && status == http.StatusGone:
+		_, err := n.Src.EndGoneSession(ctx, t, u.ID, u.Session)
+		return err
 	case err == nil && (status == http.StatusBadRequest || status == http.StatusUnprocessableEntity):
 		n.log().Warn("wake refused", "subscription", u.ID, "status", status)
-		return n.Src.FailSubscription(ctx, t, u.ID, fmt.Sprintf("any-agents answered %d", status))
+		return n.Src.FailSubscription(ctx, t, u.ID, fmt.Sprintf("the receiver answered %d", status))
 	}
-	msg := fmt.Sprintf("any-agents answered %d", status)
+	msg := fmt.Sprintf("the receiver answered %d", status)
 	if err != nil {
 		msg = err.Error()
 	}
@@ -239,7 +244,7 @@ func (n *Notifier) post(ctx context.Context, w wakeRequest) (status int, retryAf
 	}
 	if resp.StatusCode/100 == 2 {
 		if err := json.Unmarshal(b, &out); err != nil {
-			return resp.StatusCode, 0, out, fmt.Errorf("any-agents answer: %w", err)
+			return resp.StatusCode, 0, out, fmt.Errorf("the receiver answered: %w", err)
 		}
 	}
 	return resp.StatusCode, retryAfter, out, nil
