@@ -23,28 +23,36 @@ const (
 )
 
 // Instructions is what every MCP session gets, plus, when reviewURL (the public
-// base URL of the web UI) is set, the address of the review page.
-func Instructions(reviewURL string) string {
+// base URL of the web UI) is set, the address of the review page; with tenants
+// that address names the tenant.
+func Instructions(reviewURL string, tenants bool) string {
 	out := strings.TrimSpace(short) + "\n"
 	if reviewURL == "" {
 		return out
 	}
 	return out + "\nReview page: " + strings.TrimRight(reviewURL, "/") +
-		"/specs/<spec>/approvals. The owner answers decisions and approves there; give the link whenever you ask for either.\n"
+		"/specs/<spec>/approvals" + tenantQuery(tenants) + ". The owner answers decisions and approves there; give the link whenever you ask for either.\n"
 }
 
 // Text is the full skill body.
 func Text() string { return strings.TrimSpace(body) + "\n" }
 
 // Full is Text plus the review page addresses, when reviewURL is set.
-func Full(reviewURL string) string {
+func Full(reviewURL string, tenants bool) string {
 	if reviewURL == "" {
 		return Text()
 	}
 	base := strings.TrimRight(reviewURL, "/")
 	return Text() + "\nThe owner answers a spec's decisions on its review page: " + base +
-		"/specs/<spec>/approvals (the spec name or S-<n> for <spec>); approving works there and on the spec page " +
-		base + "/specs/<spec>. Give the review link whenever you ask the owner to answer or approve.\n"
+		"/specs/<spec>/approvals" + tenantQuery(tenants) + " (the spec name or S-<n> for <spec>); approving works there and on the spec page " +
+		base + "/specs/<spec>" + tenantQuery(tenants) + ". Give the review link whenever you ask the owner to answer or approve.\n"
+}
+
+func tenantQuery(tenants bool) string {
+	if tenants {
+		return "?tenant=<tenant>"
+	}
+	return ""
 }
 
 // Install writes <dir>/any-sdd/SKILL.md and returns its path.

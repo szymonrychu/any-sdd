@@ -120,7 +120,8 @@ type Pusher struct {
 	Src                    Source
 	HTTP                   *http.Client
 	URL, Token, Collection string
-	UIURL                  string // public URL of the any-sdd UI for links; empty writes site paths
+	UIURL                  string                          // public URL of the any-sdd UI for links; empty writes site paths
+	LinkTenant             func(sdd.TenantID) sdd.TenantID // nil means links without a tenant
 	Log                    *slog.Logger
 }
 
@@ -232,8 +233,12 @@ func (p *Pusher) pushSpec(ctx context.Context, pr sdd.Principal, name string) (i
 	if err != nil {
 		return 0, err
 	}
+	links := Links{Base: p.UIURL, Tenant: string(pr.TenantID)}
+	if p.LinkTenant != nil {
+		links.Query = p.LinkTenant(pr.TenantID)
+	}
 	files := Render(Input{View: v, Docs: docs, Trees: trees, Tasks: tasks, Graph: g, Decisions: decisions, Comments: comments,
-		Links: Links{Base: p.UIURL, Tenant: string(pr.TenantID)}, RAGURL: p.URL})
+		Links: links, RAGURL: p.URL})
 	if err := p.upload(ctx, pr.TenantID, files); err != nil {
 		return 0, err
 	}
