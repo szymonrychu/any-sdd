@@ -87,6 +87,14 @@ func (tx *Tx) EndSubscriptionClearingOrigin(ctx context.Context, t sdd.TenantID,
 	return err
 }
 
+// EndGoneSession ends the subscription with id when it still is active and
+// holds session; false means a later subscribe changed it.
+func (tx *Tx) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error) {
+	n, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'ended', last_error = 'the session has ended', updated_at = {now}
+		WHERE tenant_id = ? AND id = ? AND state = 'active' AND session = ?`, t, id, session)
+	return n == 1, err
+}
+
 // FailSubscription marks the subscription with id failed with msg unless it has ended.
 func (tx *Tx) FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
 	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'failed', last_error = ?, updated_at = {now}

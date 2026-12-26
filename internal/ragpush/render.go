@@ -45,9 +45,10 @@ type Input struct {
 }
 
 // Links builds UI links: Base is the public URL of the any-sdd UI (empty for
-// site paths) and Tenant names the tenant in the text, since UI links carry none.
+// site paths).
 type Links struct {
-	Base, Tenant string
+	Base, Tenant string       // Tenant is the name written in the text
+	Query        sdd.TenantID // the tenant links carry; "" on a server with one tenant
 }
 
 // card is the cards page of a tree, with card id active unless it is 0.
@@ -59,18 +60,22 @@ func (l Links) card(s sdd.Spec, key sdd.CardKey, id int) string {
 	if key.Topic != "" {
 		q.Set("topic", key.Topic)
 	}
-	u := l.spec(s) + "/outline/" + url.PathEscape(string(key.Kind))
-	if len(q) == 0 {
-		return u
+	u := l.specPath(s) + "/outline/" + url.PathEscape(string(key.Kind))
+	if len(q) > 0 {
+		u += "?" + q.Encode()
 	}
-	return u + "?" + q.Encode()
+	return sdd.WithTenant(u, l.Query)
 }
 
 func (l Links) task(t sdd.Task) string {
-	return strings.TrimRight(l.Base, "/") + "/tasks/" + t.Ref().String()
+	return sdd.WithTenant(strings.TrimRight(l.Base, "/")+"/tasks/"+t.Ref().String(), l.Query)
 }
 
 func (l Links) spec(s sdd.Spec) string {
+	return sdd.WithTenant(l.specPath(s), l.Query)
+}
+
+func (l Links) specPath(s sdd.Spec) string {
 	return strings.TrimRight(l.Base, "/") + "/specs/" + s.Ref().String()
 }
 
@@ -80,7 +85,7 @@ func (l Links) doc(s sdd.Spec, m sdd.DocMeta) string {
 	if m.Topic != "" {
 		q += "&topic=" + url.QueryEscape(m.Topic)
 	}
-	return l.spec(s) + "/outline/" + url.PathEscape(string(m.Kind)) + "/doc" + q
+	return sdd.WithTenant(l.specPath(s)+"/outline/"+url.PathEscape(string(m.Kind))+"/doc"+q, l.Query)
 }
 
 // Render returns the files of one spec: index.md, one file per document kind

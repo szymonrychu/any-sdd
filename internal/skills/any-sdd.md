@@ -52,6 +52,7 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`, or a custom
 
 - `spec_get`: documents (research once per topic; `doc_get` takes the topic), progress, blockers and the latest approval. `graph`: nodes, edges, rollup and a Mermaid diagram. `history`: the event log of a spec or task.
 - Errors are short: not found and already exists name the entity, a conflict says why (an illegal status move lists the allowed next statuses), invalid input names the field. Enumerated arguments (status, kind, relation, verdict) list their values in the tool schema. Re-read the state and retry, do not guess.
+- To link a spec or task, paste the `url` of `spec_get` or `task_get`; never build a link by hand.
 
 ## Bringing in existing work
 

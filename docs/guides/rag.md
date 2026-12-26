@@ -24,7 +24,7 @@ Per spec, under `specs/<name>/`, one document each:
 - `tasks.md` when there are tasks: an outline listing them with links.
 - `tasks/T-<n>.md` per task: its text, status, what blocks it and its comments (read in one query per spec).
 
-Text is pushed once: the outline files carry links, the card and task documents carry the text, so a search does not return the same paragraph twice. Search hits carry no document meta, so ids and links are written into the text: the headings and an id line hold the spec, card or task id, the tenant, and a link to the page in the UI. The links use `server.public_url` when it is set and site paths (`/specs/...`) when it is not; they carry no tenant, as the UI has none in its URLs.
+Text is pushed once: the outline files carry links, the card and task documents carry the text, so a search does not return the same paragraph twice. Search hits carry no document meta, so ids and links are written into the text: the headings and an id line hold the spec, card or task id, the tenant, and a link to the page in the UI. The links use `server.public_url` when it is set and site paths (`/specs/...`) when it is not; on a server with several tenants they name the tenant (`?tenant=<name>`). Only text rendered from now on has these links: a spec changes them at its next event, once, so do not run `rag push --all` for the links alone.
 
 A line `[[decision:<id>]]` in a document becomes the decision (question, options, recommended and chosen option, who answered when, note). Answering a decision records an event, so the next pass uploads the spec again with the new answer. Specs that have had no event since an upgrade are uploaded again after their next one (a comment is enough), or at once with `rag push --all`.
 

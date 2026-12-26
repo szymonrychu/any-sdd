@@ -84,3 +84,29 @@ func TestRenderFileSet(t *testing.T) {
 		t.Errorf("index without a base has no site paths:\n%s", idx)
 	}
 }
+
+func TestLinksNameTheTenant(t *testing.T) {
+	spec := sdd.Spec{ID: 1, Name: "alpha", Title: "Alpha"}
+	key := sdd.CardKey{Kind: sdd.DocPlan}
+	files := ragpush.Render(ragpush.Input{
+		View:  sdd.SpecView{Spec: spec, Trees: []sdd.CardKey{key}},
+		Trees: map[sdd.CardKey][]sdd.OutlineNode{key: {{Card: sdd.Card{ID: 10, Title: "Root"}}}},
+		Tasks: []sdd.Task{{ID: 1, Spec: "alpha", Title: "Build it"}},
+		Links: ragpush.Links{Tenant: "t1", Query: "t1"},
+	})
+	want := map[string]string{
+		"specs/alpha/plan/card-10.md": "- Link: /specs/S-1/outline/plan?card=10&tenant=t1\n",
+		"specs/alpha/tasks/T-1.md":    "- Link: /tasks/T-1?tenant=t1\n",
+	}
+	for _, f := range files {
+		if w, ok := want[f.Path]; ok {
+			if !strings.Contains(f.Body, w) {
+				t.Errorf("%s lacks %q:\n%s", f.Path, w, f.Body)
+			}
+			delete(want, f.Path)
+		}
+	}
+	if len(want) != 0 {
+		t.Errorf("files missing: %v", want)
+	}
+}

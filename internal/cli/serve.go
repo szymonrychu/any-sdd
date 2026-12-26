@@ -138,12 +138,13 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		if cfg.Server.Has(config.RoleUI) {
 			reviewURL = cfg.Server.PublicURL
 		}
+		tenants := e.LinkTenant("x") != ""
 		o.MCP = mcpserver.Handler(e, func(ctx context.Context) (sdd.Principal, error) {
 			if p, ok := api.PrincipalFrom(ctx); ok {
 				return p, nil
 			}
 			return sdd.Principal{}, &sdd.Unauthenticated{Reason: "no principal"}
-		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL), Skill: skills.Full(reviewURL)})
+		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL, tenants), Skill: skills.Full(reviewURL, tenants)})
 	}
 	if cfg.Server.Has(config.RoleWorker) {
 		principals := func() []sdd.Principal {
@@ -162,7 +163,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		}
 		if cfg.RAG.URL != "" {
 			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(ctx, cfg.RAG),
-				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL}
+				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, Log: log, UIURL: cfg.Server.PublicURL, LinkTenant: e.LinkTenant}
 			start(func(c context.Context) error { return p.Run(c, principals, cfg.RAG.Interval) })
 		}
 		if cfg.Notify.URL != "" {

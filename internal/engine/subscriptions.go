@@ -170,6 +170,13 @@ func (e *Engine) FailSubscription(ctx context.Context, t sdd.TenantID, id int64,
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.FailSubscription(ctx, t, id, msg) })
 }
 
+// EndGoneSession ends a subscription whose session is gone, unless a later
+// subscribe changed the session.
+func (e *Engine) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (ok bool, err error) {
+	err = e.st.Tx(ctx, func(tx *store.Tx) error { ok, err = tx.EndGoneSession(ctx, t, id, session); return err })
+	return ok, err
+}
+
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
 func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })

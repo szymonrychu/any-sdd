@@ -288,7 +288,7 @@ func TestServeMCPSkillResourceHoldsTheFullGuide(t *testing.T) {
 	}
 	defer func() { _ = cs.Close() }()
 	res, err := cs.ReadResource(ctx, &mcp.ReadResourceParams{URI: "any-sdd://skill"})
-	if err != nil || len(res.Contents) != 1 || res.Contents[0].Text != skills.Full("https://sdd.example.com/") {
+	if err != nil || len(res.Contents) != 1 || res.Contents[0].Text != skills.Full("https://sdd.example.com/", false) {
 		t.Fatalf("resource %+v (%v)", res, err)
 	}
 }
