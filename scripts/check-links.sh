@@ -38,7 +38,7 @@ while IFS= read -r md; do
       *\#*)
         # GitHub's heading anchors: lower case, punctuation dropped, spaces to hyphens.
         # Fenced lines are no headings, a link keeps its text, repeats get -1, -2.
-        awk '/^```/{f=!f} !f && sub(/^#{1,6} +/,"")' "$file" | sed -E 's/\[([^]]*)\]\([^)]*\)/\1/g' |
+        awk '/^```/{f=!f} !f && sub(/^#+ +/,"")' "$file" | sed -E 's/\[([^]]*)\]\([^)]*\)/\1/g' |
           tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9 _-]//g; s/ /-/g' |
           awk '{n=seen[$0]++; print n ? $0 "-" n : $0}' | grep -xF -- "${target#*#}" >/dev/null || { echo "$md: broken anchor: $target" >&2; bad=1; } ;;
     esac
