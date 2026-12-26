@@ -16,7 +16,9 @@ func wakeEngine(t *testing.T, agent string) *engine.Engine {
 	cfg := config.Default()
 	cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "sdd.db")}
 	cfg.Access = config.Access{Writers: []string{"w"}, Approvers: []string{"ap"}}
-	cfg.Notify.WakeAgent = agent
+	if agent != "" {
+		cfg.Notify.WakeAgents = map[string]string{string(tenantA): agent}
+	}
 	e, err := engine.New(t.Context(), &cfg, "")
 	if err != nil {
 		t.Fatal(err)

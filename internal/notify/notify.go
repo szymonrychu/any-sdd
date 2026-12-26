@@ -1,6 +1,7 @@
 // Package notify delivers subscription wakes to a receiver: for each active
 // subscription it reads the spec's new events, decides whether they wake the
-// agent and sends one escaped message per batch.
+// agent and sends one escaped message per batch. A subscription whose session
+// is gone, or that has none, starts a new one when its agent has a start path.
 package notify
 
 import (
@@ -35,6 +36,8 @@ type Source interface {
 	StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
 	FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (bool, error)
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
+	Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (bound, allowed bool, err error)
+	FailUnnamedStart(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error)
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
@@ -50,8 +53,11 @@ type Notifier struct {
 	HTTP      *http.Client
 	URL       string
 	TokenFile string
-	Log       *slog.Logger
-	Now       func() time.Time
+	// Start maps an agent to the path under URL that starts a session of it.
+	Start   map[string]string
+	Metrics *Metrics
+	Log     *slog.Logger
+	Now     func() time.Time
 }
 
 type wakeRequest struct {
@@ -66,6 +72,7 @@ type wakeRequest struct {
 type wakeResponse struct {
 	Disposition string `json:"disposition"`
 	SessionID   string `json:"session_id"`
+	Session     string `json:"session"` // of a start answer
 }
 
 func (n *Notifier) log() *slog.Logger {
@@ -117,7 +124,7 @@ func (n *Notifier) Pass(ctx context.Context, t sdd.TenantID) error {
 
 func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscription) error {
 	if u.PendingFrom != 0 {
-		events, _, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.PendingFrom-1, batchLimit)
+		events, status, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.PendingFrom-1, batchLimit)
 		if err != nil {
 			return err
 		}
@@ -128,7 +135,7 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 		if err != nil {
 			return err
 		}
-		return n.deliver(ctx, t, u, u.PendingFrom, u.PendingTo, matching(u.Level, u.Agent, events), acted, archives(events))
+		return n.deliver(ctx, t, u, status, u.PendingFrom, u.PendingTo, matching(u.Level, u.Agent, events), acted, archives(events))
 	}
 	events, status, err := n.Src.PendingSpecEvents(ctx, t, u.Spec, u.Cursor, batchLimit)
 	if err != nil || len(events) == 0 {
@@ -154,7 +161,7 @@ func (n *Notifier) handle(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	if err != nil || !started {
 		return err
 	}
-	return n.deliver(ctx, t, u, u.Cursor+1, to, m, acted, archived)
+	return n.deliver(ctx, t, u, status, u.Cursor+1, to, m, acted, archived)
 }
 
 // acted reads the decisions the agent already acted on when the batch holds a
@@ -173,7 +180,7 @@ func (n *Notifier) stopIf(ctx context.Context, t sdd.TenantID, u sdd.Subscriptio
 	return n.Src.StopSubscription(ctx, t, u.ID)
 }
 
-func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, from, to int64, events []sdd.Event, acted map[int64]int64, archived bool) error {
+func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscription, spec sdd.SpecStatus, from, to int64, events []sdd.Event, acted map[int64]int64, archived bool) error {
 	wc, err := n.Src.WakeContext(ctx, t, u.Spec, u.WokeTo, to)
 	if err != nil {
 		return err
@@ -181,15 +188,55 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 	req := wakeRequest{
 		Tenant: string(t), Agent: u.Agent, Session: u.Session,
 		Group:          fmt.Sprintf("sdd:%s/S-%d/%s", t, u.SpecID, u.Agent),
-		Text:           render(t, u, events, wc, acted),
+		Text:           render(t, u, spec, events, wc, acted),
 		IdempotencyKey: fmt.Sprintf("sdd:%s:%d:%d-%d", t, u.ID, from, to),
 	}
-	status, retryAfter, answer, err := n.post(ctx, req)
+	var (
+		status     int
+		retryAfter time.Duration
+		answer     wakeResponse
+	)
+	kind, startPath := kindPing, n.Start[u.Agent]
+	// a subscription without a session that can be started is never pinged
+	if startPath == "" || u.Session != "" {
+		status, retryAfter, answer, err = n.post(ctx, "/wake", req)
+	}
+	if startPath != "" && (u.Session == "" || err == nil && status == http.StatusGone) {
+		if spec == sdd.SpecArchived {
+			return n.Src.StopSubscription(ctx, t, u.ID)
+		}
+		approval := slices.ContainsFunc(events, sdd.Event.IsApproval)
+		bound, allowed, startErr := n.Src.Startable(ctx, t, u.ID, u.Session, approval)
+		// a subscribe or unsubscribe since the read wins: the batch stays for it
+		if startErr != nil || !bound {
+			return startErr
+		}
+		if !allowed {
+			// drop the batch, or a wake:none spec's approval would stay pending
+			_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, u.Session, false)
+			return err
+		}
+		kind = kindStart
+		status, retryAfter, answer, err = n.post(ctx, startPath, req)
+		// an accepted start is never repeated, whatever its body says
+		if status/100 == 2 && err != nil {
+			n.log().Warn("start answer unusable", "subscription", u.ID, "err", err)
+			answer, err = wakeResponse{}, nil
+		}
+	}
 	switch {
 	case err == nil && status/100 == 2:
-		_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, cmp.Or(answer.SessionID, u.Session), answer.Disposition == "spawned")
-		if err != nil {
+		session, spawned := cmp.Or(answer.SessionID, u.Session), answer.Disposition == "spawned" && answer.SessionID == ""
+		if kind == kindStart {
+			session, spawned = answer.Session, false
+		}
+		if _, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, session, spawned); err != nil {
 			return err
+		}
+		n.Metrics.delivered(t, u, kind)
+		if kind == kindStart && session == "" {
+			// without the name every later change would start one more
+			return n.Src.FailUnnamedStart(ctx, t, u.ID, "the start answered no session")
 		}
 		return n.stopIf(ctx, t, u, archived)
 	case err == nil && status == http.StatusGone:
@@ -203,7 +250,7 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 	if err != nil {
 		msg = err.Error()
 	}
-	n.log().Warn("wake failed", "subscription", u.ID, "status", status, "err", err)
+	n.log().Warn("wake failed", "subscription", u.ID, "kind", kind, "status", status, "err", err)
 	wait := min(minBackoff<<min(u.Attempts, 10), maxBackoff)
 	if retryAfter > 0 {
 		wait = min(retryAfter, maxBackoff)
@@ -211,7 +258,7 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 	return n.Src.BackOff(ctx, t, u.ID, msg, n.now().Add(wait))
 }
 
-func (n *Notifier) post(ctx context.Context, w wakeRequest) (status int, retryAfter time.Duration, out wakeResponse, err error) {
+func (n *Notifier) post(ctx context.Context, path string, w wakeRequest) (status int, retryAfter time.Duration, out wakeResponse, err error) {
 	token, err := os.ReadFile(n.TokenFile)
 	if err != nil {
 		return 0, 0, out, fmt.Errorf("read token: %w", err)
@@ -220,7 +267,7 @@ func (n *Notifier) post(ctx context.Context, w wakeRequest) (status int, retryAf
 	if err != nil {
 		return 0, 0, out, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(n.URL, "/")+"/wake", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(n.URL, "/")+"/"+strings.TrimLeft(path, "/"), bytes.NewReader(body))
 	if err != nil {
 		return 0, 0, out, err
 	}

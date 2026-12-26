@@ -25,8 +25,8 @@ func (tx *Tx) SpecLastSeq(ctx context.Context, t sdd.TenantID, spec sdd.SpecID) 
 }
 
 // UpsertSubscription creates the subscription of (spec, agent) at cursor, or
-// reuses it: the session, level and origin are replaced, the state is active
-// again, the error and the backoff are cleared, and the cursor and any pending
+// reuses it: the session, level and origin are replaced (an empty session
+// leaves that of an active subscription), the state is active again, the error and the backoff are cleared, and the cursor and any pending
 // batch stay unless the subscription had ended, which starts it afresh at
 // cursor with woke_to 0. An origin of sdd.OriginReview is create-if-absent: an active
 // subscription of that agent is returned unchanged (session, level, origin,
@@ -36,7 +36,7 @@ func (tx *Tx) UpsertSubscription(ctx context.Context, t sdd.TenantID, spec sdd.S
 	var id int64
 	err := tx.row(ctx, `INSERT INTO subscriptions (tenant_id, spec_id, agent, session, origin, level, cursor, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (tenant_id, spec_id, agent) DO UPDATE SET
-		session = CASE WHEN `+keep+` THEN subscriptions.session ELSE excluded.session END,
+		session = CASE WHEN `+keep+` OR (excluded.session = '' AND subscriptions.state = 'active') THEN subscriptions.session ELSE excluded.session END,
 		origin = CASE WHEN `+keep+` THEN subscriptions.origin ELSE excluded.origin END,
 		level = CASE WHEN `+keep+` THEN subscriptions.level ELSE excluded.level END,
 		cursor = CASE WHEN subscriptions.state = 'ended' THEN excluded.cursor ELSE subscriptions.cursor END,
@@ -80,8 +80,8 @@ func (tx *Tx) EndSubscription(ctx context.Context, t sdd.TenantID, id int64) err
 }
 
 // EndSubscriptionClearingOrigin ends the subscription with id and clears its origin, so
-// a subscription ended on purpose is no longer one any-sdd made and never
-// restarts by itself.
+// a subscription ended on purpose is no longer one any-sdd made; only an
+// approval restarts it, for an agent in notify.start.
 func (tx *Tx) EndSubscriptionClearingOrigin(ctx context.Context, t sdd.TenantID, id int64) error {
 	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'ended', origin = '', updated_at = {now} WHERE tenant_id = ? AND id = ?`, t, id)
 	return err
@@ -99,6 +99,14 @@ func (tx *Tx) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, sess
 func (tx *Tx) FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
 	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'failed', last_error = ?, updated_at = {now}
 		WHERE tenant_id = ? AND id = ? AND state <> 'ended'`, msg, t, id)
+	return err
+}
+
+// FailSessionless marks the active subscription with id failed with msg when it
+// holds no session.
+func (tx *Tx) FailSessionless(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
+	_, err := tx.exec(ctx, `UPDATE subscriptions SET state = 'failed', last_error = ?, updated_at = {now}
+		WHERE tenant_id = ? AND id = ? AND state = 'active' AND session = ''`, msg, t, id)
 	return err
 }
 

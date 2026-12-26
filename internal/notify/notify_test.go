@@ -33,7 +33,7 @@ func agent(name, session string) sdd.Principal {
 type wakeCall struct {
 	Tenant, Agent, Session, Group, Text string
 	IdempotencyKey                      string `json:"idempotency_key"`
-	auth                                string
+	auth, path                          string
 }
 
 type fakeAgents struct {
@@ -70,11 +70,11 @@ func newFakeAgents(t *testing.T) *fakeAgents {
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var c wakeCall
 		b, _ := io.ReadAll(r.Body)
-		if r.URL.Path != "/wake" || json.Unmarshal(b, &c) != nil {
+		if json.Unmarshal(b, &c) != nil {
 			http.Error(w, "bad", http.StatusNotFound)
 			return
 		}
-		c.auth = r.Header.Get("Authorization")
+		c.auth, c.path = r.Header.Get("Authorization"), r.URL.Path
 		f.mu.Lock()
 		f.calls = append(f.calls, c)
 		answer := reply(http.StatusOK, sent)
@@ -390,14 +390,14 @@ func TestARetryResendsTheSameBatch(t *testing.T) {
 	}
 }
 
-func TestASpawnClearsTheSession(t *testing.T) {
+func TestASpawnKeepsTheNamedSession(t *testing.T) {
 	r := newRig(t)
 	r.spec("alpha")
 	sub := must(r.e.Subscribe(t.Context(), agent("kagent/x", "s1"), sdd.SubscribeInput{Spec: "alpha"}))
 	r.revise("alpha", "go", owner)
 	r.agents.next(reply(http.StatusOK, `{"disposition":"spawned","run_id":"r2","session_id":"s2"}`))
 	r.pass()
-	if got := r.sub(sub.ID); got.Session != "" || got.PendingFrom != 0 {
+	if got := r.sub(sub.ID); got.Session != "s2" || got.PendingFrom != 0 {
 		t.Fatalf("subscription = %+v", got)
 	}
 	r.answer("alpha", "from the spawned session", agent("kagent/x", "s2"))

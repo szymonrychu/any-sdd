@@ -234,7 +234,7 @@ func (e *Engine) UpdateSpec(ctx context.Context, p sdd.Principal, ref string, pa
 			return err
 		}
 		if patch.Status != nil && *patch.Status == sdd.SpecReview {
-			return e.subscribeWakeAgent(ctx, tx, p, s)
+			return e.subscribeWakeAgent(ctx, tx, p, s, false)
 		}
 		return nil
 	})
@@ -329,7 +329,7 @@ func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sd
 		}
 		if to == sdd.SpecApproved {
 			// before the events below, so the approval lands after the cursor
-			if err := e.subscribeWakeAgent(ctx, tx, p, s); err != nil {
+			if err := e.subscribeWakeAgent(ctx, tx, p, s, true); err != nil {
 				return err
 			}
 		}
