@@ -209,6 +209,24 @@ func TestAgentClientTokensCarryAgentAndSession(t *testing.T) {
 	}
 }
 
+func TestTheSessionHeaderIsConfigurable(t *testing.T) {
+	iss := authtest.New(t)
+	a := config.Auth{OIDC: config.OIDC{Issuer: iss.URL, Audience: authtest.Audience}, AgentClients: map[string]string{"agent-login": "agent"}, AgentSessionHeader: "X-Caller-Session"}
+	v, err := auth.New(context.Background(), a, config.Tenancy{DefaultTenant: "default"}, same)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, _ := http.NewRequest("GET", "http://example.com/", nil)
+	r.Header.Set("Authorization", "Bearer "+iss.Token(t, map[string]any{"azp": "agent-login"}))
+	r.Header.Set(sdd.AgentHeader, "team/x")
+	r.Header.Set(sdd.SessionHeader, "default")
+	r.Header.Set("X-Caller-Session", "configured")
+	p, err := v.Authenticate(r)
+	if err != nil || p.Session != "configured" {
+		t.Fatalf("principal = %+v, %v", p, err)
+	}
+}
+
 func TestAgentHeadersAreIgnoredForOtherTokens(t *testing.T) {
 	iss := authtest.New(t)
 	v := agentVerifier(t, iss)

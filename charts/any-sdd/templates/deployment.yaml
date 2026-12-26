@@ -115,12 +115,20 @@ spec:
           emptyDir: {}
         {{- if .Values.notify.token.enabled }}
         - name: notify-token
+          {{- if .Values.notify.token.secretName }}
+          secret:
+            secretName: {{ .Values.notify.token.secretName }}
+            items:
+              - key: {{ .Values.notify.token.secretKey | quote }}
+                path: token
+          {{- else }}
           projected:
             sources:
               - serviceAccountToken:
                   audience: {{ .Values.notify.token.audience }}
                   expirationSeconds: {{ .Values.notify.token.expirationSeconds }}
                   path: token
+          {{- end }}
         {{- end }}
         {{- if $feed }}
         - name: any-agents-projects

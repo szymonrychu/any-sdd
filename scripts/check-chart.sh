@@ -31,6 +31,9 @@ grep -q 'enableServiceLinks: false' <<<"$out" || { echo "pod spec must set enabl
 grep -q 'name: migrate' <<<"$out" || { echo "postgres values rendered no migrate initContainer" >&2; exit 1; }
 out=$(helm template rel $chart)
 ! grep -q 'name: migrate' <<<"$out" || { echo "sqlite values rendered a migrate initContainer" >&2; exit 1; }
+out=$(helm template rel $chart --set notify.token.enabled=true,notify.token.secretName=wake)
+grep -q 'secretName: wake' <<<"$out" || { echo "notify.token.secretName mounts no Secret" >&2; exit 1; }
+! grep -q 'serviceAccountToken' <<<"$out" || { echo "notify.token.secretName still projects a ServiceAccount token" >&2; exit 1; }
 
 must_fail() {
   if helm template rel $chart $base "$@" >/dev/null 2>&1; then
