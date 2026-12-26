@@ -19,6 +19,12 @@ Upgrade note: a page opened before the upgrade by a login with several tenants d
 - A wake answer without `session_id` keeps the session of the subscription.
 - A wake answer 410 ends the subscription, unless another session subscribed meanwhile.
 
+## v0.30.3 - 2026-12-26
+
+### Changed
+
+- Go 1.27.5 and go-jose 4.1.9; goldmark 1.8.8, which empties an entity-encoded `javascript:` link that 1.7.13 rendered live.
+
 ## v0.30.2 - 2026-12-25
 
 ### Fixed

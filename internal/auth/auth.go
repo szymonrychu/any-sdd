@@ -152,7 +152,7 @@ func (v *Verifier) Identify(r *http.Request) (sdd.Principal, error) {
 	if !ok || !strings.EqualFold(scheme, "Bearer") || raw == "" {
 		return sdd.Principal{}, unauthenticated("missing token")
 	}
-	jws, err := jose.ParseSigned(raw, joseAlgs)
+	jws, err := jose.ParseSignedCompact(raw, joseAlgs)
 	if err != nil {
 		var alg *jose.ErrUnexpectedSignatureAlgorithm
 		if errors.As(err, &alg) {
