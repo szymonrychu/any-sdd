@@ -153,3 +153,4 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-26: a subscription keeps its session when the wake receiver answers without one.
 - 2026-12-26: a 410 wake answer ends the subscription, guarded by the session the ping was sent to.
 - 2026-12-26: the notify token Secret is mounted as a directory (no `subPath`), so a changed Secret reaches the pod; the token is read on every call.
+- 2026-12-26: weekly upgrades: vendored web assets are bumped by hand (Renovate cannot see them); htmx stays on 2.x (4.x renames events and attributes), goldmark on v1.

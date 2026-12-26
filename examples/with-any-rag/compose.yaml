@@ -7,7 +7,7 @@ services:
   # Named volumes are created root-owned and both images run as non-root
   # (uid 65532), so one short job hands them over before either service starts.
   data-init:
-    image: busybox:1.37
+    image: busybox:1.38
     command: ["chown", "65532:65532", "/sdd", "/rag"]
     volumes:
       - sdd-data:/sdd
