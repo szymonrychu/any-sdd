@@ -2,17 +2,9 @@
 
 ## Unreleased
 
-Upgrade note: `notify.wake_agent` is replaced by `notify.wake_agents` (tenant to agent); a config with the old key is refused.
-
-### Added
-
-- `notify.start` (agent to path under `notify.url`): a subscription of a listed agent whose session ended (410), or that has none, starts a new session and takes it; approval restarts an ended subscription of such a wake agent.
-- `GET /metrics` on the views listener: `any_sdd_deliveries_total{tenant,spec,agent,kind}`.
-
 ### Changed
 
 - Documentation: new README and `docs/README.md` with a numbered path from one card to any-rag push; a limits page; `scripts/check-docs.sh` and anchor checks in `check-links.sh`.
-- The wake message asks to work the spec only for a level 2 subscription on an approved or in_progress spec; otherwise to read and judge.
 
 ## v0.32.0 - 2026-12-26
 
