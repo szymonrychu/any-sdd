@@ -47,7 +47,7 @@ Errors are `{"error": "<message>"}` with 400 invalid input, 401 unauthenticated,
 
 ## Views
 
-`any-sdd serve` with the `api` role also listens on `views.listen` (default `127.0.0.1:8081`; the chart exposes it as the `views` port and the Ingress never routes it). The routes answer JSON behind the same authentication, tenant header and errors as `/api/v1`. `GET /metrics` on the same listener takes no token (see [concepts](../concepts.md)).
+`any-sdd serve` with the `api` role also listens on `views.listen` (default `127.0.0.1:8081`; the chart exposes it as the `views` port and the Ingress never routes it). The routes answer JSON behind the same authentication, tenant header and errors as `/api/v1`. `GET /metrics` on the same listener takes no token (see [delivery metric](../guides/agents.md#delivery-metric)).
 
 | Route | Purpose | Success |
 |---|---|---|

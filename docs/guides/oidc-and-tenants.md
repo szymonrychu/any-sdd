@@ -9,7 +9,7 @@ Set `auth.oidc.issuer` and the server verifies bearer tokens. Without it every c
 
 ## Tenants
 
-Tenants come only from groups, never from a token claim. Each `tenancy.tenants[]` entry has a `name` (lowercase letters, digits, `-`, `_`) and the `groups` it admits. A caller in groups of several tenants must pick one with the `X-Any-Sdd-Tenant` header (the UI shows a choose-a-tenant page on the first page load and a picker in the sidebar afterwards); a name the groups do not grant, or no grant at all, is refused. Without a `tenants` list every caller is in `tenancy.default_tenant`.
+Every row belongs to a tenant, the isolation boundary. Locally, without an issuer, the tenant is `default` (`--tenant` or `ANY_SDD_TENANT` selects another) and the local principal holds every role by default. Tenants come only from groups, never from a token claim. Each `tenancy.tenants[]` entry has a `name` (lowercase letters, digits, `-`, `_`) and the `groups` it admits. A caller in groups of several tenants must pick one with the `X-Any-Sdd-Tenant` header (the UI shows a choose-a-tenant page on the first page load and a picker in the sidebar afterwards); a name the groups do not grant, or no grant at all, is refused. Without a `tenants` list every caller is in `tenancy.default_tenant`.
 
 ## Roles
 

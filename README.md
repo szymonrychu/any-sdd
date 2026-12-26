@@ -18,7 +18,7 @@ flowchart TD
 ## What you get
 
 - [Decision trees](docs/quickstart/3-decision-tree.md): open questions block approval
-- [Guarded statuses and recorded approvals](docs/concepts.md): who approved which versions
+- [Guarded statuses and recorded approvals](docs/learn/way-of-working.md): who approved which versions
 - [Tasks and a dependency graph](docs/quickstart/4-approve-and-deliver.md), with progress and blockers
 - [MCP tools for agents](docs/quickstart/mcp-stdio.md), next to the CLI, HTTP API and [web UI](docs/running/web-ui.md)
 - [One binary](docs/running/README.md): a SQLite file on a laptop, or Postgres with OIDC logins for a team
@@ -53,7 +53,7 @@ The full list is in [limits](docs/limits.md).
 ## Documentation
 
 - [The path](docs/README.md): seven steps, from one card to specs searchable in any-rag
-- [Concepts](docs/concepts.md) and [limits](docs/limits.md)
+- Learn: [the way of working](docs/learn/way-of-working.md), [decision trees](docs/learn/decision-trees.md), and the [limits](docs/limits.md)
 - Reference: [configuration](docs/reference/config.md), [CLI](docs/reference/cli/any-sdd.md), [HTTP API](docs/reference/api.md)
 - [Examples](examples)
 
