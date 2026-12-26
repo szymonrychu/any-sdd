@@ -167,8 +167,26 @@ func (h *handler) guard(f pageFunc) http.HandlerFunc {
 			r.Body = http.MaxBytesReader(w, r.Body, api.MaxBody)
 			err = h.checkCSRF(r)
 		}
+		resent := err == nil && r.Method == http.MethodPost && r.PostForm.Get(resendField) != "" // resendGate removes it
 		if err == nil && r.Method == http.MethodPost && h.resendGate(w, r, p) {
 			return
+		}
+		if err == nil {
+			if t := h.linkTenant(r, p); t != "" {
+				query := r.URL.Query().Get(tenantParam)
+				unnamed := query == "" && r.Header.Get(sdd.TenantHeader) == ""
+				switch {
+				case r.Method == http.MethodPost && unnamed && !resent:
+					h.endedPage(w, r, http.StatusForbidden, "This form does not say which tenant it was opened in. Nothing was saved.", nil, false)
+					return
+				case r.Method == http.MethodGet && unnamed && !isHTMX(r) && (strings.HasPrefix(r.URL.Path, "/specs/") || strings.HasPrefix(r.URL.Path, "/tasks/")):
+					http.Redirect(w, r, sdd.WithTenant(r.URL.RequestURI(), t), http.StatusSeeOther)
+					return
+				case r.Method == http.MethodGet && !isHTMX(r) && query == string(t):
+					err = h.o.OIDC.remember(w, session{Subject: p.Subject}, query)
+				}
+				w = tenantWriter{w, t}
+			}
 		}
 		if err == nil {
 			err = f(h, p, w, r)
@@ -276,6 +294,12 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 	if _, ok := data["CSRF"]; !ok {
 		data["CSRF"] = csrfToken(w, r)
 	}
+	var tenant sdd.TenantID
+	// sessionended.html keeps the addresses of the form it shows.
+	if l, _ := data["Login"].(*loginHeader); l != nil && len(l.Tenants) > 1 && name != "sessionended.html" {
+		tenant = l.Tenant
+		data["InTenant"] = tenant
+	}
 	retargetHTMX(w, r, code, name)
 	var buf bytes.Buffer
 	if err := h.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
@@ -283,9 +307,13 @@ func (h *handler) render(w http.ResponseWriter, r *http.Request, code int, name 
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	page := buf.Bytes()
+	if tenant != "" {
+		page = tenantLinks(page, tenant)
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write(page)
 }
 
 // navSection is the sidebar entry a path belongs to: the board, specs (spec pages and

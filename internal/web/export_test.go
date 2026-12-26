@@ -19,6 +19,11 @@ func NewWithPostPage(o Options) http.Handler {
 			_, _ = w.Write([]byte("seen:" + r.PostFormValue("_resend") + r.FormValue("_resend") + r.Header.Get("X")))
 			return nil
 		})
+		// POST /_test/tenant answers the tenant of the principal.
+		page("POST /_test/tenant", func(_ *handler, p sdd.Principal, w http.ResponseWriter, _ *http.Request) error {
+			_, _ = w.Write([]byte(p.TenantID))
+			return nil
+		})
 		// POST /_test/echo answers the exact bytes of the form field body_json.
 		page("POST /_test/echo", func(_ *handler, _ sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 			_, _ = w.Write([]byte(r.PostFormValue("body_json")))
