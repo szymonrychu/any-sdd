@@ -46,6 +46,7 @@ block() { awk -v open="$2" '$0 == open {on++; next} /^```$/ {if (on) exit} on' "
 if [ "${#steps[@]}" -gt 0 ]; then
   first=$(block "${steps[0]}" '```sh ci')
   [ "$(grep -cvE '^\s*(#|$)' <<<"$first")" -le 5 ] || bad "step 1 has more than 5 commands"
+  [ -n "$first" ] || bad "step 1 has no 'sh ci' block"
   [ "$(block README.md '```sh')" = "$first" ] || bad "README.md quick start differs from ${steps[0]}"
 fi
 

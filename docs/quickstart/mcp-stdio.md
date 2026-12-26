@@ -2,7 +2,7 @@
 
 Builds on: [step 4](4-approve-and-deliver.md)
 
-New here: an agent does the same work through MCP (the Model Context Protocol, how agents call tools).
+New here: how an agent reaches any-sdd through MCP (the Model Context Protocol, how agents call tools). The example creates a spec in its own database.
 
 `any-sdd mcp` serves 36 tools (`spec_create`, `spec_list`, `spec_get`, `spec_update`, `spec_move`, `doc_put`, `doc_get`, `approve`, `task_create`, `task_get`, `task_update`, `task_list`, `task_tree_create`, `edge_add`, `edge_remove`, `graph`, `history`, `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_explode`, `card_tree_add`, `outline_import`, `outline_get`, `outline_publish`, `comment_add`, `comment_list`, `decision_add`, `decision_decide`, `decision_list`, `subscribe`, `unsubscribe`, `subscription_list`) on stdin and stdout for a local MCP client. Stdout carries only protocol frames; logs go to stderr. `doc_put` takes any kind (custom ones too) and splits the body at its headings into that kind's card tree. The server instructions carry the lifecycle in short and the resource `any-sdd://skill` the full any-sdd skill.
 

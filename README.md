@@ -52,7 +52,7 @@ The full list is in [limits](docs/limits.md).
 
 ## Documentation
 
-- [The path](docs/README.md): seven steps, from one card to a team service
+- [The path](docs/README.md): seven steps, from one card to specs searchable in any-rag
 - [Concepts](docs/concepts.md) and [limits](docs/limits.md)
 - Reference: [configuration](docs/reference/config.md), [CLI](docs/reference/cli/any-sdd.md), [HTTP API](docs/reference/api.md)
 - [Examples](examples)
