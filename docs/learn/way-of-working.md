@@ -15,6 +15,8 @@ flowchart LR
 
 **Spec.** The unit of work, `S-<n>` with a unique lowercase name (`notes-page`), a title and free labels. Its plan document is the spec itself: what, why, scope and design, authored as a tree of cards and published. A spec has a status, documents, tasks, approvals and a history.
 
+**Cards.** A card is one node of a document's tree: a title and a Markdown body, meant to hold one thought, with child cards under it.
+
 **Documents.** Four built-in kinds per spec, plus any custom kind an agent or person names (`adr`, `runbook`, `threat-model`: 2 to 40 lowercase letters, digits, `-` or `_`, starting with a letter; `index`, `tasks`, `spec`, `specs`, `impl-plan` and `research-*` are reserved). Each kind is an append-only series of versions (1, 2, ...; the latest wins, earlier ones stay readable with `doc get --version`) and a card tree that publishes to it. `doc_put` (and `doc put`) splits the body at its Markdown headings into the kind's card tree, replacing it, and stores that tree compiled; `outline_import` (`outline import`) builds a tree from Markdown or, with `from_document`, from the latest version.
 
 | Kind | Holds | Extra field |
