@@ -13,6 +13,20 @@ Upgrade note: `notify.wake_agent` is replaced by `notify.wake_agents` (tenant to
 
 - The wake message asks to work the spec only for a level 2 subscription on an approved or in_progress spec; otherwise to read and judge.
 
+## v0.32.0 - 2026-12-26
+
+Upgrade note: `notify.wake_agent` is replaced by `notify.wake_agents` (tenant to agent), and the old key is refused.
+
+### Added
+
+- `notify.start` (agent to path): when the session bound to a subscription has ended, or none is bound, a new one is started through that path. It needs `auth.agent_clients`. Nothing is started while it is empty.
+- The counter `any_sdd_deliveries_total` on `/metrics` of the views listener.
+
+### Changed
+
+- With `notify.start`, an approval gets the spec worked unless it is labelled `wake:none`.
+- A wake message tells a watcher, or the reader of a spec that is not approved, to read and judge instead of working it.
+
 ## v0.31.1 - 2026-12-26
 
 Upgrade note (pgx 5.14.0): PostgreSQL 14 is no longer supported. With `sslmode=verify-ca` in the database URL and no root certificate (`sslrootcert`, `PGSSLROOTCERT` or `~/.postgresql/root.crt`), the server's host name is now verified too, so a certificate for another name fails to connect.
