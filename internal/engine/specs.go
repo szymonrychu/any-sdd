@@ -39,6 +39,9 @@ func (e *Engine) CreateSpec(ctx context.Context, p sdd.Principal, in sdd.SpecInp
 		}
 		return event(ctx, tx, p, s, sdd.EvSpecCreated, nil)
 	})
+	if err == nil {
+		s.URL = e.pageURL(p.TenantID, s.Ref())
+	}
 	return s, err
 }
 
@@ -90,6 +93,9 @@ func (e *Engine) MoveSpec(ctx context.Context, p sdd.Principal, ref, relativeTo 
 			"from": strconv.Itoa(from), "to": strconv.Itoa(to), "relative_to": rel.Name, "position": position,
 		})
 	})
+	if err == nil {
+		s.URL = e.pageURL(p.TenantID, s.Ref())
+	}
 	return s, err
 }
 
@@ -177,6 +183,9 @@ func (e *Engine) GetSpec(ctx context.Context, p sdd.Principal, ref string) (v sd
 		}
 		return err
 	})
+	if err == nil {
+		v.Spec.URL = e.pageURL(p.TenantID, v.Spec.Ref())
+	}
 	return v, err
 }
 
@@ -229,6 +238,9 @@ func (e *Engine) UpdateSpec(ctx context.Context, p sdd.Principal, ref string, pa
 		}
 		return nil
 	})
+	if err == nil {
+		s.URL = e.pageURL(p.TenantID, s.Ref())
+	}
 	return s, err
 }
 
@@ -311,7 +323,7 @@ func (e *Engine) Approve(ctx context.Context, p sdd.Principal, ref string, in sd
 			if err != nil {
 				return err
 			}
-			if err := e.openError(s, ds); err != nil {
+			if err := e.openError(p.TenantID, s, ds); err != nil {
 				return err
 			}
 		}

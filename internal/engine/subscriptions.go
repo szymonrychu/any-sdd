@@ -220,7 +220,7 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 		if err != nil {
 			return err
 		}
-		out.Link = e.specLink(s.Name)
+		out.Link = e.specLink(t, s.Name)
 		evs, err := tx.Events(ctx, t, store.EventQuery{SpecID: s.ID, Kind: sdd.EvDecision, After: wokeTo, Until: to})
 		if err != nil {
 			return err

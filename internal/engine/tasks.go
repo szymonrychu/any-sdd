@@ -26,6 +26,9 @@ func (e *Engine) CreateTask(ctx context.Context, p sdd.Principal, in sdd.TaskInp
 		t, _, err = createTask(ctx, tx, p, s, in)
 		return err
 	})
+	if err == nil {
+		t.URL = e.pageURL(p.TenantID, t.Ref())
+	}
 	return t, err
 }
 
@@ -156,6 +159,9 @@ func (e *Engine) GetTask(ctx context.Context, p sdd.Principal, id sdd.TaskID) (t
 		t, err = getTask(ctx, tx, p.TenantID, id)
 		return err
 	})
+	if err == nil {
+		t.URL = e.pageURL(p.TenantID, t.Ref())
+	}
 	return t, err
 }
 
@@ -220,6 +226,9 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 		t, err = getTask(ctx, tx, p.TenantID, id)
 		return err
 	})
+	if err == nil {
+		t.URL = e.pageURL(p.TenantID, t.Ref())
+	}
 	return t, err
 }
 
