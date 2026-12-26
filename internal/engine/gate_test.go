@@ -44,20 +44,25 @@ func TestApproveIsRefusedWhileADecisionIsOpen(t *testing.T) {
 }
 
 func TestApproveRefusalListsEveryOpenDecisionWithLinks(t *testing.T) {
+	two := []config.TenantConfig{{Name: "a", Groups: []string{"w"}}, {Name: "b", Groups: []string{"w"}}}
 	for _, tc := range []struct {
 		name         string
 		spec, public string
 		want         string
+		tenants      []config.TenantConfig
 	}{
-		{"template", "https://sdd.example.com/p/{spec}", "", "(https://sdd.example.com/p/s#decision-1)"},
-		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s/approvals#decision-1)"},
-		{"neither", "", "", `..." (/specs/s/approvals#decision-1); decision 2`},
+		{"template", "https://sdd.example.com/p/{spec}", "", "(https://sdd.example.com/p/s#decision-1)", nil},
+		{"public url", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s/approvals#decision-1)", nil},
+		{"neither", "", "", `..." (/specs/s/approvals#decision-1); decision 2`, nil},
+		{"public url, two tenants", "", "https://sdd.example.com/", "(https://sdd.example.com/specs/s/approvals?tenant=a#decision-1)", two},
+		{"template, two tenants", "https://sdd.example.com/{tenant}/{spec}", "", "(https://sdd.example.com/a/s#decision-1)", two},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			cfg := config.Default()
 			cfg.Database = config.Database{Driver: "sqlite", URL: "file:" + filepath.Join(t.TempDir(), "sdd.db")}
 			cfg.Access = config.Access{Writers: []string{"w"}, Approvers: []string{"ap"}}
 			cfg.Notify.SpecURL, cfg.Server.PublicURL = tc.spec, tc.public
+			cfg.Tenancy.Tenants = tc.tenants
 			e, err := engine.New(t.Context(), &cfg, "")
 			if err != nil {
 				t.Fatal(err)

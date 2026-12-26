@@ -11,16 +11,16 @@ import (
 	"github.com/szymonrychu/any-sdd/internal/store"
 )
 
-// specLink is the page of spec name for approval errors:
-// notify.spec_url with {spec} replaced, else server.public_url + /specs/<name>,
-// else "" (no link).
-func (e *Engine) specLink(name string) string {
+// specLink is the page of spec name of tenant t for approval errors:
+// notify.spec_url with {spec} and {tenant} replaced, else server.public_url +
+// /specs/<name>, else "" (no link).
+func (e *Engine) specLink(t sdd.TenantID, name string) string {
 	n := url.PathEscape(name)
-	if t := e.cfg.Notify.SpecURL; t != "" {
-		return strings.ReplaceAll(t, "{spec}", n)
+	if tpl := e.cfg.Notify.SpecURL; tpl != "" {
+		return strings.NewReplacer("{spec}", n, "{tenant}", string(t)).Replace(tpl)
 	}
-	if u := strings.TrimRight(e.cfg.Server.PublicURL, "/"); u != "" {
-		return u + "/specs/" + n
+	if u := e.publicURL(); u != "" {
+		return sdd.WithTenant(u+"/specs/"+n, e.LinkTenant(t))
 	}
 	return ""
 }
@@ -28,13 +28,12 @@ func (e *Engine) specLink(name string) string {
 // decisionLink is the place of decision id of spec name: the notify.spec_url
 // page with #decision-<id>, else the approvals page of the web UI, which renders
 // the decision anchors, relative when no public URL is configured either.
-func (e *Engine) decisionLink(name string, id int64) string {
-	l := e.specLink(name)
-	if e.cfg.Notify.SpecURL == "" {
-		if l == "" {
-			l = "/specs/" + url.PathEscape(name)
-		}
-		l += "/approvals"
+func (e *Engine) decisionLink(t sdd.TenantID, name string, id int64) string {
+	var l string
+	if e.cfg.Notify.SpecURL != "" {
+		l = e.specLink(t, name)
+	} else {
+		l = sdd.WithTenant(e.publicURL()+"/specs/"+url.PathEscape(name)+"/approvals", e.LinkTenant(t))
 	}
 	return l + "#decision-" + strconv.FormatInt(id, 10)
 }
@@ -53,7 +52,7 @@ func openDecisions(ds []sdd.Decision) int {
 
 // openError refuses approval of spec s while decisions are open, naming each
 // with its question (cut to 80 runes) and a link when one is configured.
-func (e *Engine) openError(s sdd.Spec, ds []sdd.Decision) error {
+func (e *Engine) openError(t sdd.TenantID, s sdd.Spec, ds []sdd.Decision) error {
 	var parts []string
 	for _, d := range ds {
 		if !d.Open() {
@@ -64,7 +63,7 @@ func (e *Engine) openError(s sdd.Spec, ds []sdd.Decision) error {
 			q = append(q[:80], '.', '.', '.')
 		}
 		part := fmt.Sprintf("decision %d %q", d.ID, string(q))
-		if l := e.decisionLink(s.Name, d.ID); l != "" {
+		if l := e.decisionLink(t, s.Name, d.ID); l != "" {
 			part += " (" + l + ")"
 		}
 		parts = append(parts, part)

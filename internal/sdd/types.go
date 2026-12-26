@@ -205,7 +205,8 @@ type Spec struct {
 	Progress    *Progress  `json:"progress,omitempty"` // leaf progress; set by ListSpecs only
 	// Blocked is true while a depends_on target of the spec is unsatisfied;
 	// derived, set by ListSpecs only.
-	Blocked bool `json:"blocked,omitempty"`
+	Blocked bool   `json:"blocked,omitempty"`
+	URL     string `json:"url,omitempty"` // page in the web UI; set on single answers only
 }
 
 // Ref returns the reference of the spec.
@@ -395,6 +396,7 @@ type Task struct {
 	CreatedBy          string    `json:"created_by"`
 	CreatedAt          time.Time `json:"created_at"`
 	UpdatedAt          time.Time `json:"updated_at"`
+	URL                string    `json:"url,omitempty"` // page in the web UI; set on single answers only
 }
 
 // Ref returns the reference of the task.
