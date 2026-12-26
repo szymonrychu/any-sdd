@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.31.0 - 2026-12-26
+
+Upgrade note: a page opened before the upgrade by a login with several tenants does not say its tenant, so its text is shown and not saved. Reload such pages.
+
+### Added
+
+- Links to specs and tasks name their tenant (`?tenant=`) on a server with several tenants; answers about a single spec or task carry `url`; `notify.spec_url` accepts `{tenant}`.
+- The web UI opens a link in the tenant it names, and its links, forms and redirects name the tenant for logins with several. Logins with one tenant see no change.
+- `auth.agent_session_header` picks the header that names the calling session of an agent client (default empty: `X-Any-Sdd-Session`).
+- Chart: `notify.token.secretName` (default empty) takes the notify token from an existing Secret, from its key `notify.token.secretKey` (default `token`); `serviceAccount` is then not needed. Session pings stay off until `notify` is configured.
+
+### Changed
+
+- A form saves in the tenant of the page it was opened in; a POST without a tenant, from a login with several, is refused and nothing is saved.
+- RAG documents link with `?tenant=` on a server with several tenants. A spec changes its links at its next event; no `rag push --all` is needed.
+- MCP instructions and the skill name the tenant in the review page address and say to paste the `url` of `spec_get` and `task_get`.
+- A wake answer without `session_id` keeps the session of the subscription.
+- A wake answer 410 ends the subscription, unless another session subscribed meanwhile.
+
 ## v0.30.2 - 2026-12-25
 
 ### Fixed
