@@ -42,7 +42,7 @@ func newRagCmd() *cobra.Command {
 			}
 			defer func() { err = errors.Join(err, e.Close()) }()
 			p := &ragpush.Pusher{Svc: e, Src: e, HTTP: ragpush.HTTPClient(cmd.Context(), cfg.RAG),
-				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, UIURL: cfg.Server.PublicURL}
+				URL: cfg.RAG.URL, Token: cfg.RAG.Token, Collection: cfg.RAG.Collection, UIURL: cfg.Server.PublicURL, LinkTenant: e.LinkTenant}
 			run := p.Push
 			if all {
 				run = p.PushAll

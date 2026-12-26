@@ -36,7 +36,7 @@
 </form>{{end}}
 <script defer src="{{asset "mermaid-init.js"}}" data-mermaid="{{asset "mermaid.min.js"}}"></script>
 {{template "foot" .}}
-{{define "versionpicker"}}{{if .Versions}}<form method="get" action="{{.PickAction}}" hx-get="{{.PickAction}}" hx-trigger="change" hx-target="body" hx-push-url="true" class="bar">
+{{define "versionpicker"}}{{if .Versions}}<form method="get" action="{{.PickAction}}" hx-get="{{.PickAction}}" hx-trigger="change" hx-target="body" hx-push-url="true" class="bar">{{with .InTenant}}<input type="hidden" name="tenant" value="{{.}}">{{end}}
 {{with .Topic}}<input type="hidden" name="topic" value="{{.}}">{{end}}
 <label>Version <select name="version"><option value="">Working copy</option>{{range $i, $v := .Versions}}<option value="{{$v.Version}}"{{if eq $v.Version $.Version}} selected{{end}}>v{{$v.Version}}{{if eq $i 0}} (latest){{end}} - {{$v.CreatedAt.Format "2006-01-02 15:04"}} by {{$v.CreatedBy}}</option>{{end}}</select></label> <button type="submit">Show</button>
 </form>{{end}}{{end}}

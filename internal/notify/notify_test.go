@@ -442,3 +442,58 @@ func TestTheWakeMessageEscapesUserText(t *testing.T) {
 		t.Fatalf("envelope broken: %s", text)
 	}
 }
+
+func wakeOnce(t *testing.T) (*rig, sdd.Subscription) {
+	r := newRig(t)
+	r.spec("alpha")
+	sub := must(r.e.Subscribe(t.Context(), agent("kagent/x", "s1"), sdd.SubscribeInput{Spec: "alpha"}))
+	r.revise("alpha", "go", owner)
+	return r, sub
+}
+
+func TestAnAnswerWithoutASessionKeepsTheSession(t *testing.T) {
+	r, sub := wakeOnce(t)
+	r.agents.next(reply(http.StatusAccepted, `{"trigger":"x"}`))
+	r.pass()
+	if got := r.sub(sub.ID); got.Session != "s1" || got.PendingFrom != 0 {
+		t.Fatalf("subscription = %+v", got)
+	}
+	r.revise("alpha", "again", owner)
+	r.pass()
+	if calls := r.agents.got(); len(calls) != 2 || calls[1].Session != "s1" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
+func TestAGoneSessionEndsTheSubscription(t *testing.T) {
+	r, sub := wakeOnce(t)
+	r.agents.next(reply(http.StatusGone, "gone"))
+	r.pass()
+	if got := r.sub(sub.ID); got.State != sdd.SubEnded || got.LastError != "the session has ended" {
+		t.Fatalf("subscription = %+v", got)
+	}
+	r.revise("alpha", "again", owner)
+	r.pass()
+	got := must(r.e.Subscribe(t.Context(), agent("kagent/x", "s2"), sdd.SubscribeInput{Spec: "alpha"}))
+	r.pass()
+	if got.State != sdd.SubActive || got.Session != "s2" || len(r.agents.got()) != 1 {
+		t.Fatalf("calls = %d, subscription = %+v", len(r.agents.got()), got)
+	}
+}
+
+func TestAGoneAnswerSparesANewerSession(t *testing.T) {
+	r, sub := wakeOnce(t)
+	r.agents.next(func(w http.ResponseWriter) {
+		must(r.e.Subscribe(t.Context(), agent("kagent/x", "s2"), sdd.SubscribeInput{Spec: "alpha"}))
+		reply(http.StatusGone, "gone")(w)
+	})
+	r.pass()
+	if got := r.sub(sub.ID); got.State != sdd.SubActive || got.Session != "s2" {
+		t.Fatalf("subscription = %+v", got)
+	}
+	r.pass()
+	calls := r.agents.got()
+	if len(calls) != 2 || calls[1].Session != "s2" || calls[1].IdempotencyKey != calls[0].IdempotencyKey {
+		t.Fatalf("calls = %+v", calls)
+	}
+}

@@ -231,9 +231,9 @@ func TestSeveralTenantsNoneChosenStaysForbiddenForBearer(t *testing.T) {
 }
 
 // typedForm posts the typed text to the echo path and returns the form the ended page offers.
-func typedForm(t *testing.T, e *loginEnv) url.Values {
+func typedForm(t *testing.T, e *loginEnv, query ...string) url.Values {
 	t.Helper()
-	resp, body := e.postRaw(t, "/_test/echo", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
+	resp, body := e.postRaw(t, "/_test/echo"+strings.Join(query, ""), url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
 	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("typed POST = %d: %s", resp.StatusCode, body)
 	}
@@ -300,7 +300,7 @@ func TestResendTenantMustMatch(t *testing.T) {
 			t.Fatalf("pick = %d", code)
 		}
 	})
-	form := typedForm(t, e)
+	form := typedForm(t, e, "?tenant=beta")
 	wantAll(t, hiddenPage(t, e, form), "beta")
 	e.follow(t, e.base+"/specs")     // a new sign-in of the same person keeps the choice ...
 	e.setCookie("anysdd_tenant", "") // ... so the cookie is dropped by hand: none chosen
@@ -331,7 +331,7 @@ func TestResendTenantMustMatch(t *testing.T) {
 // hiddenPage returns the body of the ended page for form (a second look at it).
 func hiddenPage(t *testing.T, e *loginEnv, form url.Values) string {
 	t.Helper()
-	_, body := e.postRaw(t, "/_test/echo", url.Values{"csrf": form["csrf"], "body_json": {"x"}})
+	_, body := e.postRaw(t, "/_test/echo?tenant=beta", url.Values{"csrf": form["csrf"], "body_json": {"x"}})
 	return body
 }
 
@@ -492,7 +492,7 @@ func TestResendThatMeetsAnEndedSessionKeepsItsOriginalTenant(t *testing.T) {
 			t.Fatalf("pick = %d", code)
 		}
 	})
-	form := typedForm(t, e) // typed in beta
+	form := typedForm(t, e, "?tenant=beta") // typed in beta
 	e.follow(t, e.base+"/specs")
 	if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
 		t.Fatalf("pick gamma = %d", code)
@@ -546,7 +546,7 @@ func TestOnlyThe401OfTheEndedPageChallenges(t *testing.T) {
 	}
 
 	three, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"eng", "ops"}}, func(e *loginEnv) { e.pick(t, "beta") })
-	form := typedForm(t, three)
+	form := typedForm(t, three, "?tenant=beta")
 	three.follow(t, three.base+"/specs")
 	three.setCookie("anysdd_tenant", "") // none chosen: the page is a 403
 	if resp, _ := three.postRaw(t, "/_test/echo", form); resp.StatusCode != http.StatusForbidden || resp.Header.Get("WWW-Authenticate") != "" {

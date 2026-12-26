@@ -4,6 +4,7 @@ package auth
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,7 @@ type Verifier struct {
 	issuer   string
 	audience string
 	agents   map[string]string
+	session  string
 	claims   config.Claims
 	tenancy  config.Tenancy
 	feed     atomic.Pointer[[]config.TenantConfig]
@@ -107,7 +109,7 @@ func New(ctx context.Context, a config.Auth, t config.Tenancy, resolve func(sdd.
 		SupportedSigningAlgs: SigningAlgs,
 		SkipExpiryCheck:      true, // exp and nbf are checked with a symmetric ClockSkew
 	})
-	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, agents: a.AgentClients, claims: a.Claims, tenancy: t, resolve: resolve, now: o.now}, nil
+	return &Verifier{v: v, issuer: a.OIDC.Issuer, audience: a.OIDC.Audience, agents: a.AgentClients, session: cmp.Or(a.AgentSessionHeader, sdd.SessionHeader), claims: a.Claims, tenancy: t, resolve: resolve, now: o.now}, nil
 }
 
 func unauthenticated(reason string) error { return &sdd.Unauthenticated{Reason: reason} }
@@ -187,7 +189,7 @@ func (v *Verifier) Identify(r *http.Request) (sdd.Principal, error) {
 		if p.Agent = r.Header.Get(sdd.AgentHeader); !sdd.ValidAgent(p.Agent) {
 			return sdd.Principal{}, fmt.Errorf("%w: %s must name the calling agent", sdd.ErrForbidden, sdd.AgentHeader)
 		}
-		p.Session = r.Header.Get(sdd.SessionHeader)
+		p.Session = r.Header.Get(v.session)
 	}
 	return p, nil
 }
