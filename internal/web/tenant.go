@@ -23,6 +23,11 @@ func (o *OIDC) selected(r *http.Request, s session) string {
 	return o.chosen(r, s)
 }
 
+// namesTenant reports whether a request itself says which tenant it is for.
+func namesTenant(r *http.Request) bool {
+	return r.URL.Query().Get(tenantParam) != "" || r.Header.Get(sdd.TenantHeader) != ""
+}
+
 // linkTenant is the tenant the links of an answer name: p's, for a session
 // login with several tenants; else "".
 func (h *handler) linkTenant(r *http.Request, p sdd.Principal) sdd.TenantID {

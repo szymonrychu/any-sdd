@@ -120,8 +120,8 @@ func (o *OIDC) origin(r *http.Request) (name, subject, tenant string, ok bool) {
 	if p, err := o.c.Select(s.principal(), o.selected(r, s)); err == nil {
 		tenant = string(p.TenantID)
 	}
-	if tenant == "" && len(o.c.Tenants(s.Groups)) > 1 {
-		return "", "", "", false // no tenant chosen: nothing a resend token could match
+	if len(o.c.Tenants(s.Groups)) > 1 && (tenant == "" || !namesTenant(r)) {
+		return "", "", "", false // no tenant of the page: nothing a resend token could match
 	}
 	return s.Subject, s.Subject, tenant, true
 }

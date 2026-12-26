@@ -67,6 +67,10 @@ func TestPagesOfSeveralTenantsNameTheTenant(t *testing.T) {
 	if m := regexp.MustCompile(`"/(static|auth)/[^"]*tenant=[^"]*"`).FindString(body); m != "" {
 		t.Errorf("tenant on %s", m)
 	}
+	resp = e.post(t, "/_test/redirect?tenant=beta", url.Values{"csrf": {e.cookie("anysdd_csrf")}})
+	if got := resp.Header.Get("Location"); got != "/specs/alpha?tenant=beta" {
+		t.Errorf("redirect Location = %q", got)
+	}
 
 	one := startLogin(t, loginOpt{tenancy: threeTenants})
 	one.follow(t, one.base+"/specs")
@@ -109,4 +113,17 @@ func TestAKeptFormStaysInItsTenant(t *testing.T) {
 	if resp, got := e.postRaw(t, "/_test/echo?tenant=beta", form); resp.StatusCode != http.StatusOK || got != typed {
 		t.Errorf("resend = %d %q, want the exact text", resp.StatusCode, got)
 	}
+}
+
+func TestAFormWithoutATenantIsNotOfferedForResendAfterSessionEnd(t *testing.T) {
+	e, _ := endedWith(t, loginOpt{tenancy: threeTenants, groups: []string{"ops"}}, func(e *loginEnv) {
+		if code := e.pick(t, "gamma"); code != http.StatusSeeOther {
+			t.Fatalf("pick = %d", code)
+		}
+	})
+	resp, body := e.postRaw(t, "/_test/echo", url.Values{"csrf": {e.cookie("anysdd_csrf")}, "body_json": {typed}})
+	if resp.StatusCode != http.StatusUnauthorized || strings.Contains(body, "Send again</button>") || strings.Contains(body, `name="_resend"`) {
+		t.Fatalf("no tenant named = %d, want 401 with no Send again: %s", resp.StatusCode, body)
+	}
+	wantAll(t, body, "Nothing was saved", "<textarea readonly", "line &lt;two&gt;")
 }

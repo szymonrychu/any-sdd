@@ -24,6 +24,11 @@ func NewWithPostPage(o Options) http.Handler {
 			_, _ = w.Write([]byte(p.TenantID))
 			return nil
 		})
+		// POST /_test/redirect redirects to a spec page.
+		page("POST /_test/redirect", func(_ *handler, _ sdd.Principal, w http.ResponseWriter, r *http.Request) error {
+			http.Redirect(w, r, "/specs/alpha", http.StatusSeeOther)
+			return nil
+		})
 		// POST /_test/echo answers the exact bytes of the form field body_json.
 		page("POST /_test/echo", func(_ *handler, _ sdd.Principal, w http.ResponseWriter, r *http.Request) error {
 			_, _ = w.Write([]byte(r.PostFormValue("body_json")))

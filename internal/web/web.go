@@ -174,7 +174,7 @@ func (h *handler) guard(f pageFunc) http.HandlerFunc {
 		if err == nil {
 			if t := h.linkTenant(r, p); t != "" {
 				query := r.URL.Query().Get(tenantParam)
-				unnamed := query == "" && r.Header.Get(sdd.TenantHeader) == ""
+				unnamed := !namesTenant(r)
 				switch {
 				case r.Method == http.MethodPost && unnamed && !resent:
 					h.endedPage(w, r, http.StatusForbidden, "This form does not say which tenant it was opened in. Nothing was saved.", nil, false)
