@@ -154,3 +154,5 @@ Non-obvious decisions, newest last. Each entry: date, decision, why.
 - 2026-12-26: a 410 wake answer ends the subscription, guarded by the session the ping was sent to.
 - 2026-12-26: the notify token Secret is mounted as a directory (no `subPath`), so a changed Secret reaches the pod; the token is read on every call.
 - 2026-12-26: weekly upgrades: vendored web assets are bumped by hand (no tool tracks them); htmx stays on 2.x (4.x renames events and attributes), goldmark on v1. The google-sans font packages 6.0.0 (released 2026-12-25) are held by the two-week release floor.
+- 2026-12-26: `notify.start` is the allowlist for starting sessions; approval restarts an unsubscribed row only for an agent listed there, so an empty map keeps the old behaviour. A start answer without `session` fails the subscription: keeping it sessionless would start one more session per change. No cap on starts (owner).
+- 2026-12-26: `/metrics` is a hand-written counter (no client library) on the views listener, because it takes no token and the main listener is the one the ingress routes.

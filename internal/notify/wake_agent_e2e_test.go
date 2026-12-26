@@ -8,7 +8,7 @@ import (
 )
 
 func wakeAgentRig(t *testing.T) *rig {
-	return newRigWith(t, func(c *config.Config) { c.Notify.WakeAgent = implementor })
+	return newRigWith(t, func(c *config.Config) { c.Notify.WakeAgents = map[string]string{string(tenant): implementor} })
 }
 
 func TestTheSubscribedWakeAgentIsWokenOnApprovalWithTheDraftTimeAnswers(t *testing.T) {

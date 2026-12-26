@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+Upgrade note: `notify.wake_agent` is replaced by `notify.wake_agents` (tenant to agent); a config with the old key is refused.
+
+### Added
+
+- `notify.start` (agent to path under `notify.url`): a subscription of a listed agent whose session ended (410), or that has none, starts a new session and takes it; approval restarts an ended subscription of such a wake agent.
+- `GET /metrics` on the views listener: `any_sdd_deliveries_total{tenant,spec,agent,kind}`.
+
+### Changed
+
+- The wake message asks to work the spec only for a level 2 subscription on an approved or in_progress spec; otherwise to read and judge.
+
 ## v0.31.1 - 2026-12-26
 
 Upgrade note (pgx 5.14.0): PostgreSQL 14 is no longer supported. With `sslmode=verify-ca` in the database URL and no root certificate (`sslrootcert`, `PGSSLROOTCERT` or `~/.postgresql/root.crt`), the server's host name is now verified too, so a certificate for another name fails to connect.

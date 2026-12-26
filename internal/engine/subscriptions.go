@@ -177,6 +177,17 @@ func (e *Engine) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, s
 	return ok, err
 }
 
+// SessionBound reports that the subscription still is active and holds
+// session, so a new session may be started for it.
+func (e *Engine) SessionBound(ctx context.Context, t sdd.TenantID, id int64, session string) (ok bool, err error) {
+	err = e.st.Read(ctx, func(tx *store.Tx) error {
+		u, err := tx.GetSubscription(ctx, t, id)
+		ok = u.State == sdd.SubActive && u.Session == session
+		return err
+	})
+	return ok, err
+}
+
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
 func (e *Engine) StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error {
 	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.EndSubscription(ctx, t, id) })
@@ -272,19 +283,22 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 	return out, err
 }
 
-// subscribeWakeAgent subscribes the spec's wake agent (notify.wake_agent, or
-// the agent of a wake:<agent> label; none when the config is empty or the
-// label is wake:none) at level 2 with origin review, starting after the
+// subscribeWakeAgent subscribes the spec's wake agent (the tenant's entry of
+// notify.wake_agents, or the agent of a wake:<agent> label; none when the
+// tenant has no entry or the label is wake:none) at level 2 with origin review, starting after the
 // spec's last event. An active or ended subscription of that agent that has
 // no origin (made by the agent or an approver) is left as it is, and so is an
 // active one with origin review; a failed one restarts with origin review.
 // Active origin-review subscriptions of any other agent, left by an earlier
-// label, are ended; subscriptions without that origin are never touched.
-func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec) error {
-	if e.cfg.Notify.WakeAgent == "" {
+// label, are ended; subscriptions without that origin are never touched. On
+// approval an ended subscription of an agent in notify.start restarts even
+// without origin: the approval starts a new session of it.
+func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, approving bool) error {
+	def := e.cfg.Notify.WakeAgents[string(p.TenantID)]
+	if def == "" {
 		return nil
 	}
-	agent := sdd.WakeAgentOf(s.Labels, e.cfg.Notify.WakeAgent)
+	agent := sdd.WakeAgentOf(s.Labels, def)
 	subs, err := tx.ListSubscriptions(ctx, p.TenantID, s.ID)
 	if err != nil {
 		return err
@@ -302,7 +316,8 @@ func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Pri
 	// the agent's or an approver's own subscription is left as it is, active or
 	// ended on purpose; a failed one is no choice, so it restarts as the wake
 	// subscription and the approval still wakes the agent
-	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" && u.State != sdd.SubFailed {
+	restart := approving && e.cfg.Notify.Start[agent] != ""
+	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" && u.State != sdd.SubFailed && (u.State != sdd.SubEnded || !restart) {
 		return nil
 	} else if err != nil && !errors.Is(err, sdd.ErrNotFound) {
 		return err

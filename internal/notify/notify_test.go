@@ -33,7 +33,7 @@ func agent(name, session string) sdd.Principal {
 type wakeCall struct {
 	Tenant, Agent, Session, Group, Text string
 	IdempotencyKey                      string `json:"idempotency_key"`
-	auth                                string
+	auth, path                          string
 }
 
 type fakeAgents struct {
@@ -70,11 +70,11 @@ func newFakeAgents(t *testing.T) *fakeAgents {
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var c wakeCall
 		b, _ := io.ReadAll(r.Body)
-		if r.URL.Path != "/wake" || json.Unmarshal(b, &c) != nil {
+		if json.Unmarshal(b, &c) != nil {
 			http.Error(w, "bad", http.StatusNotFound)
 			return
 		}
-		c.auth = r.Header.Get("Authorization")
+		c.auth, c.path = r.Header.Get("Authorization"), r.URL.Path
 		f.mu.Lock()
 		f.calls = append(f.calls, c)
 		answer := reply(http.StatusOK, sent)

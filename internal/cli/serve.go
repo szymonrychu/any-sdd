@@ -146,6 +146,7 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			return sdd.Principal{}, &sdd.Unauthenticated{Reason: "no principal"}
 		}, log, mcpserver.Options{Instructions: skills.Instructions(reviewURL, tenants), Skill: skills.Full(reviewURL, tenants)})
 	}
+	deliveries := &notify.Metrics{}
 	if cfg.Server.Has(config.RoleWorker) {
 		principals := func() []sdd.Principal {
 			var out []sdd.Principal
@@ -167,7 +168,8 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 			start(func(c context.Context) error { return p.Run(c, principals, cfg.RAG.Interval) })
 		}
 		if cfg.Notify.URL != "" {
-			n := &notify.Notifier{Src: e, HTTP: &http.Client{Timeout: 30 * time.Second}, Tenants: e.Tenants, URL: cfg.Notify.URL, TokenFile: cfg.Notify.TokenFile, Log: log}
+			n := &notify.Notifier{Src: e, HTTP: &http.Client{Timeout: 30 * time.Second}, Tenants: e.Tenants, URL: cfg.Notify.URL, TokenFile: cfg.Notify.TokenFile,
+				Start: cfg.Notify.Start, Metrics: deliveries, Log: log}
 			start(func(c context.Context) error { return n.Run(c, cfg.Notify.Interval) })
 		}
 		defer func() {
@@ -194,7 +196,11 @@ func runServe(ctx context.Context, cmd *cobra.Command, cfg *config.Config, deps 
 		if err != nil {
 			return err
 		}
-		extra = append(extra, api.Listener{Ln: vln, Handler: web.Views(e, srv.JSON)})
+		// metrics take no token, so they are on the port the ingress does not route
+		views := http.NewServeMux()
+		views.Handle("GET /metrics", deliveries)
+		views.Handle("/", web.Views(e, srv.JSON))
+		extra = append(extra, api.Listener{Ln: vln, Handler: views})
 		log.Info("serving views", "addr", vln.Addr().String())
 	}
 	log.Info("serving", "addr", ln.Addr().String(), "roles", cfg.Server.Roles)

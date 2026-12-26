@@ -208,9 +208,19 @@
           ],
           "description": "Pause between dispatcher passes, at least 1s."
         },
-        "wake_agent": {
-          "type": "string",
-          "description": "Agent (\u003cnamespace\u003e/\u003cname\u003e) that any-sdd subscribes to a spec when it moves to review, so that approving wakes it; a spec label wake:\u003cagent\u003e names another and wake:none nobody; empty turns this off."
+        "wake_agents": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Tenant to the agent (\u003cnamespace\u003e/\u003cname\u003e) that any-sdd subscribes to a spec of that tenant when it moves to review, so that approving wakes it; a spec label wake:\u003cagent\u003e names another and wake:none nobody; a tenant not listed has this off."
+        },
+        "start": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Agent to the path under notify.url that starts a new session of it, sent the wake body when the subscription has no session or /wake answers 410; an agent not listed is never started."
         },
         "spec_url": {
           "type": "string",

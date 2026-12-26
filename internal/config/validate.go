@@ -154,8 +154,21 @@ func (c Config) Validate() error {
 	} else if u, err := url.Parse(c.Notify.URL); c.Notify.TokenFile != "" && err == nil && u.Scheme == "http" && !Loopback(u.Hostname()) && !inCluster(u.Hostname()) {
 		p.add("notify.token_file: refusing to send a token over cleartext http to %s, use https", u.Hostname())
 	}
-	if c.Notify.WakeAgent != "" && !sdd.ValidAgent(c.Notify.WakeAgent) {
-		p.add("notify.wake_agent: must be <namespace>/<name>")
+	for _, t := range slices.Sorted(maps.Keys(c.Notify.WakeAgents)) {
+		if err := CheckTenant(t); err != nil {
+			p.add("notify.wake_agents: %v", err)
+		}
+		if !sdd.ValidAgent(c.Notify.WakeAgents[t]) {
+			p.add("notify.wake_agents.%s: must be <namespace>/<name>", t)
+		}
+	}
+	for _, agent := range slices.Sorted(maps.Keys(c.Notify.Start)) {
+		if !sdd.ValidAgent(agent) {
+			p.add("notify.start: agent %q must be <namespace>/<name>", agent)
+		}
+		if u, err := url.Parse(c.Notify.Start[agent]); err != nil || strings.Trim(u.Path, "/") == "" || u.Scheme != "" || u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
+			p.add("notify.start.%s: must be a path under notify.url", agent)
+		}
 	}
 	if c.Notify.Interval < time.Second {
 		p.add("notify.interval: must be at least 1s")

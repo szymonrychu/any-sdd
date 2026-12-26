@@ -45,7 +45,8 @@ func TestValidateRejects(t *testing.T) {
 		{"feed stale under every", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: [g], every: 1m, stale: 10s}}", "tenancy.feed.stale"},
 		{"feed without declared tenants", "tenancy: {feed: {url: 'http://feed', token_file: /t, groups: [g]}}", "tenancy.tenants"},
 		{"feed bad reserved id", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: [g], reserved: ['Bad Id']}}", "tenancy.feed.reserved"},
-		{"bad wake agent", "notify: {wake_agent: Kagent}", "notify.wake_agent"},
+		{"bad wake agent", "notify: {wake_agents: {acme: Kagent}}", "notify.wake_agents.acme"},
+		{"start path with a host", "notify: {start: {kagent/x: 'http://example.com/x'}}", "notify.start.kagent/x"},
 		{"bad log level", "log: {level: loud}", "log.level"},
 	}
 	for _, tt := range tests {
