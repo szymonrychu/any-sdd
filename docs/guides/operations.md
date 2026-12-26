@@ -16,7 +16,7 @@ All state is the database. Back it up with the tools of its engine: `pg_dump` (o
 
 ## Upgrades
 
-Migrations only move forward and there is no downgrade. Take a backup, then roll the new image or chart version (they share the release number); the old binary may not run on a migrated database. Keep `ui.session_key` unchanged so browser sessions survive, and see [Kubernetes](../running/kubernetes.md) and [service](../running/service.md).
+Migrations only move forward and there is no downgrade. Take a backup, then roll the new image or chart version (they share the release number); the old binary may not run on a migrated database. Keep `ui.session_key` unchanged so browser sessions survive, and see [Kubernetes](../running/kubernetes.md) and [service](../quickstart/service.md).
 
 ## Health
 

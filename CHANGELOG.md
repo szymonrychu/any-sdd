@@ -6,6 +6,7 @@
 
 - Documentation: new README and `docs/README.md` with a numbered path from one card to any-rag push; a limits page; `scripts/check-docs.sh` and anchor checks in `check-links.sh`.
 - Documentation: `docs/concepts.md` is split into the Learn pages `docs/learn/way-of-working.md` and `docs/learn/decision-trees.md`; the wake receiver contract moved to the agents guide.
+- Documentation: one page per way to run: the `docs/running/` pages for local CLI, MCP over stdio and HTTP, service and remote client are merged into their `docs/quickstart/` pages; release numbers in install and Helm commands are 0.32.0.
 
 ## v0.32.0 - 2026-12-26
 
