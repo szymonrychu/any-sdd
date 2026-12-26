@@ -178,20 +178,21 @@ func (e *Engine) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, s
 	return ok, err
 }
 
-// Startable reports whether a new session may be started for the subscription:
-// it still is active and holds session, and when the batch holds an approval the
-// spec is not labeled wake:none.
-func (e *Engine) Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (ok bool, err error) {
+// Startable tells whether a new session may be started for the subscription:
+// bound that it still is active and holds session, allowed that the batch is
+// not an approval of a spec labeled wake:none.
+func (e *Engine) Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (bound, allowed bool, err error) {
 	err = e.st.Read(ctx, func(tx *store.Tx) error {
 		u, err := tx.GetSubscription(ctx, t, id)
 		if err != nil || u.State != sdd.SubActive || u.Session != session {
 			return err
 		}
+		bound = true
 		s, err := tx.SpecByID(ctx, t, u.SpecID)
-		ok = !approval || sdd.WakeAgentOf(s.Labels, u.Agent) != ""
+		allowed = !approval || sdd.WakeAgentOf(s.Labels, u.Agent) != ""
 		return err
 	})
-	return ok, err
+	return bound, allowed, err
 }
 
 // FailUnnamedStart fails a subscription whose start named no session, unless a
@@ -336,7 +337,7 @@ func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Pri
 	case err != nil:
 		return err
 	case restart && u.State == sdd.SubActive && u.Level != sdd.LevelWork:
-		_, err = upsertSubscription(ctx, tx, p, s, agent, u.Session, u.Origin, sdd.LevelWork)
+		_, err = upsertSubscription(ctx, tx, p, s, agent, "", u.Origin, sdd.LevelWork)
 		return err
 	case u.Origin == "" && u.State != sdd.SubFailed && (u.State != sdd.SubEnded || !restart):
 		return nil

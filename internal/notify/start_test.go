@@ -176,3 +176,24 @@ func TestApprovalOfAWakeNoneSpecStartsNothing(t *testing.T) {
 		t.Fatalf("paths = %s, subscription = %+v", r.paths(), got)
 	}
 }
+
+func TestASessionSubscribedDuringAGonePingGetsTheApproval(t *testing.T) {
+	r := startRig(t)
+	r.spec("alpha")
+	sub := must(r.e.Subscribe(t.Context(), agent(starter, "s1"), sdd.SubscribeInput{Spec: "alpha"}))
+	r.toReview("alpha")
+	must(r.e.Approve(t.Context(), owner, "alpha", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	r.agents.next(func(w http.ResponseWriter) {
+		must(r.e.Subscribe(t.Context(), agent(starter, "s2"), sdd.SubscribeInput{Spec: "alpha"}))
+		reply(http.StatusGone, "gone")(w)
+	})
+	r.pass()
+	r.pass()
+	calls := r.agents.got()
+	if r.paths() != "/wake /wake" || calls[1].Session != "s2" || calls[1].IdempotencyKey != calls[0].IdempotencyKey {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if got := r.sub(sub.ID); got.PendingFrom != 0 {
+		t.Fatalf("subscription = %+v", got)
+	}
+}

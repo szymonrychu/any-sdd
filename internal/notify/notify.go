@@ -36,7 +36,7 @@ type Source interface {
 	StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
 	FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (bool, error)
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
-	Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (bool, error)
+	Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (bound, allowed bool, err error)
 	FailUnnamedStart(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error)
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
@@ -206,15 +206,12 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 			return n.Src.StopSubscription(ctx, t, u.ID)
 		}
 		approval := slices.ContainsFunc(events, sdd.Event.IsApproval)
-		// a subscribe or unsubscribe since the read wins over a start
-		ok, startErr := n.Src.Startable(ctx, t, u.ID, u.Session, approval)
-		if startErr != nil {
+		bound, allowed, startErr := n.Src.Startable(ctx, t, u.ID, u.Session, approval)
+		// a subscribe or unsubscribe since the read wins: the batch stays for it
+		if startErr != nil || !bound {
 			return startErr
 		}
-		if !ok {
-			if !approval {
-				return nil
-			}
+		if !allowed {
 			// drop the batch, or a wake:none spec's approval would stay pending
 			_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, u.Session, false)
 			return err
