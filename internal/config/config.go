@@ -47,7 +47,8 @@ type Auth struct {
 	OIDC   OIDC   `koanf:"oidc" yaml:"oidc"`     // OIDC identity provider.
 	Claims Claims `koanf:"claims" yaml:"claims"` // Claim mapping.
 
-	AgentClients map[string]string `koanf:"agent_clients" yaml:"agent_clients"` // Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may.
+	AgentClients       map[string]string `koanf:"agent_clients" yaml:"agent_clients"`               // Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may name their session in the auth.agent_session_header header, so that a wake receiver can reach it. Both headers are ignored on any other token's requests.
+	AgentSessionHeader string            `koanf:"agent_session_header" yaml:"agent_session_header"` // Name of the header that carries the calling session of an agent client; empty means X-Any-Sdd-Session.
 }
 
 // OIDC identifies the identity provider.
@@ -149,11 +150,11 @@ type RAG struct {
 
 // Notify configures waking agents about the specs they subscribed to.
 type Notify struct {
-	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set.
-	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
+	URL       string        `koanf:"url" yaml:"url"`               // Base URL of the wake receiver that takes POST /wake; the worker role runs the dispatcher when it is set.
+	TokenFile string        `koanf:"token_file" yaml:"token_file"` // File holding the bearer token sent to the wake receiver, read on every call (a projected token or a mounted Secret); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
 	Interval  time.Duration `koanf:"interval" yaml:"interval"`     // Pause between dispatcher passes, at least 1s.
 	WakeAgent string        `koanf:"wake_agent" yaml:"wake_agent"` // Agent (<namespace>/<name>) that any-sdd subscribes to a spec when it moves to review, so that approving wakes it; a spec label wake:<agent> names another and wake:none nobody; empty turns this off.
-	SpecURL   string        `koanf:"spec_url" yaml:"spec_url"`     // Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name and a decision link adds #decision-<id>, so the page must render those anchors; empty means server.public_url + "/specs/{spec}" with decision links to its /approvals page (relative links when public_url is empty too).
+	SpecURL   string        `koanf:"spec_url" yaml:"spec_url"`     // Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name, {tenant} by the tenant, and a decision link adds #decision-<id>, so the page must render those anchors; empty means server.public_url + "/specs/{spec}" with decision links to its /approvals page (relative links when public_url is empty too).
 }
 
 // Default returns the configuration used when nothing else is set.

@@ -53,7 +53,11 @@
             "type": "string"
           },
           "type": "object",
-          "description": "Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may carry X-Any-Sdd-Session, which no other token's requests may."
+          "description": "Token clients (the azp claim) that act for an agent, to a display name; their requests must carry X-Any-Sdd-Agent and may name their session in the auth.agent_session_header header, so that a wake receiver can reach it. Both headers are ignored on any other token's requests."
+        },
+        "agent_session_header": {
+          "type": "string",
+          "description": "Name of the header that carries the calling session of an agent client; empty means X-Any-Sdd-Session."
         }
       },
       "additionalProperties": false,
@@ -186,11 +190,11 @@
       "properties": {
         "url": {
           "type": "string",
-          "description": "Base URL of the any-agents deliver listener that takes POST /wake; the worker role runs the dispatcher when it is set."
+          "description": "Base URL of the wake receiver that takes POST /wake; the worker role runs the dispatcher when it is set."
         },
         "token_file": {
           "type": "string",
-          "description": "File holding the bearer token sent to the listener, read on every call (a projected ServiceAccount token); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local)."
+          "description": "File holding the bearer token sent to the wake receiver, read on every call (a projected token or a mounted Secret); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local)."
         },
         "interval": {
           "oneOf": [
@@ -210,7 +214,7 @@
         },
         "spec_url": {
           "type": "string",
-          "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name and a decision link adds #decision-\u003cid\u003e, so the page must render those anchors; empty means server.public_url + \"/specs/{spec}\" with decision links to its /approvals page (relative links when public_url is empty too)."
+          "description": "Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name, {tenant} by the tenant, and a decision link adds #decision-\u003cid\u003e, so the page must render those anchors; empty means server.public_url + \"/specs/{spec}\" with decision links to its /approvals page (relative links when public_url is empty too)."
         }
       },
       "additionalProperties": false,
