@@ -38,7 +38,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if and .Values.ingress.enabled .Values.insecure (not (dig "auth" "oidc" "issuer" "" .Values.config)) -}}
 {{- fail "ingress.enabled with insecure: true and no config.auth.oidc.issuer would publish an unauthenticated service" -}}
 {{- end -}}
-{{- if and .Values.notify.token.enabled (not (include "any-sdd.serviceAccountName" .)) -}}
+{{- if and .Values.notify.token.enabled (not .Values.notify.token.secretName) (not (include "any-sdd.serviceAccountName" .)) -}}
 {{- fail "notify.token.enabled needs serviceAccount.create or serviceAccount.name" -}}
 {{- end -}}
 {{- if and (eq .Values.database.driver "sqlite") (gt (int .Values.replicaCount) 1) -}}
