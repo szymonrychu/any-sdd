@@ -1,5 +1,9 @@
 # Quickstart: MCP over stdio
 
+Builds on: [step 4](4-approve-and-deliver.md)
+
+New here: how an agent reaches any-sdd through MCP (the Model Context Protocol, how agents call tools). The example creates a spec in its own database.
+
 `any-sdd mcp` serves 36 tools (`spec_create`, `spec_list`, `spec_get`, `spec_update`, `spec_move`, `doc_put`, `doc_get`, `approve`, `task_create`, `task_get`, `task_update`, `task_list`, `task_tree_create`, `edge_add`, `edge_remove`, `graph`, `history`, `card_add`, `card_update`, `card_move`, `card_delete`, `card_split`, `card_join`, `card_explode`, `card_tree_add`, `outline_import`, `outline_get`, `outline_publish`, `comment_add`, `comment_list`, `decision_add`, `decision_decide`, `decision_list`, `subscribe`, `unsubscribe`, `subscription_list`) on stdin and stdout for a local MCP client. Stdout carries only protocol frames; logs go to stderr. `doc_put` takes any kind (custom ones too) and splits the body at its headings into that kind's card tree. The server instructions carry the lifecycle in short and the resource `any-sdd://skill` the full any-sdd skill.
 
 Speak the protocol by hand: initialize, list the tools, create a spec. The server answers every request it read before stdin closes, then exits.
@@ -25,3 +29,5 @@ Register it in an MCP client as a command with the database URL in its environme
 ```
 
 Install the skill for Claude Code with `any-sdd skills install` (writes `.claude/skills/any-sdd/SKILL.md`; `skills show` prints it). With `remote.url` set the same command proxies every tool call to the remote, see [remote client](remote-client.md).
+
+Next: [step 6, a service for a team](service.md).

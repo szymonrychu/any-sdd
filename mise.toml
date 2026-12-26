@@ -65,12 +65,13 @@ description = "Fail when a dependency has a license outside the allowlist"
 run = "go-licenses check ./cmd/... --ignore github.com/segmentio/asm --allowed_licenses=Apache-2.0,BSD-2-Clause,BSD-3-Clause,MIT,ISC,MPL-2.0"
 
 [tasks."docs:quickstart"]
-description = "Run the sh ci blocks of the quickstarts and run pages against a freshly built binary, and check relative links"
+description = "Run the sh ci blocks of the quickstarts and run pages against a freshly built binary, check relative links and anchors and the documentation rules"
 run = """
 bin=$(mktemp -d)/any-sdd
 go build -o "$bin" ./cmd/any-sdd
 scripts/docs-quickstart.sh "$bin" docs/quickstart/*.md docs/running/local-cli.md docs/running/mcp-stdio.md docs/running/mcp-http.md docs/running/remote-client.md docs/running/web-ui.md docs/guides/*.md
 scripts/check-links.sh
+scripts/check-docs.sh
 """
 
 [tasks."check:examples"]

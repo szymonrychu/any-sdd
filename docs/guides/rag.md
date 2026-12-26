@@ -1,5 +1,9 @@
 # Pushing to any-rag
 
+Builds on: [step 6](../quickstart/service.md)
+
+New here: specs are copied into [any-rag](https://github.com/szymonrychu/any-rag), a document search service, where agents can find them.
+
 any-sdd renders specs to Markdown and uploads them to any-rag, so agents can search them next to other knowledge. It talks to any-rag only through its HTTP API. A pair of configs and a compose file is in [`examples/with-any-rag`](../../examples/with-any-rag).
 
 ## Config

@@ -4,7 +4,7 @@ One binary, several ways to run it. Pick a mode; each page has the commands.
 
 | Mode | Page | First walk-through |
 |------|------|--------------------|
-| Local CLI | [local-cli.md](local-cli.md) | [quickstart](../quickstart/local-cli.md) |
+| Local CLI | [local-cli.md](local-cli.md) | [step 1](../quickstart/1-first-spec.md) |
 | MCP over stdio | [mcp-stdio.md](mcp-stdio.md) | [quickstart](../quickstart/mcp-stdio.md) |
 | MCP over HTTP | [mcp-http.md](mcp-http.md) | [service quickstart](../quickstart/service.md) |
 | Service (container) | [service.md](service.md) | [quickstart](../quickstart/service.md) |

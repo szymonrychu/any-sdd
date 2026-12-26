@@ -11,4 +11,4 @@ any-sdd spec list
 any-sdd whoami
 ```
 
-Migrations also run when the store is opened; `migrate` applies them and exits. `-o json` prints machine-readable output. The longer walk-through is the [quickstart](../quickstart/local-cli.md); every command is in the [CLI reference](../reference/cli/any-sdd.md).
+Migrations also run when the store is opened; `migrate` applies them and exits. `-o json` prints machine-readable output. The longer walk-through starts at [step 1](../quickstart/1-first-spec.md); every command is in the [CLI reference](../reference/cli/any-sdd.md).

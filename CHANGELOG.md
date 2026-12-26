@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- Documentation: new README and `docs/README.md` with a numbered path from one card to any-rag push; a limits page; `scripts/check-docs.sh` and anchor checks in `check-links.sh`.
+
 ## v0.32.0 - 2026-12-26
 
 Upgrade note: `notify.wake_agent` is replaced by `notify.wake_agents` (tenant to agent), and the old key is refused.
