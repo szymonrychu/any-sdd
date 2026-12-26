@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails when a relative Markdown link in README.md or docs/ points at a file or
-# directory that does not exist (a #fragment is stripped, not checked). Handles
+# directory that does not exist or a #fragment names no heading of its file. Handles
 # links with a title and links in angle brackets; absolute /path links are
 # rejected. External (scheme:) links are not fetched, so no network is needed.
 # Fails when no Markdown file or no link is found, so it never passes empty.
@@ -34,6 +34,12 @@ while IFS= read -r md; do
       bad=1
       continue
     fi
+    case "$target" in
+      *\#*)
+        # GitHub's heading anchors: lower case, punctuation dropped, spaces to hyphens.
+        sed -nE 's/^#{1,6} +//p' "$file" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9 _-]//g; s/ /-/g' |
+          grep -qxF -- "${target#*#}" || { echo "$md: broken anchor: $target" >&2; bad=1; } ;;
+    esac
   done < <(grep -oE '\]\((<[^>]+>|[^) ]+)([ ]+"[^"]*")?\)' "$md" | sed -E 's/([ ]+"[^"]*")\)$/)/')
 done < <(find README.md docs -name '*.md' | sort)
 
