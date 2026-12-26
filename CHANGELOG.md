@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.31.1 - 2026-12-26
+
+Upgrade note (pgx 5.14.0): PostgreSQL 14 is no longer supported. With `sslmode=verify-ca` in the database URL and no root certificate (`sslrootcert`, `PGSSLROOTCERT` or `~/.postgresql/root.crt`), the server's host name is now verified too, so a certificate for another name fails to connect.
+
+### Security
+
+- pgx 5.14.0 fixes a host name check missing with `sslmode=verify-ca` and no root certificate (GHSA-w722-7wvf-5whx), and two further issues (GHSA-xj8m-whmx-jxhc, GHSA-6h54-xp68-7vc5).
+
+### Changed
+
+- go-oidc 3.22.0, mapstructure 2.6.0, jsonschema-go 0.4.4, x/oauth2 0.38.0.
+- Web UI: htmx 2.0.11 and cytoscape 3.35.1.
+- The `with-any-rag` compose example uses busybox 1.38.
+
 ## v0.31.0 - 2026-12-26
 
 Upgrade note: a page opened before the upgrade by a login with several tenants does not say its tenant, so its text is shown and not saved. Reload such pages.
