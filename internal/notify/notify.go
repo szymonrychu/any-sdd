@@ -36,7 +36,8 @@ type Source interface {
 	StartBatch(ctx context.Context, t sdd.TenantID, id, old, to int64) (bool, error)
 	FinishBatch(ctx context.Context, t sdd.TenantID, id, to int64, readSession, newSession string, spawned bool) (bool, error)
 	BackOff(ctx context.Context, t sdd.TenantID, id int64, msg string, until time.Time) error
-	SessionBound(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error)
+	Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (bool, error)
+	FailUnnamedStart(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, session string) (bool, error)
 	FailSubscription(ctx context.Context, t sdd.TenantID, id int64, msg string) error
 	StopSubscription(ctx context.Context, t sdd.TenantID, id int64) error
@@ -204,16 +205,31 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 		if spec == sdd.SpecArchived {
 			return n.Src.StopSubscription(ctx, t, u.ID)
 		}
+		approval := slices.ContainsFunc(events, sdd.Event.IsApproval)
 		// a subscribe or unsubscribe since the read wins over a start
-		if bound, err := n.Src.SessionBound(ctx, t, u.ID, u.Session); err != nil || !bound {
+		ok, startErr := n.Src.Startable(ctx, t, u.ID, u.Session, approval)
+		if startErr != nil {
+			return startErr
+		}
+		if !ok {
+			if !approval {
+				return nil
+			}
+			// drop the batch, or a wake:none spec's approval would stay pending
+			_, err := n.Src.FinishBatch(ctx, t, u.ID, to, u.Session, u.Session, false)
 			return err
 		}
 		kind = kindStart
 		status, retryAfter, answer, err = n.post(ctx, startPath, req)
+		// an accepted start is never repeated, whatever its body says
+		if status/100 == 2 && err != nil {
+			n.log().Warn("start answer unusable", "subscription", u.ID, "err", err)
+			answer, err = wakeResponse{}, nil
+		}
 	}
 	switch {
 	case err == nil && status/100 == 2:
-		session, spawned := cmp.Or(answer.SessionID, u.Session), answer.Disposition == "spawned"
+		session, spawned := cmp.Or(answer.SessionID, u.Session), answer.Disposition == "spawned" && answer.SessionID == ""
 		if kind == kindStart {
 			session, spawned = answer.Session, false
 		}
@@ -223,7 +239,7 @@ func (n *Notifier) deliver(ctx context.Context, t sdd.TenantID, u sdd.Subscripti
 		n.Metrics.delivered(t, u, kind)
 		if kind == kindStart && session == "" {
 			// without the name every later change would start one more
-			return n.Src.FailSubscription(ctx, t, u.ID, "the start answered no session")
+			return n.Src.FailUnnamedStart(ctx, t, u.ID, "the start answered no session")
 		}
 		return n.stopIf(ctx, t, u, archived)
 	case err == nil && status == http.StatusGone:

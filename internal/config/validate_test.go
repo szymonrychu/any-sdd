@@ -46,6 +46,8 @@ func TestValidateRejects(t *testing.T) {
 		{"feed without declared tenants", "tenancy: {feed: {url: 'http://feed', token_file: /t, groups: [g]}}", "tenancy.tenants"},
 		{"feed bad reserved id", "tenancy: {tenants: [{name: a, groups: [g]}], feed: {url: 'http://feed', token_file: /t, groups: [g], reserved: ['Bad Id']}}", "tenancy.feed.reserved"},
 		{"bad wake agent", "notify: {wake_agents: {acme: Kagent}}", "notify.wake_agents.acme"},
+		{"start without agent clients", "notify: {start: {kagent/x: start-x}}", "requires auth.agent_clients"},
+		{"start path leaving notify.url", "notify: {start: {kagent/x: a/../../x}}", "notify.start.kagent/x"},
 		{"start path with a host", "notify: {start: {kagent/x: 'http://example.com/x'}}", "notify.start.kagent/x"},
 		{"bad log level", "log: {level: loud}", "log.level"},
 	}

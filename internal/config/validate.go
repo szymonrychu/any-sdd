@@ -162,11 +162,14 @@ func (c Config) Validate() error {
 			p.add("notify.wake_agents.%s: must be <namespace>/<name>", t)
 		}
 	}
+	if len(c.Notify.Start) > 0 && len(c.Auth.AgentClients) == 0 {
+		p.add("notify.start: requires auth.agent_clients, without it a started session's own writes wake it again")
+	}
 	for _, agent := range slices.Sorted(maps.Keys(c.Notify.Start)) {
 		if !sdd.ValidAgent(agent) {
 			p.add("notify.start: agent %q must be <namespace>/<name>", agent)
 		}
-		if u, err := url.Parse(c.Notify.Start[agent]); err != nil || strings.Trim(u.Path, "/") == "" || u.Scheme != "" || u.Host != "" || u.RawQuery != "" || u.Fragment != "" {
+		if u, err := url.Parse(c.Notify.Start[agent]); err != nil || strings.Trim(u.Path, "/") == "" || u.Scheme != "" || u.Host != "" || u.RawQuery != "" || u.Fragment != "" || strings.Contains(u.Path, "..") {
 			p.add("notify.start.%s: must be a path under notify.url", agent)
 		}
 	}

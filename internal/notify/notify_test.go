@@ -390,14 +390,14 @@ func TestARetryResendsTheSameBatch(t *testing.T) {
 	}
 }
 
-func TestASpawnClearsTheSession(t *testing.T) {
+func TestASpawnKeepsTheNamedSession(t *testing.T) {
 	r := newRig(t)
 	r.spec("alpha")
 	sub := must(r.e.Subscribe(t.Context(), agent("kagent/x", "s1"), sdd.SubscribeInput{Spec: "alpha"}))
 	r.revise("alpha", "go", owner)
 	r.agents.next(reply(http.StatusOK, `{"disposition":"spawned","run_id":"r2","session_id":"s2"}`))
 	r.pass()
-	if got := r.sub(sub.ID); got.Session != "" || got.PendingFrom != 0 {
+	if got := r.sub(sub.ID); got.Session != "s2" || got.PendingFrom != 0 {
 		t.Fatalf("subscription = %+v", got)
 	}
 	r.answer("alpha", "from the spawned session", agent("kagent/x", "s2"))

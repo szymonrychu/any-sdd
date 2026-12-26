@@ -79,7 +79,8 @@ func (e *Engine) ListSubscriptions(ctx context.Context, p sdd.Principal, ref str
 }
 
 // EndSubscription ends a subscription: its own agent may, and so may an approver.
-// It clears the origin, so subscribeWakeAgent does not restart it.
+// It clears the origin, so subscribeWakeAgent restarts it only on approval, for
+// an agent in notify.start.
 func (e *Engine) EndSubscription(ctx context.Context, p sdd.Principal, id int64) (u sdd.Subscription, err error) {
 	err = e.st.Tx(ctx, func(tx *store.Tx) error {
 		if u, err = tx.GetSubscription(ctx, p.TenantID, id); err != nil {
@@ -177,15 +178,26 @@ func (e *Engine) EndGoneSession(ctx context.Context, t sdd.TenantID, id int64, s
 	return ok, err
 }
 
-// SessionBound reports that the subscription still is active and holds
-// session, so a new session may be started for it.
-func (e *Engine) SessionBound(ctx context.Context, t sdd.TenantID, id int64, session string) (ok bool, err error) {
+// Startable reports whether a new session may be started for the subscription:
+// it still is active and holds session, and when the batch holds an approval the
+// spec is not labeled wake:none.
+func (e *Engine) Startable(ctx context.Context, t sdd.TenantID, id int64, session string, approval bool) (ok bool, err error) {
 	err = e.st.Read(ctx, func(tx *store.Tx) error {
 		u, err := tx.GetSubscription(ctx, t, id)
-		ok = u.State == sdd.SubActive && u.Session == session
+		if err != nil || u.State != sdd.SubActive || u.Session != session {
+			return err
+		}
+		s, err := tx.SpecByID(ctx, t, u.SpecID)
+		ok = !approval || sdd.WakeAgentOf(s.Labels, u.Agent) != ""
 		return err
 	})
 	return ok, err
+}
+
+// FailUnnamedStart fails a subscription whose start named no session, unless a
+// subscribe has bound one meanwhile.
+func (e *Engine) FailUnnamedStart(ctx context.Context, t sdd.TenantID, id int64, msg string) error {
+	return e.st.Tx(ctx, func(tx *store.Tx) error { return tx.FailSessionless(ctx, t, id, msg) })
 }
 
 // StopSubscription ends a subscription without a caller, as archiving a spec does.
@@ -292,7 +304,8 @@ func (e *Engine) WakeContext(ctx context.Context, t sdd.TenantID, specName strin
 // Active origin-review subscriptions of any other agent, left by an earlier
 // label, are ended; subscriptions without that origin are never touched. On
 // approval an ended subscription of an agent in notify.start restarts even
-// without origin: the approval starts a new session of it.
+// without origin: the approval starts a new session of it. An active one of such
+// an agent at level 1 or 3 is raised to level 2, so the approval gets it worked.
 func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, approving bool) error {
 	def := e.cfg.Notify.WakeAgents[string(p.TenantID)]
 	if def == "" {
@@ -317,10 +330,16 @@ func (e *Engine) subscribeWakeAgent(ctx context.Context, tx *store.Tx, p sdd.Pri
 	// ended on purpose; a failed one is no choice, so it restarts as the wake
 	// subscription and the approval still wakes the agent
 	restart := approving && e.cfg.Notify.Start[agent] != ""
-	if u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent); err == nil && u.Origin == "" && u.State != sdd.SubFailed && (u.State != sdd.SubEnded || !restart) {
-		return nil
-	} else if err != nil && !errors.Is(err, sdd.ErrNotFound) {
+	u, err := tx.SubscriptionOf(ctx, p.TenantID, s.ID, agent)
+	switch {
+	case errors.Is(err, sdd.ErrNotFound):
+	case err != nil:
 		return err
+	case restart && u.State == sdd.SubActive && u.Level != sdd.LevelWork:
+		_, err = upsertSubscription(ctx, tx, p, s, agent, u.Session, u.Origin, sdd.LevelWork)
+		return err
+	case u.Origin == "" && u.State != sdd.SubFailed && (u.State != sdd.SubEnded || !restart):
+		return nil
 	}
 	_, err = upsertSubscription(ctx, tx, p, s, agent, "", sdd.OriginReview, sdd.LevelWork)
 	return err

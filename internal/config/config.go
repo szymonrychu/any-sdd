@@ -129,7 +129,7 @@ type Server struct {
 func (s Server) Has(r Role) bool { return slices.Contains(s.Roles, string(r)) }
 
 type Views struct {
-	Listen string `koanf:"listen" yaml:"listen"` // Listen address of the view-model endpoints (/views/...), served behind the same authentication as /api/v1 on a port of their own.
+	Listen string `koanf:"listen" yaml:"listen"` // Listen address of the view-model endpoints (/views/...), served behind the same authentication as /api/v1 on a port of their own, which also serves GET /metrics without a token.
 }
 
 // UI configures the web UI.
@@ -154,7 +154,7 @@ type Notify struct {
 	TokenFile  string            `koanf:"token_file" yaml:"token_file"`   // File holding the bearer token sent to the wake receiver, read on every call (a projected token or a mounted Secret); refused with an http notify.url other than loopback or an in-cluster service host (.svc, .svc.cluster.local).
 	Interval   time.Duration     `koanf:"interval" yaml:"interval"`       // Pause between dispatcher passes, at least 1s.
 	WakeAgents map[string]string `koanf:"wake_agents" yaml:"wake_agents"` // Tenant to the agent (<namespace>/<name>) that any-sdd subscribes to a spec of that tenant when it moves to review, so that approving wakes it; a spec label wake:<agent> names another and wake:none nobody; a tenant not listed has this off.
-	Start      map[string]string `koanf:"start" yaml:"start"`             // Agent to the path under notify.url that starts a new session of it, sent the wake body when the subscription has no session or /wake answers 410; an agent not listed is never started.
+	Start      map[string]string `koanf:"start" yaml:"start"`             // Agent to the path under notify.url that starts a new session of it, sent the wake body when the subscription has no session or /wake answers 410; an agent not listed is never started. Requires auth.agent_clients; the receiver must deduplicate on idempotency_key.
 	SpecURL    string            `koanf:"spec_url" yaml:"spec_url"`       // Link template of a spec page in wake messages and approval errors, {spec} is replaced by the spec name, {tenant} by the tenant, and a decision link adds #decision-<id>, so the page must render those anchors; empty means server.public_url + "/specs/{spec}" with decision links to its /approvals page (relative links when public_url is empty too).
 }
 

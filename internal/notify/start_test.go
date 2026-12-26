@@ -78,11 +78,17 @@ func TestAFailedStartIsRetriedWithTheSameID(t *testing.T) {
 }
 
 func TestAStartThatNamesNoSessionIsNotRepeated(t *testing.T) {
+	for _, body := range []string{`{"trigger":"t"}`, "", "accepted"} {
+		t.Run(body, func(t *testing.T) { startNamingNoSession(t, body) })
+	}
+}
+
+func startNamingNoSession(t *testing.T, body string) {
 	r := startRig(t)
 	r.spec("alpha")
 	sub := r.subscribe("alpha", starter, sdd.LevelWork)
 	r.revise("alpha", "go", owner)
-	r.agents.next(reply(http.StatusAccepted, `{"trigger":"t"}`))
+	r.agents.next(reply(http.StatusAccepted, body))
 	r.pass()
 	r.revise("alpha", "again", owner)
 	r.pass()
@@ -134,4 +140,39 @@ func TestAWatcherIsToldToJudgeNotToWork(t *testing.T) {
 		}
 	}
 	t.Fatalf("calls = %+v", r.agents.got())
+}
+
+func TestSubscribingWithoutASessionKeepsTheStoredOne(t *testing.T) {
+	r := startRig(t)
+	r.spec("alpha")
+	sub := must(r.e.Subscribe(t.Context(), agent(starter, "s1"), sdd.SubscribeInput{Spec: "alpha"}))
+	r.subscribe("alpha", starter, sdd.LevelWork)
+	if got := r.sub(sub.ID); got.Session != "s1" {
+		t.Fatalf("subscription = %+v", got)
+	}
+}
+
+func TestApprovalRaisesAWatchingWakeAgentToWork(t *testing.T) {
+	r := startRig(t)
+	r.spec("alpha")
+	sub := must(r.e.Subscribe(t.Context(), agent(starter, "s1"), sdd.SubscribeInput{Spec: "alpha", Level: sdd.LevelDelivery}))
+	r.toReview("alpha")
+	must(r.e.Approve(t.Context(), owner, "alpha", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	r.pass()
+	if got := r.sub(sub.ID); got.Level != sdd.LevelWork || got.Session != "s-new" || r.paths() != "/wake" {
+		t.Fatalf("paths = %s, subscription = %+v", r.paths(), got)
+	}
+	wantIn(t, r.agents.got()[0].Text, "Work the spec")
+}
+
+func TestApprovalOfAWakeNoneSpecStartsNothing(t *testing.T) {
+	r := startRig(t)
+	must(r.e.CreateSpec(t.Context(), owner, sdd.SpecInput{Name: "alpha", Title: "T", Labels: []string{"wake:none"}}))
+	sub := r.subscribe("alpha", starter, sdd.LevelWork)
+	r.toReview("alpha")
+	must(r.e.Approve(t.Context(), owner, "alpha", sdd.ApprovalInput{Verdict: sdd.VerdictApprove}))
+	r.pass()
+	if got := r.sub(sub.ID); r.paths() != "" || got.State != sdd.SubActive || got.PendingFrom != 0 {
+		t.Fatalf("paths = %s, subscription = %+v", r.paths(), got)
+	}
 }
