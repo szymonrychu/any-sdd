@@ -24,6 +24,8 @@ var tenantRe = regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
 var headerRe = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
 
+var credentialHeaders = []string{"Authorization", "Cookie", "Proxy-Authorization"}
+
 // CheckTenant reports whether name is a valid tenant name; it wraps ErrInvalid.
 func CheckTenant(name string) error {
 	if !tenantRe.MatchString(name) {
@@ -85,6 +87,9 @@ func (c Config) Validate() error {
 	}
 	if h := c.Auth.AgentSessionHeader; h != "" && !headerRe.MatchString(h) {
 		p.add("auth.agent_session_header: %q must match %s", h, headerRe)
+	}
+	if h := c.Auth.AgentSessionHeader; slices.ContainsFunc(credentialHeaders, func(c string) bool { return strings.EqualFold(c, h) }) {
+		p.add("auth.agent_session_header: %q carries a credential and would be shown as the session name", h)
 	}
 	if !tenantRe.MatchString(c.Tenancy.DefaultTenant) {
 		p.add("tenancy.default_tenant: %q must match %s", c.Tenancy.DefaultTenant, tenantRe)
