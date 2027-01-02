@@ -414,6 +414,9 @@ func renderTask(in Input, t sdd.Task, blocked []sdd.Ref, comments []sdd.Comment)
 	if t.Body != "" {
 		fmt.Fprintf(&b, "\n%s\n", t.Body)
 	}
+	if t.Evidence != "" {
+		fmt.Fprintf(&b, "\n## Evidence\n\n%s\n", t.Evidence)
+	}
 	b.WriteString(renderComments(comments, l.task(t)))
 	return b.String()
 }

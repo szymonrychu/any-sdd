@@ -28,8 +28,9 @@ Every kind (`plan`, `research` with a `topic`, `impl_plan`, `retro`, or a custom
 - Write what must be true for a task to count as done under an `Acceptance` heading in its body, and check it before you move the task to `done`. It is a convention, the server does not check it.
 - Title and body are locked once work on a task has started (it was ever `in_progress`, `review` or `done`, also when moved back to `todo`). Say what changed in a comment; assignee, labels and status can still change.
 - Task statuses: todo, in_progress, review, done, dropped. Move them one step at a time with `task_update`; an illegal move is a conflict error, so read the status first.
+- An agent moves a task to `done` only with `evidence`: a test run, commit or log line, passed with the move or stored before. A move back to `todo` or `in_progress` clears it. People need none.
 - Put a task under a parent deliverable with `part_of` (task to task, same spec). Progress counts the leaf tasks: done over non-dropped.
-- `assignee` is free text and tasks take `labels`; filter `task_list` by either. Tasks carry `part_of`, `depends_on` and `blocked_by`; `task_list` with `brief` omits bodies, so list brief and `task_get` the one you work on.
+- `assignee` is free text and tasks take `labels`; filter `task_list` by either. Tasks carry `part_of`, `depends_on` and `blocked_by`; `task_list` with `brief` omits bodies and evidence, so list brief and `task_get` the one you work on.
 
 ## Decisions and comments
 

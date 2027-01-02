@@ -67,6 +67,8 @@ Moving a task through its other statuses, comments, new questions, first answers
 
 **Acceptance.** By convention a task body has an `Acceptance` section saying what must be true for it to count as done; the server does not check it.
 
+**Evidence.** An agent moves a task to done only with a non-empty `evidence` text (a test run, commit or log line, at most 1000 characters), given with the move or stored before; any-sdd checks that it is there, not that it is true. A move back to todo or in_progress clears it, so the next close needs new evidence. An agent cannot remove the evidence of a done task. People need none, and neither does dropping a task or importing one as done. Set it with `task_update` or `task update --evidence`.
+
 **Locked text.** Once work on a task has started (it was ever in_progress, review or done, also when it is back in todo), its title and body cannot be changed. Comments, assignee, labels and status still can.
 
 **Approval first.** While the spec is draft or review, no task moves to in_progress and none is created as in_progress or review, for people and agents. Exception: tasks labelled `research`. That label is set when the task is created, never added later, and cannot be removed once the task has left todo or was ever started; the approval page lists those tasks. The one other exception is an agent of a client listed in [`auth.autonomous_agents`](../guides/agents.md#starting-before-approval) (none by default).

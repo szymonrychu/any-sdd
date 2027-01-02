@@ -118,6 +118,11 @@ func runesBetween(field, s string, lo, hi int) error {
 	return nil
 }
 
+// ValidEvidence bounds the evidence of a task. The error does not repeat it.
+func ValidEvidence(evidence string) error {
+	return runesBetween("evidence", evidence, 0, 1000)
+}
+
 // maxLOC bounds an estimate of lines changed in either direction, so that sums
 // cannot overflow.
 const maxLOC = 10_000_000

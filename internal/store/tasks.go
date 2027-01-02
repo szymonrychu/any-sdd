@@ -18,12 +18,12 @@ type TaskQuery struct {
 	Label    string
 }
 
-const taskSelect = `SELECT t.id, s.name, t.title, t.body, t.kind, t.status, t.assignee, t.labels, t.external_ref, t.created_by, t.created_at, t.updated_at
+const taskSelect = `SELECT t.id, s.name, t.title, t.body, t.kind, t.status, t.assignee, t.labels, t.external_ref, t.created_by, t.created_at, t.updated_at, t.evidence
 	FROM tasks t JOIN specs s ON s.tenant_id = t.tenant_id AND s.id = t.spec_id WHERE t.tenant_id = ?`
 
 func scanTask(r scanner) (sdd.Task, error) {
 	var t sdd.Task
-	err := r.Scan(&t.ID, &t.Spec, &t.Title, &t.Body, &t.Kind, &t.Status, &t.Assignee, strList{&t.Labels}, &t.ExternalRef, &t.CreatedBy, ts{&t.CreatedAt}, ts{&t.UpdatedAt})
+	err := r.Scan(&t.ID, &t.Spec, &t.Title, &t.Body, &t.Kind, &t.Status, &t.Assignee, strList{&t.Labels}, &t.ExternalRef, &t.CreatedBy, ts{&t.CreatedAt}, ts{&t.UpdatedAt}, &t.Evidence)
 	return t, err
 }
 
@@ -88,6 +88,15 @@ func (tx *Tx) UpdateTaskFields(ctx context.Context, t sdd.TenantID, id sdd.TaskI
 		}
 	}
 	n, err := tx.exec(ctx, q+` WHERE tenant_id = ? AND id = ?`, append(args, t, id)...)
+	if err == nil && n == 0 {
+		return sdd.ErrNotFound
+	}
+	return err
+}
+
+// SetTaskEvidence replaces the evidence; a missing task is sdd.ErrNotFound.
+func (tx *Tx) SetTaskEvidence(ctx context.Context, t sdd.TenantID, id sdd.TaskID, evidence string) error {
+	n, err := tx.exec(ctx, `UPDATE tasks SET evidence = ?, updated_at = {now} WHERE tenant_id = ? AND id = ?`, evidence, t, id)
 	if err == nil && n == 0 {
 		return sdd.ErrNotFound
 	}

@@ -40,6 +40,9 @@ func taskTenantScoping(t *testing.T, s *store.Store) {
 		if err := tx.UpdateTaskFields(ctx, tenantB, task.ID, &title, nil, nil, nil); !errors.Is(err, sdd.ErrNotFound) {
 			t.Errorf("UpdateTaskFields: %v", err)
 		}
+		if err := tx.SetTaskEvidence(ctx, tenantB, task.ID, "x"); !errors.Is(err, sdd.ErrNotFound) {
+			t.Errorf("SetTaskEvidence: %v", err)
+		}
 		if ok, err := tx.SetTaskStatus(ctx, tenantB, task.ID, sdd.TaskTodo, sdd.TaskDone); ok || err != nil {
 			t.Errorf("SetTaskStatus: %v %v", ok, err)
 		}

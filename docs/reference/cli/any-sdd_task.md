@@ -25,5 +25,5 @@ Create, list, show and update tasks
 * [any-sdd task create](any-sdd_task_create.md)	 - Create a task in a spec
 * [any-sdd task get](any-sdd_task_get.md)	 - Show a task
 * [any-sdd task list](any-sdd_task_list.md)	 - List tasks
-* [any-sdd task update](any-sdd_task_update.md)	 - Change a task's title, body, assignee or status
+* [any-sdd task update](any-sdd_task_update.md)	 - Change a task's title, body, assignee, evidence or status
 

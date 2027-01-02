@@ -13,7 +13,12 @@ var same = agent(starter, "other")
 
 func (h *heldRig) moveTask(id sdd.TaskID, to ...sdd.TaskStatus) {
 	for _, s := range to {
-		must(h.e.UpdateTask(h.t.Context(), same, id, sdd.TaskPatch{Status: &s}))
+		patch := sdd.TaskPatch{Status: &s}
+		if s == sdd.TaskDone {
+			proof := "commit 1a2b3c"
+			patch.Evidence = &proof
+		}
+		must(h.e.UpdateTask(h.t.Context(), same, id, patch))
 	}
 }
 

@@ -84,7 +84,7 @@ var BackupTables = []BackupTable{
 	{Name: "approvals", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "verdict", "note", "by_subject", "by_name"), cols(Time, "at"), cols(Text, "versions"))},
 	{Name: "tasks", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
-		cols(Text, "title", "body", "kind", "status", "assignee", "created_by"), cols(Time, "created_at", "updated_at"), cols(Text, "external_ref", "labels"))},
+		cols(Text, "title", "body", "kind", "status", "assignee", "created_by"), cols(Time, "created_at", "updated_at"), cols(Text, "external_ref", "labels", "evidence"))},
 	{Name: "cards", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id"),
 		cols(Text, "kind", "topic"), cols(Int, "parent_id", "position"), cols(Text, "title", "body", "created_by"), cols(Time, "created_at", "updated_at"))},
 	{Name: "comments", OrderBy: "id", Identity: "id", Columns: join(cols(Int, "id"), cols(Text, "tenant_id"), cols(Int, "spec_id", "task_id"),

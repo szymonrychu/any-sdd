@@ -91,8 +91,8 @@ func TestAnAutonomousAgentStartsBeforeApproval(t *testing.T) {
 			}
 		}
 	}
-	for _, to := range []sdd.TaskStatus{sdd.TaskInProgress, sdd.TaskReview, sdd.TaskDone} {
-		must(e.UpdateTask(ctx, auto, run.ID, taskStatus(to)))
+	for _, patch := range []sdd.TaskPatch{taskStatus(sdd.TaskInProgress), taskStatus(sdd.TaskReview), closeWith("commit 1a2b3c")} {
+		must(e.UpdateTask(ctx, auto, run.ID, patch))
 	}
 }
 

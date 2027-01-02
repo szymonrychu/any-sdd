@@ -428,18 +428,18 @@ func New(svc sdd.Service, principal PrincipalFunc, log *slog.Logger, opts Option
 		}
 		return svc.GetTask(ctx, p, id)
 	})
-	add(s, t, rw("task_update", "Change a task's title, body, assignee or status (title and body are locked once work on the task has started; use comment_add then), one step at a time: todo->in_progress|dropped, in_progress->review|todo|dropped, review->done|in_progress, dropped->todo. Read the status first; an illegal move is a conflict naming the allowed next statuses. A task of a spec not yet approved (draft or review) starts only when it is labelled research, or when the server lists your login in auth.autonomous_agents; the research label cannot be added here. Starting a task, also from review, is refused while an open decision is scoped to it. Starting a task of an approved spec is refused while a spec that spec depends on is not done or archived. A start may answer finish_first: your other started specs with work for you, each with all its workable tasks; finish those first. The entries are complete, so do not read the task lists again only to find a free task. A spec waiting for a later date is left out; a waiting note without a date is shown. On an approved spec, new text for a build task (not research), dropping one or restoring one sends the spec back to review: running tasks may finish, others wait for the next approval."), func(ctx context.Context, p sdd.Principal, in taskPatchIn) (sdd.Task, error) {
+	add(s, t, rw("task_update", "Change a task's title, body, assignee, evidence or status (title and body are locked once work on the task has started; use comment_add then), one step at a time: todo->in_progress|dropped, in_progress->review|todo|dropped, review->done|in_progress, done->todo, dropped->todo. Moving to done needs evidence, given now or stored before; a move back to todo or in_progress clears it. Read the status first; an illegal move is a conflict naming the allowed next statuses. A task of a spec not yet approved (draft or review) starts only when it is labelled research, or when the server lists your login in auth.autonomous_agents; the research label cannot be added here. Starting a task, also from review, is refused while an open decision is scoped to it. Starting a task of an approved spec is refused while a spec that spec depends on is not done or archived. A start may answer finish_first: your other started specs with work for you, each with all its workable tasks; finish those first. The entries are complete, so do not read the task lists again only to find a free task. A spec waiting for a later date is left out; a waiting note without a date is shown. On an approved spec, new text for a build task (not research), dropping one or restoring one sends the spec back to review: running tasks may finish, others wait for the next approval."), func(ctx context.Context, p sdd.Principal, in taskPatchIn) (sdd.Task, error) {
 		id, err := taskID(in.Task)
 		if err != nil {
 			return sdd.Task{}, err
 		}
 		return svc.UpdateTask(ctx, p, id, in.TaskPatch)
 	})
-	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on, blocked_by, blocked_by_decisions and blocked_by_todos. brief omits bodies."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
+	add(s, t, ro("task_list", "List tasks by spec, status, assignee or blocked, with part_of, depends_on, blocked_by, blocked_by_decisions and blocked_by_todos. brief omits bodies and evidence."), func(ctx context.Context, p sdd.Principal, in taskListIn) (listOut[sdd.Task], error) {
 		v, err := svc.ListTasks(ctx, p, sdd.TaskFilter{Spec: in.Spec, Status: in.Status, Assignee: in.Assignee, Blocked: in.Blocked, Label: in.Label})
 		if in.Brief {
 			for i := range v {
-				v[i].Body = ""
+				v[i].Body, v[i].Evidence = "", ""
 			}
 		}
 		return list(v), err

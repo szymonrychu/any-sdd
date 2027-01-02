@@ -1,6 +1,6 @@
 ## any-sdd task update
 
-Change a task's title, body, assignee or status
+Change a task's title, body, assignee, evidence or status
 
 ```
 any-sdd task update <T-n> [flags]
@@ -11,6 +11,7 @@ any-sdd task update <T-n> [flags]
 ```
       --assignee string     new assignee
       --body-file string    file with the new body (- for stdin)
+      --evidence string     what proves the work: a test run, commit or log line
   -h, --help[=true|false]   help for update
       --status string       move the task to this status
       --title string        new title

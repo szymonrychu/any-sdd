@@ -20,8 +20,12 @@ func TestTaskFlowThroughCLI(t *testing.T) {
 	if out := s.mustRun("task", "list", "--blocked"); !strings.Contains(out, "T-1\ttodo\ttask\tbob\tafter T-2") || strings.Contains(out, "\nT-2") {
 		t.Fatalf("blocked list %q", out)
 	}
-	for _, st := range []string{"in_progress", "review", "done"} {
+	for _, st := range []string{"in_progress", "review"} {
 		s.mustRun("task", "update", "T-2", "--status", st)
+	}
+	s.mustRun("task", "update", "T-2", "--status", "done", "--evidence", "commit 1a2b3c")
+	if out := s.mustRun("task", "get", "T-2"); !strings.Contains(out, "evidence: commit 1a2b3c") {
+		t.Fatalf("get %q", out)
 	}
 	if out := s.mustRun("task", "list", "--blocked"); out != "" {
 		t.Fatalf("blocked list after done %q", out)

@@ -102,7 +102,11 @@ func newTaskCmd() *cobra.Command {
 				if err != nil {
 					return result{}, err
 				}
-				return line(t, "%s\n\n%s\n", tabbed(append(taskRow(t), t.Spec)), t.Body)
+				body := t.Body
+				if t.Evidence != "" {
+					body += "\n\nevidence: " + t.Evidence
+				}
+				return line(t, "%s\n\n%s\n", tabbed(append(taskRow(t), t.Spec)), body)
 			})
 		},
 	}
@@ -137,7 +141,7 @@ func newTaskCmd() *cobra.Command {
 
 	update := &cobra.Command{
 		Use:   "update <T-n>",
-		Short: "Change a task's title, body, assignee or status",
+		Short: "Change a task's title, body, assignee, evidence or status",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := taskArg(args[0])
@@ -158,6 +162,10 @@ func newTaskCmd() *cobra.Command {
 				v, _ := fl.GetString("status")
 				st := sdd.TaskStatus(v)
 				patch.Status = &st
+			}
+			if fl.Changed("evidence") {
+				v, _ := fl.GetString("evidence")
+				patch.Evidence = &v
 			}
 			if fl.Changed("body-file") {
 				file, _ := fl.GetString("body-file")
@@ -181,6 +189,7 @@ func newTaskCmd() *cobra.Command {
 	update.Flags().String("body-file", "", "file with the new body (- for stdin)")
 	update.Flags().String("assignee", "", "new assignee")
 	update.Flags().String("status", "", "move the task to this status")
+	update.Flags().String("evidence", "", "what proves the work: a test run, commit or log line")
 
 	cmd.AddCommand(create, get, list, update)
 	return cmd

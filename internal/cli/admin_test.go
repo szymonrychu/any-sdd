@@ -24,7 +24,7 @@ func TestAdminRoundTripIsAFullCopy(t *testing.T) {
 	src.mustRun("spec", "update", "alpha", "--waiting", "soak", "--waiting-date", "2027-01-04")
 	archive := filepath.Join(t.TempDir(), "b.tar.gz")
 	out := src.mustRun("admin", "export", "--out", archive)
-	if !strings.Contains(out, "sqlite, schema 21") {
+	if !strings.Contains(out, "sqlite, schema 22") {
 		t.Fatalf("export out %q", out)
 	}
 	dst := newSession(t, "")

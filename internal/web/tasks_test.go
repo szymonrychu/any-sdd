@@ -35,6 +35,9 @@ func (f *taskService) CreateTask(_ context.Context, _ sdd.Principal, in sdd.Task
 
 func (f *taskService) GetTask(_ context.Context, _ sdd.Principal, id sdd.TaskID) (sdd.Task, error) {
 	t := sdd.Task{ID: id, Spec: "alpha", Title: "Do it", Kind: sdd.KindTask, Status: sdd.TaskInProgress}
+	if id == 13 {
+		t.Status, t.Evidence = sdd.TaskDone, "commit <1a2b3c>"
+	}
 	if id == 12 {
 		t.Blocked, t.BlockedByDecisions = true, []int64{5}
 	}
@@ -133,6 +136,16 @@ func TestEditTaskUpdatesFields(t *testing.T) {
 	postTask(t, base, "/tasks/7", "tok", url.Values{"title": {"new"}, "body": {"b"}, "assignee": {"bob"}})
 	if f.patch.Title == nil || *f.patch.Title != "new" || *f.patch.Assignee != "bob" || f.patch.Status != nil {
 		t.Errorf("patch %+v", f.patch)
+	}
+}
+
+func TestTaskPageShowsEvidence(t *testing.T) {
+	base := start(t, &taskService{}, local())
+	if _, body := get(t, base+"/tasks/13"); !strings.Contains(body, "commit &lt;1a2b3c&gt;") {
+		t.Errorf("task page:\n%s", body)
+	}
+	if _, body := get(t, base+"/tasks/7"); strings.Contains(body, "Evidence") {
+		t.Errorf("page of a task without evidence:\n%s", body)
 	}
 }
 

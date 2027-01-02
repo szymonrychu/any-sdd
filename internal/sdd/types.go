@@ -509,6 +509,7 @@ type Task struct {
 	Assignee    string     `json:"assignee"`
 	Labels      []string   `json:"labels"`
 	ExternalRef string     `json:"external_ref,omitempty"` // id or URL in the source system of an import
+	Evidence    string     `json:"evidence,omitempty"`     // what proves the work, see TaskPatch
 	Blocked     bool       `json:"blocked"`                // derived on read
 	PartOf      *Ref       `json:"part_of,omitempty"`      // parent task, derived on read
 	DependsOn   []Ref      `json:"depends_on,omitempty"`   // depends_on targets, derived on read
@@ -583,6 +584,9 @@ type TaskPatch struct {
 	Assignee *string     `json:"assignee,omitempty"`
 	Labels   *[]string   `json:"labels,omitempty"`
 	Status   *TaskStatus `json:"status,omitempty"`
+	// Evidence is trimmed. A move back to todo or in_progress clears it
+	// unless the same patch gives one.
+	Evidence *string `json:"evidence,omitempty" jsonschema:"what proves the work, a test run, commit or log line (at most 1000 characters); an agent needs it to move a task to done"`
 }
 
 // After are the targets t waits for when only task order holds it, not an open

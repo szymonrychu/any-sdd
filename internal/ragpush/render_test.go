@@ -18,7 +18,7 @@ func TestRenderFileSet(t *testing.T) {
 	t1 := sdd.Task{ID: 1, Spec: "alpha", Title: "Build it", Body: "Do the thing.", Kind: sdd.KindTask, Status: sdd.TaskInProgress, Assignee: "ann"}
 	t2 := sdd.Task{ID: 2, Spec: "alpha", Title: "Sub step", Kind: sdd.KindTask, Status: sdd.TaskTodo, Blocked: true}
 	t3 := sdd.Task{ID: 3, Spec: "alpha", Title: "Need a decision", Kind: sdd.KindTask, Status: sdd.TaskTodo}
-	t4 := sdd.Task{ID: 4, Spec: "alpha", Title: "Done before", Kind: sdd.KindTask, Status: sdd.TaskDone}
+	t4 := sdd.Task{ID: 4, Spec: "alpha", Title: "Done before", Kind: sdd.KindTask, Status: sdd.TaskDone, Evidence: "commit 1a2b3c"}
 	edges := []sdd.Edge{
 		{From: t2.Ref(), Relation: sdd.RelPartOf, To: t1.Ref()},
 		{From: t2.Ref(), Relation: sdd.RelDependsOn, To: t3.Ref()},

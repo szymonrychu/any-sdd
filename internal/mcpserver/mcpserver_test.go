@@ -512,15 +512,35 @@ type taskListSvc struct{ sdd.Service }
 
 func (taskListSvc) ListTasks(context.Context, sdd.Principal, sdd.TaskFilter) ([]sdd.Task, error) {
 	parent := sdd.Ref{Type: sdd.NodeTask, ID: 1}
-	return []sdd.Task{{ID: 2, Title: "t", Body: "long body", PartOf: &parent, DependsOn: []sdd.Ref{{Type: sdd.NodeSpec, ID: 4}}}}, nil
+	return []sdd.Task{{ID: 2, Title: "t", Body: "long body", Evidence: "long proof", PartOf: &parent, DependsOn: []sdd.Ref{{Type: sdd.NodeSpec, ID: 4}}}}, nil
 }
 
 func TestTaskListBriefDropsBodiesKeepsLinks(t *testing.T) {
 	cs := connect(t, taskListSvc{})
 	res := call(t, cs, "task_list", map[string]any{"spec": "s", "brief": true})
 	raw, _ := json.Marshal(res.StructuredContent)
-	if res.IsError || strings.Contains(string(raw), "long body") || !strings.Contains(string(raw), `"part_of":"T-1"`) || !strings.Contains(string(raw), `"depends_on":["S-4"]`) {
+	if res.IsError || strings.Contains(string(raw), "long body") || strings.Contains(string(raw), "long proof") || !strings.Contains(string(raw), `"part_of":"T-1"`) || !strings.Contains(string(raw), `"depends_on":["S-4"]`) {
 		t.Errorf("task_list brief = %s", raw)
+	}
+}
+
+type taskUpdateSvc struct {
+	sdd.Service
+	patch *sdd.TaskPatch
+}
+
+func (s taskUpdateSvc) UpdateTask(_ context.Context, _ sdd.Principal, _ sdd.TaskID, patch sdd.TaskPatch) (sdd.Task, error) {
+	*s.patch = patch
+	return sdd.Task{ID: 2, Evidence: *patch.Evidence}, nil
+}
+
+func TestTaskUpdateTakesEvidence(t *testing.T) {
+	var patch sdd.TaskPatch
+	cs := connect(t, taskUpdateSvc{patch: &patch})
+	res := call(t, cs, "task_update", map[string]any{"task": "T-2", "status": "done", "evidence": "commit 1a2b3c"})
+	raw, _ := json.Marshal(res.StructuredContent)
+	if res.IsError || patch.Evidence == nil || *patch.Evidence != "commit 1a2b3c" || !strings.Contains(string(raw), `"evidence":"commit 1a2b3c"`) {
+		t.Errorf("task_update = %s, patch %+v", raw, patch)
 	}
 }
 

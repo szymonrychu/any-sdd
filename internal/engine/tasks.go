@@ -201,18 +201,19 @@ func getTask(ctx context.Context, tx *store.Tx, tenant sdd.TenantID, id sdd.Task
 	return ts[0], err
 }
 
-// UpdateTask sets title, body and assignee, then moves the status through a
+// UpdateTask sets title, body, assignee and evidence, then moves the status through a
 // guarded transition; an archived spec is sdd.ErrConflict. Title and body are
 // fixed once work on the task has started. A task of an unapproved spec starts
 // only as sdd.TaskStartAllowed says. The first task started moves an approved
 // spec to in_progress. New text of a build task, dropping or restoring one and
-// making a research task one send an approved spec back to review.
+// making a research task one send an approved spec back to review. Evidence is
+// as sdd.TaskPatch says.
 func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID, patch sdd.TaskPatch) (t sdd.Task, err error) {
 	err = e.write(ctx, p, sdd.RoleWrite, func(tx *store.Tx) error {
-		if patch.Status != nil || patch.Labels != nil || patch.Title != nil || patch.Body != nil {
+		if patch.Status != nil || patch.Labels != nil || patch.Title != nil || patch.Body != nil || patch.Evidence != nil {
 			// a start may start the spec (see checkStart), and a dropped label,
-			// a text change or a dropped task must not slip past a start: all
-			// before the status is read
+			// a text change or a dropped task must not slip past a start, nor a
+			// removed evidence past a close: all before the status is read
 			if err := tx.LockSpecRanks(ctx, p.TenantID); err != nil {
 				return err
 			}
@@ -240,7 +241,8 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 			}
 		}
 		before := s.Status
-		if patch.Title != nil || patch.Body != nil || patch.Assignee != nil || patch.Labels != nil {
+		// evidence given with a status is told by the status event
+		if patch.Title != nil || patch.Body != nil || patch.Assignee != nil || patch.Labels != nil || patch.Evidence != nil && patch.Status == nil {
 			in := sdd.TaskInput{Title: t.Title, Body: t.Body}
 			if patch.Labels != nil {
 				in.Labels = *patch.Labels
@@ -278,6 +280,25 @@ func (e *Engine) UpdateTask(ctx context.Context, p sdd.Principal, id sdd.TaskID,
 			if err := sendBack(ctx, tx, p, &s); err != nil {
 				return err
 			}
+		}
+		evidence := t.Evidence
+		switch {
+		case patch.Evidence != nil:
+			evidence = strings.TrimSpace(*patch.Evidence)
+			if err := sdd.ValidEvidence(evidence); err != nil {
+				return err
+			}
+			if evidence == "" && t.Evidence != "" && patch.Status == nil && t.Status == sdd.TaskDone && p.Agent != "" {
+				return fmt.Errorf("%w: %s is done, an agent cannot remove its evidence", sdd.ErrInvalid, t.Ref())
+			}
+		case patch.Status != nil && (*patch.Status == sdd.TaskTodo || *patch.Status == sdd.TaskInProgress):
+			evidence = "" // work goes on: the next close needs new evidence
+		}
+		if evidence != t.Evidence {
+			if err := tx.SetTaskEvidence(ctx, p.TenantID, id, evidence); err != nil {
+				return err
+			}
+			t.Evidence = evidence
 		}
 		if patch.Status != nil {
 			if *patch.Status == sdd.TaskInProgress && s.Status != before {
@@ -353,9 +374,13 @@ func textDiffers(t sdd.Task, patch sdd.TaskPatch) bool {
 // and an open decision scoped to t or an unfinished dependency of the spec
 // refuses the start. A task in review goes back to in_progress also while a
 // spec approved before waits for its next approval: running tasks may finish.
+// An agent closes a task only with evidence; a person needs none.
 func setTaskStatus(ctx context.Context, tx *store.Tx, p sdd.Principal, s sdd.Spec, t sdd.Task, to sdd.TaskStatus) error {
 	if err := sdd.TaskTransition(t.Status, to); err != nil {
 		return err
+	}
+	if to == sdd.TaskDone && p.Agent != "" && t.Evidence == "" {
+		return fmt.Errorf("%w: %s cannot move to done without evidence: pass evidence in the same update, a test run, commit or log line", sdd.ErrInvalid, t.Ref())
 	}
 	if to == sdd.TaskInProgress {
 		if err := sdd.TaskStartAllowed(p, s, t); err != nil {
